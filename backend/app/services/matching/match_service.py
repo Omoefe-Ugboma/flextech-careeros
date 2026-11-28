@@ -68,6 +68,7 @@ def get_approved_cv(
 
     return cv_document
 
+
 def get_processed_job_description(
     db: Session,
     job_description_id: int,
@@ -85,7 +86,14 @@ def get_processed_job_description(
             detail="Job description not found.",
         )
 
-    # 2. Verify that AI extraction succeeded.
+    # 2. Only published jobs can be used for new matches.
+    if job_description.visibility_status != "published":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Only published job descriptions can be matched.",
+        )
+
+    # 3. Verify that AI extraction succeeded.
     if (
         job_description.processing_status != "processed"
         or not job_description.extracted_data
@@ -96,6 +104,7 @@ def get_processed_job_description(
         )
 
     return job_description
+
 
 def run_candidate_job_match(
     db: Session,

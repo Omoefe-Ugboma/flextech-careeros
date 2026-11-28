@@ -66,6 +66,14 @@ class JobDescription(Base):
         nullable=False,
     )
 
+    visibility_status: Mapped[str] = mapped_column(
+        String(30),
+        default="draft",
+        server_default="draft",
+        nullable=False,
+        index=True,
+    )
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),

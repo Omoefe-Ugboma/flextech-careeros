@@ -71,6 +71,55 @@ def create_candidate(
 
 
 
+@router.get("/me", response_model=CandidateRead)
+def get_my_candidate_profile(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    candidate = db.scalar(
+        select(Candidate).where(
+            Candidate.user_id == current_user.id,
+        )
+    )
+
+    if candidate is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Candidate profile not found.",
+        )
+
+    return candidate
+
+
+
+@router.get("/me/cvs", response_model=list[CVDocumentRead])
+def get_my_cv_documents(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    candidate = db.scalar(
+        select(Candidate).where(
+            Candidate.user_id == current_user.id,
+        )
+    )
+
+    if candidate is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Candidate profile not found.",
+        )
+
+    cv_documents = db.scalars(
+        select(CVDocument)
+        .where(
+            CVDocument.candidate_id == candidate.id,
+        )
+        .order_by(CVDocument.created_at.desc())
+    ).all()
+
+    return cv_documents
+
+
 @router.get("/{candidate_id}", response_model=CandidateRead)
 def get_candidate(
     candidate_id: int,
@@ -393,6 +442,130 @@ def approve_candidate_cv(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Could not approve CV information.",
+        )
+
+    return cv_document
+
+
+@router.post(
+    "/{candidate_id}/cv/{cv_document_id}/activate",
+    response_model=CVDocumentRead,
+    status_code=status.HTTP_200_OK,
+)
+def activate_candidate_cv(
+    candidate_id: int,
+    cv_document_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    # 1. Lock the candidate row and verify ownership.
+    candidate = db.scalar(
+        select(Candidate)
+        .where(
+            Candidate.id == candidate_id,
+            Candidate.user_id == current_user.id,
+        )
+        .with_for_update()
+    )
+
+    if candidate is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Candidate not found.",
+        )
+
+    # 2. Retrieve the CV belonging to this candidate.
+    cv_document = db.scalar(
+        select(CVDocument)
+        .where(
+            CVDocument.id == cv_document_id,
+            CVDocument.candidate_id == candidate_id,
+        )
+        .with_for_update()
+    )
+
+    if cv_document is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="CV document not found for this candidate.",
+        )
+
+    # 3. Only an approved CV can become active.
+    if cv_document.review_status != "approved":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Only an approved CV can be activated.",
+        )
+
+    # 4. Avoid unnecessary database writes if already active.
+    if cv_document.is_active:
+        return cv_document
+
+    # 5. Deactivate any currently active CV for this candidate.
+    
+    # 5. Deactivate any currently active CV for this candidate.
+    try:
+        active_documents = db.scalars(
+            select(CVDocument)
+            .where(
+                CVDocument.candidate_id == candidate_id,
+                CVDocument.is_active.is_(True),
+            )
+            .with_for_update()
+        ).all()
+
+        for active_document in active_documents:
+            active_document.is_active = False
+
+        # Flush deactivation before activating the new CV.
+        db.flush()
+
+        cv_document.is_active = True
+
+        # Commit the switch as one transaction.
+        db.commit()
+        db.refresh(cv_document)
+
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Could not activate this CV. Please try again.",
+        )
+
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Could not activate CV.",
+        )
+
+    return cv_document
+
+
+    # 6. Flush deactivation before activating the new CV.
+    # This respects the partial unique database index.
+    db.flush()
+
+    cv_document.is_active = True
+
+    # 7. Commit the switch as one transaction.
+    try:
+        db.commit()
+        db.refresh(cv_document)
+
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Could not activate this CV. Please try again.",
+        )
+
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Could not activate CV.",
         )
 
     return cv_document

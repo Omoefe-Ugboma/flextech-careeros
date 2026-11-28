@@ -13,6 +13,7 @@ from app.models.user import User
 from app.schemas.job_description import (
     JobDescriptionCreate,
     JobDescriptionRead,
+    JobDescriptionUpdate,
 )
 from app.services.job_description.ai_extractor import (
     extract_job_requirements,
@@ -143,6 +144,189 @@ def get_job_description(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Job description not found.",
+        )
+
+    return job_description
+
+
+@router.patch(
+    "/{job_description_id}",
+    response_model=JobDescriptionRead,
+)
+def update_job_description(
+    job_description_id: int,
+    organization_id: int,
+    job_data: JobDescriptionUpdate,
+    current_user: User = Depends(require_company_access),
+    db: Session = Depends(get_db),
+):
+    job_description = db.scalar(
+        select(JobDescription)
+        .where(
+            JobDescription.id == job_description_id,
+            JobDescription.organization_id == organization_id,
+        )
+        .with_for_update()
+    )
+
+    if job_description is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Job description not found.",
+        )
+
+    if job_description.visibility_status == "archived":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Archived job descriptions cannot be edited.",
+        )
+
+    update_data = job_data.model_dump(exclude_unset=True)
+
+    description_changed = (
+        "original_description" in update_data
+        and update_data["original_description"]
+        != job_description.original_description
+    )
+
+    for field, value in update_data.items():
+        setattr(job_description, field, value)
+
+    # Every edit requires the company to publish the job again.
+    job_description.visibility_status = "draft"
+
+    # Re-extract AI requirements only when the description changes.
+    if description_changed:
+        job_description.extracted_data = None
+        job_description.processing_status = "pending"
+
+        try:
+            extracted_information = extract_job_requirements(
+                job_description.original_description
+            )
+
+            job_description.extracted_data = (
+                extracted_information.model_dump(mode="json")
+            )
+            job_description.processing_status = "processed"
+
+        except Exception:
+            job_description.extracted_data = None
+            job_description.processing_status = "extraction_failed"
+
+    try:
+        db.commit()
+        db.refresh(job_description)
+
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Could not update job description.",
+        )
+
+    return job_description
+
+
+@router.post(
+    "/{job_description_id}/publish",
+    response_model=JobDescriptionRead,
+)
+def publish_job_description(
+    job_description_id: int,
+    organization_id: int,
+    current_user: User = Depends(require_company_access),
+    db: Session = Depends(get_db),
+):
+    job_description = db.scalar(
+        select(JobDescription)
+        .where(
+            JobDescription.id == job_description_id,
+            JobDescription.organization_id == organization_id,
+        )
+        .with_for_update()
+    )
+
+    if job_description is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Job description not found.",
+        )
+
+    if job_description.visibility_status != "draft":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Only draft job descriptions can be published.",
+        )
+
+    if (
+        job_description.processing_status != "processed"
+        or not job_description.extracted_data
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Job description must be processed successfully "
+                "before publication."
+            ),
+        )
+
+    try:
+        job_description.visibility_status = "published"
+        db.commit()
+        db.refresh(job_description)
+
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Could not publish job description.",
+        )
+
+    return job_description
+
+
+@router.post(
+    "/{job_description_id}/archive",
+    response_model=JobDescriptionRead,
+)
+def archive_job_description(
+    job_description_id: int,
+    organization_id: int,
+    current_user: User = Depends(require_company_access),
+    db: Session = Depends(get_db),
+):
+    job_description = db.scalar(
+        select(JobDescription)
+        .where(
+            JobDescription.id == job_description_id,
+            JobDescription.organization_id == organization_id,
+        )
+        .with_for_update()
+    )
+
+    if job_description is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Job description not found.",
+        )
+
+    if job_description.visibility_status != "published":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Only published job descriptions can be archived.",
+        )
+
+    try:
+        job_description.visibility_status = "archived"
+        db.commit()
+        db.refresh(job_description)
+
+    except Exception:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Could not archive job description.",
         )
 
     return job_description

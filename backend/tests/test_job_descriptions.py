@@ -4,7 +4,7 @@ from unittest.mock import Mock
 from app.models.organization import Organization
 from app.models.organization_membership import OrganizationMembership
 from app.schemas.job_description import JobDescriptionExtraction
-
+from app.models.job_description import JobDescription
 
 JOB_DESCRIPTION_PAYLOAD = {
     "job_title": "Python Backend Developer",
@@ -473,3 +473,405 @@ def test_unauthenticated_user_cannot_list_jobs(
     )
 
     assert response.status_code == 401
+
+
+
+def test_company_can_edit_own_draft_job(
+    client,
+    test_db,
+    authenticated_client,
+    monkeypatch,
+):
+    organization, headers = create_verified_company_member(
+        authenticated_client,
+        test_db,
+    )
+
+    create_response = create_job(
+        client, headers, organization.id, monkeypatch
+    )
+    assert create_response.status_code == 201
+
+    job_id = create_response.json()["id"]
+
+    response = client.patch(
+        f"/api/v1/job-descriptions/{job_id}",
+        params={"organization_id": organization.id},
+        json={"job_title": "Senior Python Developer"},
+        headers=headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json()["job_title"] == "Senior Python Developer"
+    assert response.json()["visibility_status"] == "draft"
+
+
+def test_editing_published_job_returns_it_to_draft(
+    client,
+    test_db,
+    authenticated_client,
+    monkeypatch,
+):
+    organization, headers = create_verified_company_member(
+        authenticated_client,
+        test_db,
+    )
+
+    create_response = create_job(
+        client, headers, organization.id, monkeypatch
+    )
+    job_id = create_response.json()["id"]
+
+    job = test_db.get(JobDescription, job_id)
+    job.visibility_status = "published"
+    test_db.commit()
+
+    response = client.patch(
+        f"/api/v1/job-descriptions/{job_id}",
+        params={"organization_id": organization.id},
+        json={"location": "Ebene, Mauritius"},
+        headers=headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json()["location"] == "Ebene, Mauritius"
+    assert response.json()["visibility_status"] == "draft"
+
+
+def test_archived_job_cannot_be_edited(
+    client,
+    test_db,
+    authenticated_client,
+    monkeypatch,
+):
+    organization, headers = create_verified_company_member(
+        authenticated_client,
+        test_db,
+    )
+
+    create_response = create_job(
+        client, headers, organization.id, monkeypatch
+    )
+    job_id = create_response.json()["id"]
+
+    job = test_db.get(JobDescription, job_id)
+    job.visibility_status = "archived"
+    test_db.commit()
+
+    response = client.patch(
+        f"/api/v1/job-descriptions/{job_id}",
+        params={"organization_id": organization.id},
+        json={"job_title": "Updated Developer"},
+        headers=headers,
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == (
+        "Archived job descriptions cannot be edited."
+    )
+
+
+def test_company_cannot_edit_another_company_job(
+    client,
+    test_db,
+    authenticated_client,
+    monkeypatch,
+):
+    organization_a, headers_a = create_verified_company_member(
+        authenticated_client,
+        test_db,
+        email="editcompanya@example.com",
+    )
+
+    organization_b, headers_b = create_verified_company_member(
+        authenticated_client,
+        test_db,
+        email="editcompanyb@example.com",
+    )
+
+    create_response = create_job(
+        client, headers_b, organization_b.id, monkeypatch
+    )
+    job_id = create_response.json()["id"]
+
+    response = client.patch(
+        f"/api/v1/job-descriptions/{job_id}",
+        params={"organization_id": organization_a.id},
+        json={"job_title": "Unauthorized Edit"},
+        headers=headers_a,
+    )
+
+    assert response.status_code == 404
+
+
+def test_changing_description_triggers_ai_extraction(
+    client,
+    test_db,
+    authenticated_client,
+    monkeypatch,
+):
+    organization, headers = create_verified_company_member(
+        authenticated_client,
+        test_db,
+    )
+
+    create_response = create_job(
+        client, headers, organization.id, monkeypatch
+    )
+    job_id = create_response.json()["id"]
+
+    updated_description = (
+        "We are seeking a Senior Python Developer to build "
+        "secure APIs using Python, FastAPI, PostgreSQL and Docker. "
+        "Candidates should have five years of backend experience."
+    )
+
+    mock_extractor = Mock(
+        return_value=successful_extraction()
+    )
+
+    monkeypatch.setattr(
+        "app.api.job_descriptions.extract_job_requirements",
+        mock_extractor,
+    )
+
+    response = client.patch(
+        f"/api/v1/job-descriptions/{job_id}",
+        params={"organization_id": organization.id},
+        json={"original_description": updated_description},
+        headers=headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json()["original_description"] == updated_description
+    assert response.json()["processing_status"] == "processed"
+    assert response.json()["visibility_status"] == "draft"
+    assert response.json()["extracted_data"] is not None
+
+    mock_extractor.assert_called_once_with(updated_description)
+
+
+def test_company_can_publish_processed_draft_job(
+    client,
+    test_db,
+    authenticated_client,
+    monkeypatch,
+):
+    organization, headers = create_verified_company_member(
+        authenticated_client,
+        test_db,
+    )
+
+    create_response = create_job(
+        client, headers, organization.id, monkeypatch
+    )
+    assert create_response.status_code == 201
+
+    job_id = create_response.json()["id"]
+
+    response = client.post(
+        f"/api/v1/job-descriptions/{job_id}/publish",
+        params={"organization_id": organization.id},
+        headers=headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json()["visibility_status"] == "published"
+    assert response.json()["processing_status"] == "processed"
+
+
+def test_company_cannot_publish_unprocessed_job(
+    client,
+    test_db,
+    authenticated_client,
+    monkeypatch,
+):
+    organization, headers = create_verified_company_member(
+        authenticated_client,
+        test_db,
+    )
+
+    monkeypatch.setattr(
+        "app.api.job_descriptions.extract_job_requirements",
+        Mock(side_effect=RuntimeError("Extraction failed")),
+    )
+
+    create_response = client.post(
+        "/api/v1/job-descriptions",
+        params={"organization_id": organization.id},
+        json=JOB_DESCRIPTION_PAYLOAD,
+        headers=headers,
+    )
+
+    assert create_response.status_code == 201
+    job_id = create_response.json()["id"]
+
+    response = client.post(
+        f"/api/v1/job-descriptions/{job_id}/publish",
+        params={"organization_id": organization.id},
+        headers=headers,
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == (
+        "Job description must be processed successfully "
+        "before publication."
+    )
+
+
+def test_company_cannot_publish_another_company_job(
+    client,
+    test_db,
+    authenticated_client,
+    monkeypatch,
+):
+    organization_a, headers_a = create_verified_company_member(
+        authenticated_client,
+        test_db,
+        email="publishcompanya@example.com",
+    )
+
+    organization_b, headers_b = create_verified_company_member(
+        authenticated_client,
+        test_db,
+        email="publishcompanyb@example.com",
+    )
+
+    create_response = create_job(
+        client, headers_b, organization_b.id, monkeypatch
+    )
+    job_id = create_response.json()["id"]
+
+    response = client.post(
+        f"/api/v1/job-descriptions/{job_id}/publish",
+        params={"organization_id": organization_a.id},
+        headers=headers_a,
+    )
+
+    assert response.status_code == 404
+
+
+def test_company_cannot_publish_already_published_job(
+    client,
+    test_db,
+    authenticated_client,
+    monkeypatch,
+):
+    organization, headers = create_verified_company_member(
+        authenticated_client,
+        test_db,
+    )
+
+    create_response = create_job(
+        client, headers, organization.id, monkeypatch
+    )
+    job_id = create_response.json()["id"]
+
+    job = test_db.get(JobDescription, job_id)
+    job.visibility_status = "published"
+    test_db.commit()
+
+    response = client.post(
+        f"/api/v1/job-descriptions/{job_id}/publish",
+        params={"organization_id": organization.id},
+        headers=headers,
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == (
+        "Only draft job descriptions can be published."
+    )
+
+
+def test_company_can_archive_published_job(
+    client,
+    test_db,
+    authenticated_client,
+    monkeypatch,
+):
+    organization, headers = create_verified_company_member(
+        authenticated_client,
+        test_db,
+    )
+
+    create_response = create_job(
+        client, headers, organization.id, monkeypatch
+    )
+    job_id = create_response.json()["id"]
+
+    job = test_db.get(JobDescription, job_id)
+    job.visibility_status = "published"
+    test_db.commit()
+
+    response = client.post(
+        f"/api/v1/job-descriptions/{job_id}/archive",
+        params={"organization_id": organization.id},
+        headers=headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json()["visibility_status"] == "archived"
+
+
+def test_company_cannot_archive_draft_job(
+    client,
+    test_db,
+    authenticated_client,
+    monkeypatch,
+):
+    organization, headers = create_verified_company_member(
+        authenticated_client,
+        test_db,
+    )
+
+    create_response = create_job(
+        client, headers, organization.id, monkeypatch
+    )
+    job_id = create_response.json()["id"]
+
+    response = client.post(
+        f"/api/v1/job-descriptions/{job_id}/archive",
+        params={"organization_id": organization.id},
+        headers=headers,
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == (
+        "Only published job descriptions can be archived."
+    )
+
+
+def test_company_cannot_archive_another_company_job(
+    client,
+    test_db,
+    authenticated_client,
+    monkeypatch,
+):
+    organization_a, headers_a = create_verified_company_member(
+        authenticated_client,
+        test_db,
+        email="archivecompanya@example.com",
+    )
+
+    organization_b, headers_b = create_verified_company_member(
+        authenticated_client,
+        test_db,
+        email="archivecompanyb@example.com",
+    )
+
+    create_response = create_job(
+        client, headers_b, organization_b.id, monkeypatch
+    )
+    job_id = create_response.json()["id"]
+
+    job = test_db.get(JobDescription, job_id)
+    job.visibility_status = "published"
+    test_db.commit()
+
+    response = client.post(
+        f"/api/v1/job-descriptions/{job_id}/archive",
+        params={"organization_id": organization_a.id},
+        headers=headers_a,
+    )
+
+    assert response.status_code == 404

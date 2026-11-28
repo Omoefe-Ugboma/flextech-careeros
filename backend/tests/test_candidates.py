@@ -66,6 +66,54 @@ def test_get_candidate(client, authenticated_client):
     assert response.json()["id"] == candidate_id
 
 
+
+def test_get_my_candidate_profile(client, authenticated_client):
+    user, headers = authenticated_client(
+        email="myprofile@example.com"
+    )
+
+    client.post(
+        "/api/v1/candidates",
+        json={
+            "full_name": "My Candidate Profile",
+            "email": "myprofile@example.com",
+        },
+        headers=headers,
+    )
+
+    response = client.get(
+        "/api/v1/candidates/me",
+        headers=headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json()["email"] == user.email
+    assert response.json()["full_name"] == "My Candidate Profile"
+
+
+def test_get_my_candidate_profile_not_found(
+    client,
+    authenticated_client,
+):
+    _, headers = authenticated_client(
+        email="noprofile@example.com"
+    )
+
+    response = client.get(
+        "/api/v1/candidates/me",
+        headers=headers,
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Candidate profile not found."
+
+
+def test_get_my_candidate_profile_requires_authentication(client):
+    response = client.get("/api/v1/candidates/me")
+
+    assert response.status_code == 401
+
+
 def test_update_candidate(client, authenticated_client):
     _, headers = authenticated_client()
 

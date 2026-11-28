@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict
 class CVDocumentRead(BaseModel):
     id: int
     candidate_id: int
+    is_active: bool
     original_filename: str
     stored_filename: str
     file_type: str

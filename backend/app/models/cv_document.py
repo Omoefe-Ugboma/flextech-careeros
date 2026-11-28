@@ -2,7 +2,19 @@
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, func, JSON
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    func,
+    JSON,
+    text,
+)
+
 from sqlalchemy.dialects.postgresql import JSONB
 
 from sqlalchemy.orm import Mapped, mapped_column
@@ -12,6 +24,16 @@ from app.core.database import Base
 
 class CVDocument(Base):
     __tablename__ = "cv_documents"
+    
+    __table_args__ = (
+    Index(
+        "uq_cv_documents_one_active_per_candidate",
+        "candidate_id",
+        unique=True,
+        postgresql_where=text("is_active IS TRUE"),
+        sqlite_where=text("is_active = 1"),
+      ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
 
@@ -21,7 +43,14 @@ class CVDocument(Base):
         nullable=False,
         index=True,
     )
-
+    
+    is_active: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        server_default="false",
+        nullable=False,
+    )
+    
     original_filename: Mapped[str] = mapped_column(
         String(255),
         nullable=False,

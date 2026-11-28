@@ -1,0 +1,89 @@
+import { BrowserRouter, Navigate, Route, Routes, Link } from "react-router-dom";
+ 
+import { useAuth } from "./context/useAuth";
+import LoginPage from "./pages/LoginPage";
+import RegisterPage from "./pages/RegisterPage";
+import VerifyEmailPage from "./pages/VerifyEmailPage";
+import ProfilePage from "./pages/ProfilePage"; 
+import CVPage from "./pages/CVPage";
+
+
+function DashboardPage() {
+  const { user, logout } = useAuth();
+
+  return (
+    <main>
+      <h1>CareerOS Dashboard</h1>
+
+      <p>Welcome, {user?.email}</p>
+
+      <nav aria-label="Dashboard navigation">
+        <p>
+          <Link to="/profile">My Profile</Link>
+        </p>
+
+        <p>
+          <Link to="/cv">My CVs</Link>
+        </p>
+      </nav>
+
+      <button type="button" onClick={() => void logout()}>
+        Sign out
+      </button>
+    </main>
+  );
+}
+
+
+function ProtectedRoute({ children }: { children: React.ReactNode }) {
+  const { user, isLoading } = useAuth();
+
+  if (isLoading) {
+    return <p>Loading your account...</p>;
+  }
+
+  return user ? <>{children}</> : <Navigate to="/login" replace />;
+}
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
+
+        <Route path="/register" element={<RegisterPage />} />
+        <Route path="/verify-email" element={<VerifyEmailPage />} />
+        <Route
+          path="/dashboard"
+          element={
+            <ProtectedRoute>
+              <DashboardPage />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+            path="/profile"
+            element={
+              <ProtectedRoute>
+                <ProfilePage />
+              </ProtectedRoute>
+            }
+          />
+         
+
+          <Route
+            path="/cv"
+            element={
+              <ProtectedRoute>
+                <CVPage />
+              </ProtectedRoute>
+            }
+          />
+
+
+        <Route path="*" element={<Navigate to="/login" replace />} />
+      </Routes>
+    </BrowserRouter>
+  );
+}

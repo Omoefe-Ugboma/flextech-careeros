@@ -243,10 +243,12 @@ def test_get_approved_cv_returns_valid_cv(test_db):
         "PostgreSQL",
     ]
 
+
 def create_job_description(
     db,
     processing_status="processed",
     extracted_data=None,
+    visibility_status="published",
 ):
     job = JobDescription(
         job_title="Python Backend Developer",
@@ -257,6 +259,7 @@ def create_job_description(
             "and PostgreSQL experience."
         ),
         processing_status=processing_status,
+        visibility_status=visibility_status,
         extracted_data=(
             extracted_data
             if extracted_data is not None
@@ -273,6 +276,7 @@ def create_job_description(
     db.refresh(job)
 
     return job
+
 
 def test_get_processed_job_description_not_found(test_db):
     with pytest.raises(HTTPException) as exc:
@@ -476,3 +480,33 @@ def test_get_approved_cv_rejects_candidate_owned_by_another_user(
 
     assert exc_info.value.status_code == 404
     assert exc_info.value.detail == "Candidate not found."
+
+
+def test_get_processed_job_description_rejects_draft_job(test_db):
+    job = create_job_description(
+        test_db,
+        visibility_status="draft",
+    )
+
+    with pytest.raises(HTTPException) as exc:
+        get_processed_job_description(test_db, job.id)
+
+    assert exc.value.status_code == 409
+    assert exc.value.detail == (
+        "Only published job descriptions can be matched."
+    )
+
+
+def test_get_processed_job_description_rejects_archived_job(test_db):
+    job = create_job_description(
+        test_db,
+        visibility_status="archived",
+    )
+
+    with pytest.raises(HTTPException) as exc:
+        get_processed_job_description(test_db, job.id)
+
+    assert exc.value.status_code == 409
+    assert exc.value.detail == (
+        "Only published job descriptions can be matched."
+    )

@@ -50,8 +50,9 @@ def create_matching_data(db, user_id):
             "We require a Python developer with FastAPI "
             "and PostgreSQL experience."
         ),
-        processing_status="processed",
-        extracted_data={
+    processing_status="processed",
+    visibility_status="published",
+    extracted_data={
             "required_skills": ["Python", "FastAPI", "PostgreSQL"],
             "preferred_skills": ["React"],
             "qualifications": [
@@ -178,3 +179,37 @@ def test_matching_endpoint_allows_job_seeker_to_match_own_candidate(
     assert result["job_description_id"] == job.id
     assert result["match_score"] is not None
     assert "scoring" in result["match_results"]
+
+
+def test_matching_endpoint_rejects_draft_job(
+    client,
+    test_db,
+    authenticated_client,
+):
+    user, headers = authenticated_client(
+        email="draft-job-user@example.com",
+        role="job_seeker",
+    )
+
+    candidate, cv_document, job = create_matching_data(
+        test_db,
+        user.id,
+    )
+
+    job.visibility_status = "draft"
+    test_db.commit()
+
+    response = client.post(
+        MATCH_ENDPOINT,
+        headers=headers,
+        json={
+            "candidate_id": candidate.id,
+            "cv_document_id": cv_document.id,
+            "job_description_id": job.id,
+        },
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == (
+        "Only published job descriptions can be matched."
+    )
