@@ -1,0 +1,151 @@
+
+.job-match-results {
+  margin-top: 24px;
+  padding: 24px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #1e293b;
+}
+
+.match-results-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.match-results-heading h2 {
+  margin: 0 0 6px;
+}
+
+.match-results-heading p,
+.match-result-section p {
+  color: #64748b;
+}
+
+.match-score {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 110px;
+  padding: 14px;
+  border-radius: 10px;
+  background: #eff6ff;
+}
+
+.match-score strong {
+  color: #1d4ed8;
+  font-size: 28px;
+}
+
+.match-score span {
+  color: #475569;
+  font-size: 12px;
+}
+
+.match-result-section {
+  padding: 20px 0;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.match-result-section h3 {
+  margin-top: 0;
+}
+
+.match-result-section h4 {
+  margin-bottom: 10px;
+}
+
+.match-skill-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.match-skill-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.match-skill-list li {
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.skill-matched {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.skill-missing {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.match-status {
+  display: inline-block;
+  margin: 8px 0;
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: #f1f5f9;
+  color: #475569;
+  font-size: 12px;
+  text-transform: capitalize;
+}
+
+.match-status-met,
+.match-status-not_required {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.match-status-not_met {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.match-status-unknown,
+.match-status-incomplete {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.match-requirements {
+  padding-left: 20px;
+}
+
+.match-requirements li {
+  margin: 12px 0;
+}
+
+.match-coverage {
+  margin-bottom: 12px;
+}
+
+.match-disclaimer {
+  margin-bottom: 0;
+  color: #64748b;
+  font-size: 13px;
+}
+
+@media (max-width: 640px) {
+  .match-results-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .match-skill-columns {
+    grid-template-columns: 1fr;
+  }
+
+  .job-match-results {
+    padding: 16px;
+  }
+}

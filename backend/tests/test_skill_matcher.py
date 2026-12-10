@@ -239,3 +239,15 @@ def test_build_complete_skill_match_result():
         result["preferred_skills"]["missing_preferred_skills"]
         == ["aws"]
     )
+
+def test_skill_coverage_ignores_non_string_values():
+    from app.services.matching.skill_matcher import (
+        calculate_skill_coverage,
+    )
+
+    result = calculate_skill_coverage(
+        matched_skills=["python", None],
+        required_skills=["python", None],
+    )
+
+    assert result == 100.0

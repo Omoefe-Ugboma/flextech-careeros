@@ -15,6 +15,8 @@ SKILL_ALIASES = {
 }
 
 def normalize_skill(skill: str) -> str:
+    if not isinstance(skill, str):
+        return ""
     normalized = skill.strip().lower()
 
     return SKILL_ALIASES.get(normalized, normalized)
@@ -26,11 +28,13 @@ def compare_skills(
     normalized_candidate = {
         normalize_skill(skill)
         for skill in candidate_skills
+        if normalize_skill(skill)
     }
 
     normalized_required = {
         normalize_skill(skill)
         for skill in required_skills
+        if normalize_skill(skill)
     }
 
     matched = normalized_candidate & normalized_required
@@ -54,13 +58,13 @@ def calculate_skill_coverage(
     normalized_required = {
         normalize_skill(skill)
         for skill in required_skills
-        if skill.strip()
+        if normalize_skill(skill)
     }
 
     normalized_matched = {
         normalize_skill(skill)
         for skill in matched_skills
-        if skill.strip()
+        if normalize_skill(skill)
     }
 
     if not normalized_required:

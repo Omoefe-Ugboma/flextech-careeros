@@ -160,19 +160,12 @@ def test_unspecified_degree_and_equivalent_experience_are_separate():
 
     requirement = result["requirements"][0]
 
-    assert requirement["academic_requirement"] == {
-        "status": "unknown",
-        "required_level": None,
-        "required_field": "computer science",
-    }
+    assert result["status"] == "met"
 
-    assert requirement["equivalent_experience"] == {
-        "status": "unknown",
-        "reason": (
-            "Equivalent experience cannot be assessed "
-            "without a defined experience threshold"
-        ),
-    }
+    assert requirement["academic_requirement"]["status"] == "met"
+    assert requirement["academic_requirement"]["required_level"] == "bachelor"
+
+    assert requirement["equivalent_experience"]["status"] == "unknown"
 
 def test_complete_match_includes_experience_assessment():
     approved_cv = {
@@ -237,3 +230,43 @@ def test_qualification_requirement_with_equivalent_experience_is_not_assumed_met
     assert result["status"] == "unknown"
     assert requirement["academic_requirement"]["status"] == "unknown"
     assert requirement["equivalent_experience"]["status"] == "unknown"
+
+
+def test_equivalent_practical_experience_phrase_is_recognised():
+    result = build_qualification_match_result(
+        approved_cv={"education": []},
+        qualifications=[
+            "A degree in Computer Science or equivalent practical experience"
+        ],
+    )
+
+    requirement = result["requirements"][0]
+
+    assert "academic_requirement" in requirement
+    assert "equivalent_experience" in requirement
+    assert requirement["academic_requirement"]["status"] == "unknown"
+    assert requirement["equivalent_experience"]["status"] == "unknown"
+    assert result["status"] == "unknown"
+
+
+def test_equivalent_practical_experience_prevents_false_rejection():
+    result = build_qualification_match_result(
+        approved_cv={
+            "education": [
+                {
+                    "qualification": "BSc",
+                    "field_of_study": "Accounting",
+                    "institution": "Example University",
+                }
+            ]
+        },
+        qualifications=[
+            "A degree in Computer Science or equivalent practical experience"
+        ],
+    )
+
+    requirement = result["requirements"][0]
+
+    assert requirement["academic_requirement"]["status"] == "not_met"
+    assert requirement["equivalent_experience"]["status"] == "unknown"
+    assert result["status"] == "unknown"

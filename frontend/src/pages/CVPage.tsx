@@ -1,4 +1,3 @@
-
 import {
   useCallback,
   useEffect,
@@ -37,8 +36,6 @@ function getStatusLabel(status: string): string {
   return labels[status] ?? status.replaceAll("_", " ");
 }
 
-// Determine the document's overall status using both
-// its processing status and candidate review status.
 function getDocumentStatusLabel(document: CVDocument): string {
   if (document.review_status === "approved") {
     return "Approved";
@@ -55,7 +52,6 @@ function getDocumentStatusLabel(document: CVDocument): string {
   return getStatusLabel(document.processing_status);
 }
 
-// Return the appropriate CSS class for the document badge.
 function getDocumentStatusClass(document: CVDocument): string {
   if (document.review_status === "approved") {
     return "approved";
@@ -78,6 +74,7 @@ export default function CVPage() {
 
   const [isLoading, setIsLoading] = useState(true);
   const [isUploading, setIsUploading] = useState(false);
+  const [isActivating, setIsActivating] = useState(false);
 
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -203,9 +200,7 @@ export default function CVPage() {
             : "CV upload failed. Please try again.",
         );
       } else {
-        setError(
-          "An unexpected error occurred during upload.",
-        );
+        setError("An unexpected error occurred during upload.");
       }
     } finally {
       setIsUploading(false);
@@ -229,6 +224,55 @@ export default function CVPage() {
     );
 
     setError("");
+  }
+
+  async function handleActivateCV() {
+    if (!candidate || !selectedDocument) {
+      return;
+    }
+
+    if (selectedDocument.review_status !== "approved") {
+      setError("Only approved CVs can be activated.");
+      return;
+    }
+
+    if (selectedDocument.is_active) {
+      setError("This CV is already active.");
+      return;
+    }
+
+    setError("");
+    setSuccess("");
+    setIsActivating(true);
+
+    try {
+      await api.post(
+        `/api/v1/candidates/${candidate.id}/cv/${selectedDocument.id}/activate`,
+      );
+
+      // Reload the list so the previously active CV is also updated.
+      await loadDocuments();
+
+      setSuccess(
+        "Your active CV has been updated successfully.",
+      );
+    } catch (err) {
+      if (axios.isAxiosError(err)) {
+        const detail = err.response?.data?.detail;
+
+        setError(
+          typeof detail === "string"
+            ? detail
+            : "Could not activate this CV. Please try again.",
+        );
+      } else {
+        setError(
+          "An unexpected error occurred while activating your CV.",
+        );
+      }
+    } finally {
+      setIsActivating(false);
+    }
   }
 
   if (isLoading) {
@@ -329,6 +373,12 @@ export default function CVPage() {
                   >
                     {getDocumentStatusLabel(document)}
                   </span>
+
+                  {document.is_active && (
+                    <span className="cv-active-badge">
+                      Active CV
+                    </span>
+                  )}
                 </button>
               ))}
             </div>
@@ -366,6 +416,26 @@ export default function CVPage() {
                   )}
                 </strong>
               </p>
+
+              {selectedDocument.is_active && (
+                <p className="cv-active-message">
+                  This is your currently active CV.
+                </p>
+              )}
+
+              {selectedDocument.review_status === "approved" &&
+                !selectedDocument.is_active && (
+                  <button
+                    type="button"
+                    className="cv-activate-button"
+                    onClick={handleActivateCV}
+                    disabled={isActivating}
+                  >
+                    {isActivating
+                      ? "Activating..."
+                      : "Activate this CV"}
+                  </button>
+                )}
 
               {selectedDocument.processing_status === "processed" &&
               selectedDocument.extracted_data ? (

@@ -65,4 +65,6 @@ export interface CVDocument {
   reviewed_at: string | null;
 
   created_at: string;
+
+  is_active: boolean;
 }

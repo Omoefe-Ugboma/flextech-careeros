@@ -1,34 +1,20 @@
-from app.services.matching.qualification_matcher import (
-    compare_qualification_levels,
-)
 
 from app.services.matching.qualification_matcher import (
-    normalize_qualification,
-    normalize_field,
     assess_qualification,
+    classify_field_match,
+    compare_qualification_levels,
     get_qualification_level,
+    normalize_field,
+    normalize_qualification,
 )
 
 
 def test_normalize_qualification():
     assert normalize_qualification("BSc") == "bachelor"
-
-    assert (
-        normalize_qualification("Bachelor of Science")
-        == "bachelor"
-    )
-
+    assert normalize_qualification("Bachelor of Science") == "bachelor"
     assert normalize_qualification("MSc") == "master"
-    
-    assert (
-    normalize_qualification("Bachelor's degree")
-    == "bachelor"
-    )
-
-    assert (
-        normalize_qualification("Master's degree")
-        == "master"
-    )
+    assert normalize_qualification("Bachelor's degree") == "bachelor"
+    assert normalize_qualification("Master's degree") == "master"
 
 
 def test_assess_qualification_met():
@@ -80,12 +66,10 @@ def test_assess_qualification_not_met_with_field_mismatch():
 
 def test_normalize_field():
     assert normalize_field("Computer Science") == "computer science"
-
     assert normalize_field("Computer Sciences") == "computer science"
-
     assert normalize_field("Computing Science") == "computer science"
-
     assert normalize_field("IT") == "information technology"
+
 
 def test_assess_qualification_with_field_alias():
     education = [
@@ -103,7 +87,8 @@ def test_assess_qualification_with_field_alias():
     )
 
     assert result["status"] == "met"
-    
+
+
 def test_assess_qualification_unknown_without_field():
     education = [
         {
@@ -121,6 +106,7 @@ def test_assess_qualification_unknown_without_field():
 
     assert result["status"] == "unknown"
 
+
 def test_get_qualification_level_bachelor():
     assert get_qualification_level("BSc") == 3
 
@@ -130,38 +116,27 @@ def test_get_qualification_level_master():
 
 
 def test_get_qualification_level_unknown():
-    assert get_qualification_level(
-        "Unknown qualification"
-    ) is None
+    assert get_qualification_level("Unknown qualification") is None
 
 
 def test_compare_qualification_levels_met():
-    result = compare_qualification_levels("MSc", "BSc")
-
-    assert result == "met"
+    assert compare_qualification_levels("MSc", "BSc") == "met"
 
 
 def test_compare_qualification_levels_not_met():
-    result = compare_qualification_levels("Diploma", "BSc")
-
-    assert result == "not_met"
+    assert compare_qualification_levels("Diploma", "BSc") == "not_met"
 
 
 def test_compare_qualification_levels_equal():
-    result = compare_qualification_levels("BSc", "BSc")
-
-    assert result == "met"
+    assert compare_qualification_levels("BSc", "BSc") == "met"
 
 
 def test_compare_qualification_levels_unknown():
-    result = compare_qualification_levels(
-        "Unknown qualification",
-        "BSc",
+    assert (
+        compare_qualification_levels("Unknown qualification", "BSc")
+        == "unknown"
     )
 
-    assert result == "unknown"
-    
-    
 
 def test_assess_qualification_with_multiple_education_records():
     education = [
@@ -191,7 +166,51 @@ def test_assess_qualification_with_multiple_education_records():
     assert result["status"] == "met"
     assert len(result["evidence"]) == 1
     assert result["evidence"][0]["qualification"] == "BSc"
+    assert len(result["related_evidence"]) == 1
 
+
+def test_assess_qualification_with_related_field():
+    education = [
+        {
+            "qualification": "MSc",
+            "field_of_study": "Artificial Intelligence",
+            "institution": "University of Mauritius",
+        }
+    ]
+
+    result = assess_qualification(
+        education,
+        "Bachelor's degree",
+        "Computer Science",
+    )
+
+    assert result["status"] == "unknown"
+    assert result["evidence"] == []
+    assert len(result["related_evidence"]) == 1
+    assert (
+        result["related_evidence"][0]["field_of_study"]
+        == "Artificial Intelligence"
+    )
+    assert "Human review" in result["reason"]
+
+
+def test_assess_qualification_with_related_it_degree():
+    education = [
+        {
+            "qualification": "BSc (Hons) IT and Business Information Systems, Upper Second Class",
+            "field_of_study": "IT and Business Information Systems",
+            "institution": "Middlesex University",
+        }
+    ]
+
+    result = assess_qualification(
+        education,
+        "Bachelor's degree",
+        "Computer Science",
+    )
+
+    assert result["status"] == "unknown"
+    assert len(result["related_evidence"]) == 1
 
 
 def test_assess_qualification_with_multiple_non_matching_records():
@@ -214,7 +233,74 @@ def test_assess_qualification_with_multiple_non_matching_records():
         "Computer Science",
     )
 
-    assert result["status"] == "not_met"
+    assert result["status"] == "unknown"
     assert result["evidence"] == []
+    assert len(result["related_evidence"]) == 1
 
 
+def test_classify_field_match_exact():
+    assert (
+        classify_field_match("Computer Science", "Computer Science")
+        == "met"
+    )
+
+
+def test_classify_field_match_related_ai():
+    assert (
+        classify_field_match("Artificial Intelligence", "Computer Science")
+        == "related"
+    )
+
+
+def test_classify_field_match_related_information_technology():
+    assert (
+        classify_field_match("Information Technology", "Computer Science")
+        == "related"
+    )
+
+
+def test_classify_field_match_unrelated():
+    assert (
+        classify_field_match("Accounting", "Computer Science")
+        == "not_met"
+    )
+
+
+def test_classify_field_match_unknown():
+    assert classify_field_match("", "Computer Science") == "unknown"
+
+
+def test_normalize_full_msc_cv_title():
+    assert (
+        normalize_qualification(
+            "MSc Artificial Intelligence (Part-Time), Merit"
+        )
+        == "master"
+    )
+
+
+def test_normalize_full_bsc_cv_title():
+    assert (
+        normalize_qualification(
+            "BSc (Hons) IT and Business Information Systems, Upper Second Class"
+        )
+        == "bachelor"
+    )
+
+
+def test_actual_msc_cv_qualification_level():
+    assert (
+        get_qualification_level(
+            "MSc Artificial Intelligence (Part-Time), Merit"
+        )
+        == 4
+    )
+
+
+def test_actual_bsc_cv_qualification_level():
+    assert (
+        get_qualification_level(
+            "BSc (Hons) IT and Business Information Systems, Upper Second Class"
+        )
+        == 3
+    )

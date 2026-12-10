@@ -500,8 +500,6 @@ def activate_candidate_cv(
     # 4. Avoid unnecessary database writes if already active.
     if cv_document.is_active:
         return cv_document
-
-    # 5. Deactivate any currently active CV for this candidate.
     
     # 5. Deactivate any currently active CV for this candidate.
     try:
@@ -523,34 +521,6 @@ def activate_candidate_cv(
         cv_document.is_active = True
 
         # Commit the switch as one transaction.
-        db.commit()
-        db.refresh(cv_document)
-
-    except IntegrityError:
-        db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Could not activate this CV. Please try again.",
-        )
-
-    except Exception:
-        db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Could not activate CV.",
-        )
-
-    return cv_document
-
-
-    # 6. Flush deactivation before activating the new CV.
-    # This respects the partial unique database index.
-    db.flush()
-
-    cv_document.is_active = True
-
-    # 7. Commit the switch as one transaction.
-    try:
         db.commit()
         db.refresh(cv_document)
 
