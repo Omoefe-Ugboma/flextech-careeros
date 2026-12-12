@@ -1,3 +1,4 @@
+import logging
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
@@ -15,9 +16,12 @@ from app.schemas.job_description import (
     JobDescriptionRead,
     JobDescriptionUpdate,
 )
+from app.integrations.openai_client import log_ai_failure
 from app.services.job_description.ai_extractor import (
     extract_job_requirements,
 )
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(
     prefix="/api/v1/job-descriptions",
@@ -68,6 +72,10 @@ def create_job_description(
 
     except Exception:
         db.rollback()
+        logger.exception(
+            "Could not save job description",
+            extra={"organization_id": organization_id},
+        )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Could not save job description.",
@@ -85,7 +93,16 @@ def create_job_description(
 
         job_description.processing_status = "processed"
 
-    except Exception:
+    except Exception as exc:
+        log_ai_failure(
+            logger,
+            "job_description_extraction",
+            exc,
+            job_description_id=job_description.id,
+            organization_id=organization_id,
+        )
+
+        job_description.extracted_data = None
         job_description.processing_status = "extraction_failed"
 
     # Save extraction result or failure status.
@@ -95,6 +112,10 @@ def create_job_description(
 
     except Exception:
         db.rollback()
+        logger.exception(
+            "Could not save job extraction results",
+            extra={"organization_id": organization_id},
+        )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Could not save job extraction results.",
@@ -210,7 +231,15 @@ def update_job_description(
             )
             job_description.processing_status = "processed"
 
-        except Exception:
+        except Exception as exc:
+            log_ai_failure(
+                logger,
+                "job_description_extraction",
+                exc,
+                job_description_id=job_description_id,
+                organization_id=organization_id,
+            )
+
             job_description.extracted_data = None
             job_description.processing_status = "extraction_failed"
 
@@ -220,6 +249,10 @@ def update_job_description(
 
     except Exception:
         db.rollback()
+        logger.exception(
+            "Could not update job description",
+            extra={"organization_id": organization_id, "job_description_id": job_description_id},
+        )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Could not update job description.",
@@ -278,6 +311,10 @@ def publish_job_description(
 
     except Exception:
         db.rollback()
+        logger.exception(
+            "Could not publish job description",
+            extra={"organization_id": organization_id, "job_description_id": job_description_id},
+        )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Could not publish job description.",
@@ -324,6 +361,10 @@ def archive_job_description(
 
     except Exception:
         db.rollback()
+        logger.exception(
+            "Could not archive job description",
+            extra={"organization_id": organization_id, "job_description_id": job_description_id},
+        )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Could not archive job description.",

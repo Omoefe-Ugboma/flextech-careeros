@@ -1,5 +1,8 @@
 from app.core.config import settings
-from app.integrations.openai_client import get_openai_client
+from app.integrations.openai_client import (
+    InvalidAIResponseError,
+    get_openai_client,
+)
 from app.schemas.cv_extraction import CVExtraction
 
 
@@ -35,6 +38,8 @@ def extract_candidate_information(cv_text: str) -> CVExtraction:
     result = response.output_parsed
 
     if result is None:
-        raise ValueError("AI could not extract structured CV information.")
+        raise InvalidAIResponseError(
+            "AI could not extract structured CV information."
+        )
 
     return result

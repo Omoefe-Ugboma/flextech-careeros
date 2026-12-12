@@ -14,7 +14,7 @@ from the ``backend`` directory or from the repository root.
 
 import json
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import Field, ValidationError, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -65,6 +65,11 @@ class Settings(BaseSettings):
         default_factory=lambda: list(DEFAULT_CORS_ORIGINS)
     )
 
+    # Logging. "json" emits one JSON object per line (for log tools);
+    # "text" is easier to read in a local terminal.
+    LOG_LEVEL: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
+    LOG_FORMAT: Literal["json", "text"] = "json"
+
     model_config = SettingsConfigDict(
         env_file=ENV_FILE,
         env_file_encoding="utf-8",
@@ -79,6 +84,17 @@ class Settings(BaseSettings):
             return None
 
         return value
+
+    @field_validator("LOG_LEVEL", "LOG_FORMAT", mode="before")
+    @classmethod
+    def normalise_logging_options(cls, value):
+        """Accept ``info`` / ``JSON`` etc. regardless of case."""
+        if not isinstance(value, str):
+            return value
+
+        value = value.strip()
+
+        return value.lower() if value.lower() in {"json", "text"} else value.upper()
 
     @field_validator("CORS_ORIGINS", mode="before")
     @classmethod

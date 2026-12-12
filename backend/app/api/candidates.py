@@ -1,4 +1,5 @@
 
+import logging
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -24,6 +25,7 @@ from app.schemas.candidate import (
 )
 from app.schemas.cv_document import CVDocumentRead
 from app.schemas.cv_extraction import CVExtraction
+from app.integrations.openai_client import log_ai_failure
 from app.services.cv.ai_extractor import extract_candidate_information
 from app.services.cv.file_service import save_cv_file
 from app.services.cv.text_extractor import extract_cv_text
@@ -31,6 +33,8 @@ from app.services.cv.text_extractor import extract_cv_text
 from app.api.dependencies.auth import get_current_user
 from app.api.dependencies.authorization import require_platform_role
 from app.models.user import User
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(
     prefix="/api/v1/candidates",
@@ -227,12 +231,21 @@ async def upload_candidate_cv(
     except Exception:
         db.rollback()
 
+        logger.exception(
+            "Could not save CV document record",
+            extra={"candidate_id": candidate_id},
+        )
+
         Path(file_details["file_path"]).unlink(missing_ok=True)
 
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Could not save CV document.",
         )
+
+    # Captured once: after a rollback the ORM object is expired and
+    # reading its attributes would need another database round trip.
+    document_id = cv_document.id
 
     # Stage 1: Extract text from the uploaded document.
     try:
@@ -246,8 +259,27 @@ async def upload_candidate_cv(
 
         db.commit()
 
-    except Exception:
+    except Exception as exc:
         db.rollback()
+
+        # Only the exception type is logged: parser messages can
+        # quote document content.
+        logger.warning(
+            "CV text extraction failed",
+            extra={
+                "operation": "cv_text_extraction",
+                "failure_reason": (
+                    "no_readable_text"
+                    if isinstance(exc, ValueError)
+                    and "No readable text" in str(exc)
+                    else "unreadable_document"
+                ),
+                "error_type": type(exc).__name__,
+                "cv_document_id": document_id,
+                "candidate_id": candidate_id,
+                "file_type": file_details["file_type"],
+            },
+        )
 
         cv_document.processing_status = "failed"
         db.commit()
@@ -267,7 +299,17 @@ async def upload_candidate_cv(
 
         cv_document.processing_status = "processed"
 
-    except Exception:
+    except Exception as exc:
+        log_ai_failure(
+            logger,
+            "cv_extraction",
+            exc,
+            cv_document_id=document_id,
+            candidate_id=candidate_id,
+        )
+
+        # Never leave partial AI output on a failed document.
+        cv_document.extracted_data = None
         cv_document.processing_status = "extraction_failed"
 
     db.commit()
@@ -439,6 +481,10 @@ def approve_candidate_cv(
 
     except Exception:
         db.rollback()
+        logger.exception(
+            "Could not approve CV information",
+            extra={"cv_document_id": cv_document_id, "candidate_id": candidate_id},
+        )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Could not approve CV information.",
@@ -533,6 +579,10 @@ def activate_candidate_cv(
 
     except Exception:
         db.rollback()
+        logger.exception(
+            "Could not activate CV",
+            extra={"cv_document_id": cv_document_id, "candidate_id": candidate_id},
+        )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Could not activate CV.",

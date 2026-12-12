@@ -1,4 +1,8 @@
 
+import io
+import json
+import logging
+
 import pytest
 
 from fastapi.testclient import TestClient
@@ -10,6 +14,7 @@ from app.core.database import Base, get_db
 from app.main import app
 from app.api import auth
 from app.services.auth.token import create_access_token
+from app.core.logging_config import JsonFormatter, RequestIdFilter
 
 @pytest.fixture
 def test_db():
@@ -102,3 +107,50 @@ def authenticated_client(client, test_db):
         }
 
     return create_authenticated_user
+
+
+class CapturedLogs:
+    """Log output as the application would write it (one JSON per line)."""
+
+    def __init__(self, stream: io.StringIO) -> None:
+        self._stream = stream
+
+    @property
+    def text(self) -> str:
+        return self._stream.getvalue()
+
+    def records(self) -> list[dict]:
+        return [
+            json.loads(line)
+            for line in self.text.splitlines()
+            if line.strip()
+        ]
+
+    def find(self, message: str) -> list[dict]:
+        return [r for r in self.records() if r["message"] == message]
+
+
+@pytest.fixture
+def log_capture():
+    """
+    Capture logs through the application's own filter and formatter,
+    so tests see exactly what production log output would contain
+    (request IDs, structured fields, redaction).
+    """
+
+    stream = io.StringIO()
+
+    handler = logging.StreamHandler(stream)
+    handler.addFilter(RequestIdFilter())
+    handler.setFormatter(JsonFormatter())
+
+    root = logging.getLogger()
+    previous_level = root.level
+
+    root.addHandler(handler)
+    root.setLevel(logging.DEBUG)
+
+    yield CapturedLogs(stream)
+
+    root.removeHandler(handler)
+    root.setLevel(previous_level)

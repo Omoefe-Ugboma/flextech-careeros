@@ -1,5 +1,8 @@
 from app.core.config import settings
-from app.integrations.openai_client import get_openai_client
+from app.integrations.openai_client import (
+    InvalidAIResponseError,
+    get_openai_client,
+)
 from app.schemas.job_description import JobDescriptionExtraction
 
 
@@ -44,7 +47,7 @@ def extract_job_requirements(
     result = response.output_parsed
 
     if result is None:
-        raise ValueError(
+        raise InvalidAIResponseError(
             "AI could not extract job requirements."
         )
 

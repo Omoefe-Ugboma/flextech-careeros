@@ -2,6 +2,12 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
+from app.core.errors import register_exception_handlers
+from app.core.logging_config import configure_logging
+from app.core.request_context import REQUEST_ID_HEADER, RequestContextMiddleware
+
+# Configure logging before anything else logs.
+configure_logging(settings.LOG_LEVEL, settings.LOG_FORMAT)
 
 from app.api.candidates import router as candidates_router
 from app.api.job_descriptions import router as job_descriptions_router
@@ -21,7 +27,19 @@ app = FastAPI(
 )
 
 
-# Configure CORS after creating the application.
+# Consistent JSON error responses for HTTP, validation, application
+# and configuration errors.
+register_exception_handlers(app)
+
+
+# Middleware order: the last one added runs first (outermost).
+#
+# RequestContextMiddleware is added first so it sits *inside* CORS.
+# That way even its last-resort 500 response passes back through the
+# CORS middleware and the browser can read it, instead of reporting
+# a misleading CORS failure.
+app.add_middleware(RequestContextMiddleware)
+
 # Allowed origins come from the CORS_ORIGINS setting.
 app.add_middleware(
     CORSMiddleware,
@@ -29,6 +47,8 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    # Let the frontend read the request ID from responses.
+    expose_headers=[REQUEST_ID_HEADER],
 )
 
 

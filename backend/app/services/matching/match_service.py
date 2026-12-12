@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -15,6 +17,9 @@ from app.models import (
 from app.services.matching.match_engine import (
     build_complete_match_result,
 )
+
+logger = logging.getLogger(__name__)
+
 
 def get_approved_cv(
     db: Session,
@@ -160,6 +165,14 @@ def run_candidate_job_match(
 
     except Exception:
         db.rollback()
+        logger.exception(
+            "Could not save candidate-job match",
+            extra={
+                "candidate_id": candidate_id,
+                "cv_document_id": cv_document_id,
+                "job_description_id": job_description_id,
+            },
+        )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Could not save candidate-job match.",
