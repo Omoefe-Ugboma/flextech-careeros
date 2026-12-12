@@ -113,6 +113,19 @@ class CVDocument(Base):
         nullable=False,
     )
 
+    # Processing claim (fencing token). Set while one request owns the
+    # processing of this record; every processing write must match it.
+    # Internal only: never included in API responses.
+    processing_token: Mapped[str | None] = mapped_column(
+        String(32),
+        nullable=True,
+    )
+
+    processing_started_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),

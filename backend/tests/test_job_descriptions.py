@@ -81,7 +81,7 @@ def create_job(
     monkeypatch,
 ):
     monkeypatch.setattr(
-        "app.api.job_descriptions.extract_job_requirements",
+        "app.services.job_description.processing.extract_job_requirements",
         Mock(return_value=successful_extraction()),
     )
 
@@ -107,7 +107,7 @@ def test_create_job_description_success(
     mock_extractor = Mock(return_value=successful_extraction())
 
     monkeypatch.setattr(
-        "app.api.job_descriptions.extract_job_requirements",
+        "app.services.job_description.processing.extract_job_requirements",
         mock_extractor,
     )
 
@@ -152,7 +152,7 @@ def test_extraction_failure_preserves_job_description(
     )
 
     monkeypatch.setattr(
-        "app.api.job_descriptions.extract_job_requirements",
+        "app.services.job_description.processing.extract_job_requirements",
         mock_extractor,
     )
 
@@ -631,7 +631,7 @@ def test_changing_description_triggers_ai_extraction(
     )
 
     monkeypatch.setattr(
-        "app.api.job_descriptions.extract_job_requirements",
+        "app.services.job_description.processing.extract_job_requirements",
         mock_extractor,
     )
 
@@ -692,7 +692,7 @@ def test_company_cannot_publish_unprocessed_job(
     )
 
     monkeypatch.setattr(
-        "app.api.job_descriptions.extract_job_requirements",
+        "app.services.job_description.processing.extract_job_requirements",
         Mock(side_effect=RuntimeError("Extraction failed")),
     )
 

@@ -12,6 +12,7 @@ import openai
 import pytest
 
 from app.api import candidates as candidates_api
+from app.services.cv import processing as cv_processing
 from app.core.config import ConfigurationError, settings
 from app.integrations import openai_client
 from app.integrations.openai_client import (
@@ -184,7 +185,7 @@ def cv_upload(client, authenticated_client, monkeypatch, tmp_path):
     cv_path = tmp_path / "cv.pdf"
     cv_path.write_bytes(b"%PDF-1.4")
 
-    async def fake_save_cv_file(file):
+    def fake_save_cv_file(file):
         return {
             "original_filename": "cv.pdf",
             "stored_filename": "cv_unique.pdf",
@@ -194,7 +195,7 @@ def cv_upload(client, authenticated_client, monkeypatch, tmp_path):
         }
 
     monkeypatch.setattr(candidates_api, "save_cv_file", fake_save_cv_file)
-    monkeypatch.setattr(candidates_api, "extract_cv_text", lambda path: CV_CONTENT)
+    monkeypatch.setattr(cv_processing, "extract_cv_text", lambda path: CV_CONTENT)
 
     def upload():
         return client.post(
@@ -242,7 +243,7 @@ def test_cv_upload_provider_timeout_is_marked_failed_and_logged(
     def time_out(text):
         raise openai.APITimeoutError(request=provider_request())
 
-    monkeypatch.setattr(candidates_api, "extract_candidate_information", time_out)
+    monkeypatch.setattr(cv_processing, "extract_candidate_information", time_out)
 
     response = cv_upload()
 
@@ -261,7 +262,7 @@ def test_cv_upload_unexpected_ai_error_is_never_reported_as_processed(
     def broken(text):
         raise RuntimeError("bug in extraction code")
 
-    monkeypatch.setattr(candidates_api, "extract_candidate_information", broken)
+    monkeypatch.setattr(cv_processing, "extract_candidate_information", broken)
 
     response = cv_upload()
 
@@ -279,7 +280,7 @@ def test_cv_upload_unexpected_ai_error_is_never_reported_as_processed(
 
 def test_cv_upload_success_is_unchanged(cv_upload, monkeypatch, log_capture):
     monkeypatch.setattr(
-        candidates_api,
+        cv_processing,
         "extract_candidate_information",
         lambda text: CVExtraction(full_name="Jane Doe", skills=["Python"]),
     )
@@ -298,7 +299,7 @@ def test_cv_without_readable_text_is_marked_failed_and_logged(
     monkeypatch,
     log_capture,
 ):
-    monkeypatch.setattr(candidates_api, "extract_cv_text", lambda path: "   ")
+    monkeypatch.setattr(cv_processing, "extract_cv_text", lambda path: "   ")
 
     response = cv_upload()
 
@@ -355,7 +356,7 @@ def test_job_creation_provider_failure_is_marked_failed_and_logged(
         raise provider_status_error(openai.RateLimitError, 429)
 
     monkeypatch.setattr(
-        "app.api.job_descriptions.extract_job_requirements",
+        "app.services.job_description.processing.extract_job_requirements",
         rate_limited,
     )
 

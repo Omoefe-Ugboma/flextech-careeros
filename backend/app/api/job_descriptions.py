@@ -2,6 +2,7 @@ import logging
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.api.dependencies.authorization import (
@@ -16,10 +17,11 @@ from app.schemas.job_description import (
     JobDescriptionRead,
     JobDescriptionUpdate,
 )
-from app.integrations.openai_client import log_ai_failure
-from app.services.job_description.ai_extractor import (
-    extract_job_requirements,
+from app.services.job_description.processing import (
+    claim_new_job_description,
+    run_job_description_extraction,
 )
+from app.services.processing.claims import new_token, utc_now
 
 logger = logging.getLogger(__name__)
 
@@ -67,8 +69,11 @@ def create_job_description(
 
     try:
         db.add(job_description)
+        db.flush()
+        # Read before commit, so no transaction is reopened (and no
+        # connection held) during the AI call.
+        job_description_id = job_description.id
         db.commit()
-        db.refresh(job_description)
 
     except Exception:
         db.rollback()
@@ -81,36 +86,24 @@ def create_job_description(
             detail="Could not save job description.",
         )
 
-    # Extract structured requirements using OpenAI.
+    # Claim, then extract structured requirements using OpenAI with no
+    # transaction open, then save the result if the claim still holds.
     try:
-        extracted_information = extract_job_requirements(
-            job_description.original_description
-        )
+        claimed = claim_new_job_description(db, job_description_id)
 
-        job_description.extracted_data = (
-            extracted_information.model_dump(mode="json")
-        )
+        if claimed is not None:
+            token, description = claimed
+            run_job_description_extraction(
+                db,
+                job_description_id,
+                token,
+                description,
+                organization_id=organization_id,
+            )
 
-        job_description.processing_status = "processed"
-
-    except Exception as exc:
-        log_ai_failure(
-            logger,
-            "job_description_extraction",
-            exc,
-            job_description_id=job_description.id,
-            organization_id=organization_id,
-        )
-
-        job_description.extracted_data = None
-        job_description.processing_status = "extraction_failed"
-
-    # Save extraction result or failure status.
-    try:
-        db.commit()
         db.refresh(job_description)
 
-    except Exception:
+    except SQLAlchemyError:
         db.rollback()
         logger.exception(
             "Could not save job extraction results",
@@ -217,37 +210,48 @@ def update_job_description(
     job_description.visibility_status = "draft"
 
     # Re-extract AI requirements only when the description changes.
+    # The edit claims processing with a NEW token, replacing any older
+    # one: an extraction still running for a previous description can
+    # then no longer save its (stale) result.
+    token = None
+
     if description_changed:
+        token = new_token()
+        description = job_description.original_description
+
         job_description.extracted_data = None
         job_description.processing_status = "pending"
+        job_description.processing_token = token
+        job_description.processing_started_at = utc_now()
 
-        try:
-            extracted_information = extract_job_requirements(
-                job_description.original_description
-            )
+    # Commit the edit: this releases the row lock BEFORE the AI call.
+    try:
+        db.commit()
 
-            job_description.extracted_data = (
-                extracted_information.model_dump(mode="json")
-            )
-            job_description.processing_status = "processed"
+    except Exception:
+        db.rollback()
+        logger.exception(
+            "Could not update job description",
+            extra={"organization_id": organization_id, "job_description_id": job_description_id},
+        )
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Could not update job description.",
+        )
 
-        except Exception as exc:
-            log_ai_failure(
-                logger,
-                "job_description_extraction",
-                exc,
-                job_description_id=job_description_id,
+    try:
+        if token is not None:
+            run_job_description_extraction(
+                db,
+                job_description_id,
+                token,
+                description,
                 organization_id=organization_id,
             )
 
-            job_description.extracted_data = None
-            job_description.processing_status = "extraction_failed"
-
-    try:
-        db.commit()
         db.refresh(job_description)
 
-    except Exception:
+    except SQLAlchemyError:
         db.rollback()
         logger.exception(
             "Could not update job description",

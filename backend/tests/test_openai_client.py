@@ -179,7 +179,11 @@ def test_client_is_created_once_and_reused(monkeypatch):
     second = get_openai_client()
 
     assert first is second
-    constructor.assert_called_once_with(api_key="sk-test-value")
+    constructor.assert_called_once_with(
+        api_key="sk-test-value",
+        timeout=openai_client._operation_timeout(settings.OPENAI_TIMEOUT_SECONDS),
+        max_retries=0,
+    )
 
 
 def test_job_description_api_without_key_keeps_existing_failure_response(

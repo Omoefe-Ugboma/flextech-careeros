@@ -41,6 +41,23 @@ def run_migrations_offline() -> None:
 
 
 def run_migrations_online() -> None:
+    # Tests pass their own connection (to the dedicated test database)
+    # through config.attributes, so migrations never fall back to the
+    # application's DATABASE_URL during a test run.
+    connection = config.attributes.get("connection")
+
+    if connection is not None:
+        context.configure(
+            connection=connection,
+            target_metadata=target_metadata,
+            compare_type=True,
+        )
+
+        with context.begin_transaction():
+            context.run_migrations()
+
+        return
+
     connectable = engine_from_config(
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",

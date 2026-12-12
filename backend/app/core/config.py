@@ -47,6 +47,18 @@ class Settings(BaseSettings):
     OPENAI_API_KEY: str | None = Field(default=None, repr=False)
     OPENAI_MODEL: str = "gpt-4.1-mini"
 
+    # OpenAI time limits. See app/integrations/openai_client.py.
+    # Per network operation: waiting for a response / connecting.
+    OPENAI_TIMEOUT_SECONDS: float = Field(default=60.0, gt=0)
+    OPENAI_CONNECT_TIMEOUT_SECONDS: float = Field(default=5.0, gt=0)
+    # Retries after a failed attempt (timeouts, connection errors,
+    # 429 and 5xx only).
+    OPENAI_MAX_RETRIES: int = Field(default=1, ge=0, le=5)
+    # Hard wall-clock limit for one complete AI operation, including
+    # every attempt and the wait between them. The default equals the
+    # worst case the limits above allow: 2 x (5 + 60) + 2 s backoff.
+    OPENAI_DEADLINE_SECONDS: float = Field(default=132.0, gt=0)
+
     # Authentication.
     JWT_SECRET_KEY: str = Field(repr=False)
     JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = 15

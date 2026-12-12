@@ -25,10 +25,8 @@ from app.schemas.candidate import (
 )
 from app.schemas.cv_document import CVDocumentRead
 from app.schemas.cv_extraction import CVExtraction
-from app.integrations.openai_client import log_ai_failure
-from app.services.cv.ai_extractor import extract_candidate_information
 from app.services.cv.file_service import save_cv_file
-from app.services.cv.text_extractor import extract_cv_text
+from app.services.cv.processing import process_cv_document
 
 from app.api.dependencies.auth import get_current_user
 from app.api.dependencies.authorization import require_platform_role
@@ -192,12 +190,17 @@ def update_candidate(
     response_model=CVDocumentRead,
     status_code=status.HTTP_201_CREATED,
 )
-async def upload_candidate_cv(
+def upload_candidate_cv(
     candidate_id: int,
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    # A plain (sync) route: FastAPI runs it in the thread pool, so the
+    # file parsing, database work and the AI call never block the event
+    # loop. The whole workflow runs in this one thread with this one
+    # request-scoped session (created and closed by get_db).
+
     candidate = db.scalar(
         select(Candidate).where(
             Candidate.id == candidate_id,
@@ -211,7 +214,7 @@ async def upload_candidate_cv(
             detail="Candidate not found.",
         )
 
-    file_details = await save_cv_file(file)
+    file_details = save_cv_file(file)
 
     cv_document = CVDocument(
         candidate_id=candidate_id,
@@ -225,8 +228,12 @@ async def upload_candidate_cv(
 
     try:
         db.add(cv_document)
+        db.flush()
+        # Read before commit: afterwards the object is expired, and
+        # reading it would open a new transaction (and hold a database
+        # connection) during processing.
+        document_id = cv_document.id
         db.commit()
-        db.refresh(cv_document)
 
     except Exception:
         db.rollback()
@@ -243,76 +250,11 @@ async def upload_candidate_cv(
             detail="Could not save CV document.",
         )
 
-    # Captured once: after a rollback the ORM object is expired and
-    # reading its attributes would need another database round trip.
-    document_id = cv_document.id
+    # Claim, extract text, extract with AI. Each write is a short
+    # transaction guarded by the claim token; no transaction is open
+    # while text extraction or the AI call runs.
+    process_cv_document(db, document_id)
 
-    # Stage 1: Extract text from the uploaded document.
-    try:
-        extracted_text = extract_cv_text(cv_document.file_path)
-
-        if not extracted_text.strip():
-            raise ValueError("No readable text was found in the CV.")
-
-        cv_document.extracted_text = extracted_text
-        cv_document.processing_status = "text_extracted"
-
-        db.commit()
-
-    except Exception as exc:
-        db.rollback()
-
-        # Only the exception type is logged: parser messages can
-        # quote document content.
-        logger.warning(
-            "CV text extraction failed",
-            extra={
-                "operation": "cv_text_extraction",
-                "failure_reason": (
-                    "no_readable_text"
-                    if isinstance(exc, ValueError)
-                    and "No readable text" in str(exc)
-                    else "unreadable_document"
-                ),
-                "error_type": type(exc).__name__,
-                "cv_document_id": document_id,
-                "candidate_id": candidate_id,
-                "file_type": file_details["file_type"],
-            },
-        )
-
-        cv_document.processing_status = "failed"
-        db.commit()
-        db.refresh(cv_document)
-
-        return cv_document
-
-    # Stage 2: Extract structured candidate information using OpenAI.
-    try:
-        candidate_information = extract_candidate_information(
-            cv_document.extracted_text
-        )
-
-        cv_document.extracted_data = candidate_information.model_dump(
-            mode="json"
-        )
-
-        cv_document.processing_status = "processed"
-
-    except Exception as exc:
-        log_ai_failure(
-            logger,
-            "cv_extraction",
-            exc,
-            cv_document_id=document_id,
-            candidate_id=candidate_id,
-        )
-
-        # Never leave partial AI output on a failed document.
-        cv_document.extracted_data = None
-        cv_document.processing_status = "extraction_failed"
-
-    db.commit()
     db.refresh(cv_document)
 
     return cv_document

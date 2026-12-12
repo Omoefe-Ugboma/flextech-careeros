@@ -2,6 +2,7 @@
 from types import SimpleNamespace
 
 import app.api.candidates as candidates_api
+import app.services.cv.processing as cv_processing
 from app.models.candidate import Candidate
 
 
@@ -269,7 +270,7 @@ def test_candidate_owner_can_upload_cv(
     cv_path = tmp_path / "test_cv.pdf"
     cv_path.write_bytes(b"test pdf content")
 
-    async def mock_save_cv_file(file):
+    def mock_save_cv_file(file):
         return {
             "original_filename": "test_cv.pdf",
             "stored_filename": "test_cv_unique.pdf",
@@ -285,13 +286,13 @@ def test_candidate_owner_can_upload_cv(
     )
 
     monkeypatch.setattr(
-        candidates_api,
+        cv_processing,
         "extract_cv_text",
         lambda path: "Test candidate CV",
     )
 
     monkeypatch.setattr(
-        candidates_api,
+        cv_processing,
         "extract_candidate_information",
         lambda text: SimpleNamespace(
             model_dump=lambda mode: {}
@@ -390,7 +391,7 @@ def create_candidate_with_cv(
     cv_path = tmp_path / "test_retrieval_cv.pdf"
     cv_path.write_bytes(b"test pdf content")
 
-    async def mock_save_cv_file(file):
+    def mock_save_cv_file(file):
         return {
             "original_filename": "test_retrieval_cv.pdf",
             "stored_filename": "test_retrieval_cv_unique.pdf",
@@ -406,13 +407,13 @@ def create_candidate_with_cv(
     )
 
     monkeypatch.setattr(
-        candidates_api,
+        cv_processing,
         "extract_cv_text",
         lambda path: "Test candidate CV",
     )
 
     monkeypatch.setattr(
-        candidates_api,
+        cv_processing,
         "extract_candidate_information",
         lambda text: SimpleNamespace(
             model_dump=lambda mode: {}
