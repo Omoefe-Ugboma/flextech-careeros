@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 import jwt
 from jwt.exceptions import InvalidTokenError
 
-from app.core.database import settings
+from app.core.config import settings
 
 
 ALGORITHM = "HS256"

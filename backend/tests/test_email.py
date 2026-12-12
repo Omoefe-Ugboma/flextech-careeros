@@ -1,4 +1,4 @@
-from app.core.database import settings
+from app.core.config import settings
 from app.services.email_templates import verification_email_template
 from app.services.email import build_verification_url
 from app.services.email import send_verification_email

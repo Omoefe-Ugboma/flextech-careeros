@@ -1,16 +1,14 @@
-
-from openai import OpenAI
-
-from app.core.database import settings
+from app.core.config import settings
+from app.integrations.openai_client import get_openai_client
 from app.schemas.cv_extraction import CVExtraction
-
-
-client = OpenAI(api_key=settings.OPENAI_API_KEY)
 
 
 def extract_candidate_information(cv_text: str) -> CVExtraction:
     if not cv_text.strip():
         raise ValueError("CV text cannot be empty.")
+
+    # Raises ConfigurationError if OPENAI_API_KEY is not set.
+    client = get_openai_client()
 
     response = client.responses.parse(
         model=settings.OPENAI_MODEL,

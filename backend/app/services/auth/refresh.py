@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.database import settings
+from app.core.config import settings
 from app.models.refresh_token import RefreshToken
 
 from app.models.user import User

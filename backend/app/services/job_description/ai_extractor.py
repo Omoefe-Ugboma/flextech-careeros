@@ -1,11 +1,6 @@
-
-from openai import OpenAI
-
-from app.core.database import settings
+from app.core.config import settings
+from app.integrations.openai_client import get_openai_client
 from app.schemas.job_description import JobDescriptionExtraction
-
-
-client = OpenAI(api_key=settings.OPENAI_API_KEY)
 
 
 def extract_job_requirements(
@@ -14,6 +9,9 @@ def extract_job_requirements(
 
     if not description.strip():
         raise ValueError("Job description cannot be empty.")
+
+    # Raises ConfigurationError if OPENAI_API_KEY is not set.
+    client = get_openai_client()
 
     response = client.responses.parse(
         model=settings.OPENAI_MODEL,

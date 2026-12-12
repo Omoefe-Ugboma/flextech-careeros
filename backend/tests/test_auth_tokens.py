@@ -5,7 +5,7 @@ import jwt
 import pytest
 from jwt.exceptions import InvalidTokenError
 
-from app.core.database import settings
+from app.core.config import settings
 from app.services.auth.token import (
     ALGORITHM,
     create_access_token,

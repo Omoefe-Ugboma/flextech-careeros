@@ -1,6 +1,6 @@
 from urllib.parse import urlencode
 import resend
-from app.core.database import settings
+from app.core.config import settings
 
 class EmailDeliveryError(Exception):
     """Raised when an email cannot be delivered."""
