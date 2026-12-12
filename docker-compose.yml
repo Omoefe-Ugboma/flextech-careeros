@@ -1,22 +1,33 @@
+# CareerOS rebuild: local development services.
+#
+# The explicit project name keeps this stack separate from the old
+# "flextech-careeros" stack (container careeros-postgres, port 5435),
+# which is left untouched.
+#
+# Credentials come from the root .env file (gitignored).
+# Copy .env.example to .env and set the values before starting.
+name: careeros-rebuild
 
 services:
   db:
-    image: postgres:16-alpine
-    container_name: careeros-postgres
+    # PostgreSQL 16 with the pgvector extension available.
+    image: pgvector/pgvector:pg16
+    container_name: careeros-rebuild-db
     restart: unless-stopped
     environment:
-      POSTGRES_DB: careeros_db
-      POSTGRES_USER: careeros_user
-      POSTGRES_PASSWORD: careeros_local_dev_password
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     ports:
-      - "127.0.0.1:5435:5432"
+      # Bound to localhost only; 5436 avoids the old database on 5435.
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5436}:5432"
     volumes:
-      - careeros_postgres_data:/var/lib/postgresql/data
+      - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U careeros_user -d careeros_db"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
       retries: 10
 
 volumes:
-  careeros_postgres_data:
+  postgres_data:
