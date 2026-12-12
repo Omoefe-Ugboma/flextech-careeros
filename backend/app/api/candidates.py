@@ -26,7 +26,8 @@ from app.schemas.candidate import (
 from app.schemas.cv_document import CVDocumentRead
 from app.schemas.cv_extraction import CVExtraction
 from app.services.cv.file_service import save_cv_file
-from app.services.cv.processing import process_cv_document
+from app.services.cv.processing import run_cv_processing
+from app.services.processing.claims import new_claim_values
 
 from app.api.dependencies.auth import get_current_user
 from app.api.dependencies.authorization import require_platform_role
@@ -215,6 +216,7 @@ def upload_candidate_cv(
         )
 
     file_details = save_cv_file(file)
+    claim_values = new_claim_values()
 
     cv_document = CVDocument(
         candidate_id=candidate_id,
@@ -224,6 +226,9 @@ def upload_candidate_cv(
         file_type=file_details["file_type"],
         file_size=file_details["file_size"],
         processing_status="uploaded",
+        # Claimed at insert: owned from the moment it exists, so a
+        # crash before processing leaves a claim recovery can find.
+        **claim_values,
     )
 
     try:
@@ -250,10 +255,17 @@ def upload_candidate_cv(
             detail="Could not save CV document.",
         )
 
-    # Claim, extract text, extract with AI. Each write is a short
+    # Extract text, then extract with AI. Each write is a short
     # transaction guarded by the claim token; no transaction is open
     # while text extraction or the AI call runs.
-    process_cv_document(db, document_id)
+    run_cv_processing(
+        db,
+        document_id,
+        claim_values["processing_token"],
+        file_path=file_details["file_path"],
+        file_type=file_details["file_type"],
+        candidate_id=candidate_id,
+    )
 
     db.refresh(cv_document)
 

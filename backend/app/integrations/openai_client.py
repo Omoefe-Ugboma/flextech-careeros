@@ -21,6 +21,11 @@ import openai
 from openai import OpenAI
 from pydantic import ValidationError
 
+from app.core.cancellation import (
+    ProcessingCancelledError,
+    check_cancelled,
+    current_cancel_event,
+)
 from app.core.config import ConfigurationError, settings
 
 
@@ -37,6 +42,9 @@ INITIAL_RETRY_DELAY_SECONDS = 0.5
 MAX_RETRY_WAIT_SECONDS = 2.0
 # Do not start a retry with less time than this left before the deadline.
 MIN_ATTEMPT_SECONDS = 1.0
+# How often background work waiting on an AI call checks for a stop
+# request (see app.core.cancellation).
+CANCEL_CHECK_SECONDS = 0.1
 
 # Indirection so tests can control time without real waiting.
 # perf_counter is monotonic and, unlike time.monotonic on Windows
@@ -118,6 +126,11 @@ def _run_with_hard_limit(call: Callable[[], T], seconds: float) -> T:
     thread is abandoned and ends on its own when its per-operation
     timeouts fire. Its result is discarded and it writes nothing (all
     database writes happen in the caller, after a successful return).
+
+    Background work (crash recovery) runs with a cancellation event; it
+    then waits in short slices and raises ProcessingCancelledError as
+    soon as a stop is requested, abandoning the helper the same way.
+    Request handling sets no event and simply waits.
     """
 
     outcome: dict = {}
@@ -131,7 +144,23 @@ def _run_with_hard_limit(call: Callable[[], T], seconds: float) -> T:
 
     worker = threading.Thread(target=target, name="openai-call", daemon=True)
     worker.start()
-    worker.join(seconds)
+
+    cancel_event = current_cancel_event()
+
+    if cancel_event is None:
+        worker.join(seconds)
+    else:
+        # Real time, not _monotonic: this measures the join itself.
+        end = time.perf_counter() + seconds
+
+        while worker.is_alive():
+            left = end - time.perf_counter()
+
+            if left <= 0:
+                break
+
+            worker.join(min(CANCEL_CHECK_SECONDS, left))
+            check_cancelled()
 
     if worker.is_alive():
         raise AIDeadlineExceededError(
@@ -209,6 +238,7 @@ def call_with_deadline(
     attempt = 0
 
     while True:
+        check_cancelled()
         attempt += 1
         remaining = deadline - _monotonic()
 
@@ -224,7 +254,7 @@ def call_with_deadline(
         try:
             return _run_with_hard_limit(lambda: call(timeout), remaining)
 
-        except AIDeadlineExceededError:
+        except (AIDeadlineExceededError, ProcessingCancelledError):
             raise
 
         except Exception as exc:
@@ -258,7 +288,12 @@ def call_with_deadline(
                 },
             )
 
-            _sleep(wait)
+            cancel_event = current_cancel_event()
+
+            if cancel_event is None:
+                _sleep(wait)
+            elif cancel_event.wait(wait):
+                check_cancelled()
 
 
 # ---------------------------------------------------------------------

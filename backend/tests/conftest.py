@@ -16,6 +16,16 @@ from app.api import auth
 from app.services.auth.token import create_access_token
 from app.core.logging_config import JsonFormatter, RequestIdFilter
 
+@pytest.fixture(autouse=True)
+def disable_processing_recovery(monkeypatch):
+    # TestClient runs the app's startup, which would otherwise start
+    # the recovery worker against the configured (development)
+    # database. Tests that exercise the worker enable it explicitly.
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "PROCESSING_RECOVERY_ENABLED", False)
+
+
 @pytest.fixture
 def test_db():
     test_engine = create_engine(

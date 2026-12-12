@@ -18,10 +18,9 @@ from app.schemas.job_description import (
     JobDescriptionUpdate,
 )
 from app.services.job_description.processing import (
-    claim_new_job_description,
     run_job_description_extraction,
 )
-from app.services.processing.claims import new_token, utc_now
+from app.services.processing.claims import new_claim_values
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +56,8 @@ def create_job_description(
         )
 
     # Always use the verified organization's name.
+    claim_values = new_claim_values()
+
     # Do not trust a company name supplied by the client.
     job_description = JobDescription(
         organization_id=organization.id,
@@ -65,6 +66,9 @@ def create_job_description(
         location=job_data.location,
         original_description=job_data.original_description,
         processing_status="pending",
+        # Claimed at insert: owned from the moment it exists, so a
+        # crash before extraction leaves a claim recovery can find.
+        **claim_values,
     )
 
     try:
@@ -86,20 +90,16 @@ def create_job_description(
             detail="Could not save job description.",
         )
 
-    # Claim, then extract structured requirements using OpenAI with no
-    # transaction open, then save the result if the claim still holds.
+    # Extract structured requirements using OpenAI with no transaction
+    # open, then save the result if the claim still holds.
     try:
-        claimed = claim_new_job_description(db, job_description_id)
-
-        if claimed is not None:
-            token, description = claimed
-            run_job_description_extraction(
-                db,
-                job_description_id,
-                token,
-                description,
-                organization_id=organization_id,
-            )
+        run_job_description_extraction(
+            db,
+            job_description_id,
+            claim_values["processing_token"],
+            job_data.original_description,
+            organization_id=organization_id,
+        )
 
         db.refresh(job_description)
 
@@ -216,13 +216,17 @@ def update_job_description(
     token = None
 
     if description_changed:
-        token = new_token()
         description = job_description.original_description
+
+        # New content starts again at attempt 1.
+        claim_values = new_claim_values()
+        token = claim_values["processing_token"]
 
         job_description.extracted_data = None
         job_description.processing_status = "pending"
-        job_description.processing_token = token
-        job_description.processing_started_at = utc_now()
+
+        for column, value in claim_values.items():
+            setattr(job_description, column, value)
 
     # Commit the edit: this releases the row lock BEFORE the AI call.
     try:

@@ -126,6 +126,15 @@ class CVDocument(Base):
         nullable=True,
     )
 
+    # Number of processing attempts started for the current content
+    # (1 = the initial run; recovery may start attempts 2..max).
+    processing_attempts: Mapped[int] = mapped_column(
+        Integer,
+        default=0,
+        server_default="0",
+        nullable=False,
+    )
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),

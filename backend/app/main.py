@@ -1,3 +1,6 @@
+import asyncio
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -18,12 +21,39 @@ from app.api.auth import router as auth_router
 from app.api.candidate_access import router as candidate_access_router
 from app.api.jobs import router as jobs_router
 from app.api.admin import router as admin_router
+from app.services.processing.recovery import RecoveryWorker
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Crash recovery for abandoned processing claims runs in its own
+    # thread (see app/services/processing/recovery.py). Startup does
+    # not wait for it or need the database.
+    worker = None
+
+    if settings.PROCESSING_RECOVERY_ENABLED:
+        worker = RecoveryWorker(
+            interval_seconds=settings.PROCESSING_RECOVERY_INTERVAL_SECONDS
+        )
+        worker.start()
+
+    try:
+        yield
+    finally:
+        if worker is not None:
+            # Waits at most the grace period, off the event loop.
+            await asyncio.to_thread(
+                worker.stop,
+                settings.PROCESSING_RECOVERY_SHUTDOWN_GRACE_SECONDS,
+            )
+
 
 # Create the FastAPI application first.
 app = FastAPI(
     title="FlexTech CareerOS",
     description="AI-powered job application and career intelligence platform",
     version="0.1.0",
+    lifespan=lifespan,
 )
 
 

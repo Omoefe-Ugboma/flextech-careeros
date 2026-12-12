@@ -16,7 +16,7 @@ import json
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import Field, ValidationError, field_validator
+from pydantic import Field, ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
@@ -58,6 +58,18 @@ class Settings(BaseSettings):
     # every attempt and the wait between them. The default equals the
     # worst case the limits above allow: 2 x (5 + 60) + 2 s backoff.
     OPENAI_DEADLINE_SECONDS: float = Field(default=132.0, gt=0)
+
+    # Crash recovery for abandoned processing claims.
+    # See app/services/processing/recovery.py.
+    PROCESSING_RECOVERY_ENABLED: bool = True
+    # A claim older than this is considered abandoned and may be
+    # reclaimed. Must exceed OPENAI_DEADLINE_SECONDS.
+    PROCESSING_RECOVERY_TIMEOUT_SECONDS: float = Field(default=600.0, gt=0)
+    PROCESSING_RECOVERY_INTERVAL_SECONDS: float = Field(default=60.0, gt=0)
+    PROCESSING_RECOVERY_BATCH_SIZE: int = Field(default=10, ge=1, le=100)
+    # Attempts started per record content (1 = the initial run).
+    PROCESSING_MAX_ATTEMPTS: int = Field(default=3, ge=1, le=10)
+    PROCESSING_RECOVERY_SHUTDOWN_GRACE_SECONDS: float = Field(default=5.0, ge=0)
 
     # Authentication.
     JWT_SECRET_KEY: str = Field(repr=False)
@@ -134,6 +146,18 @@ class Settings(BaseSettings):
             )
 
         return origins
+
+    @model_validator(mode="after")
+    def check_recovery_timeout(self):
+        # A healthy AI call may run for up to OPENAI_DEADLINE_SECONDS;
+        # a shorter recovery timeout would reclaim it routinely.
+        if self.PROCESSING_RECOVERY_TIMEOUT_SECONDS <= self.OPENAI_DEADLINE_SECONDS:
+            raise ValueError(
+                "PROCESSING_RECOVERY_TIMEOUT_SECONDS must be greater than "
+                "OPENAI_DEADLINE_SECONDS"
+            )
+
+        return self
 
 
 def load_settings(**overrides) -> Settings:

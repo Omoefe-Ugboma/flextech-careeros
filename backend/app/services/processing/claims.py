@@ -6,7 +6,13 @@ carries two internal columns:
 
 * ``processing_token``: NULL when nobody is processing the record,
   otherwise a random token owned by the one request doing the work.
-* ``processing_started_at``: when that request claimed it.
+* ``processing_started_at``: when that request claimed it (renewed
+  at stage boundaries; recovery treats an old value as abandoned).
+* ``processing_attempts``: attempts started for the current content.
+
+New records are inserted already claimed (``new_claim_values``), so a
+record is owned from the moment it exists and every crash leaves a
+claim that recovery can find (app.services.processing.recovery).
 
 Every step is a single conditional UPDATE, which PostgreSQL and SQLite
 both execute atomically, so there is no gap between checking and
@@ -46,6 +52,21 @@ def utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def new_claim_values() -> dict:
+    """Column values that start attempt 1 of a new claim.
+
+    Used when inserting a record (or replacing its content) so it is
+    owned from the start. Read ``processing_token`` from the result to
+    run the work.
+    """
+
+    return {
+        "processing_token": new_token(),
+        "processing_started_at": utc_now(),
+        "processing_attempts": 1,
+    }
+
+
 def claim(
     db: Session,
     model,
@@ -71,7 +92,11 @@ def claim(
             model.processing_status == expected_status,
             model.processing_token.is_(None),
         )
-        .values(processing_token=token, processing_started_at=utc_now())
+        .values(
+            processing_token=token,
+            processing_started_at=utc_now(),
+            processing_attempts=model.processing_attempts + 1,
+        )
         .returning(model.id, *returning)
         .execution_options(synchronize_session=False)
     )

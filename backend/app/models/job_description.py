@@ -79,6 +79,15 @@ class JobDescription(Base):
         nullable=True,
     )
 
+    # Number of processing attempts started for the current content
+    # (1 = the initial run; recovery may start attempts 2..max).
+    processing_attempts: Mapped[int] = mapped_column(
+        Integer,
+        default=0,
+        server_default="0",
+        nullable=False,
+    )
+
     visibility_status: Mapped[str] = mapped_column(
         String(30),
         default="draft",
