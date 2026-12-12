@@ -50,30 +50,19 @@ QUALIFICATION_PREFIXES = (
 FIELD_ALIASES = {
     "computer sciences": "computer science",
     "computing science": "computer science",
-    "computer science and engineering": "computer science",
-    "it": "information technology",
     "information technology": "information technology",
-    "artificial intelligence and machine learning": "artificial intelligence",
-    "ai": "artificial intelligence",
+    "it": "information technology",
 }
 
-# These are related academic disciplines, not automatic equivalents.
-# A related qualification must be reviewed rather than automatically accepted.
 RELATED_FIELDS = {
     "computer science": {
         "artificial intelligence",
         "information technology",
-        "information systems",
         "it and business information systems",
-        "business information systems",
         "software engineering",
-        "computer engineering",
-        "data science",
-        "cybersecurity",
-        "computing",
-    },
+        "computer systems",
+    }
 }
-
 
 QUALIFICATION_LEVELS = {
     "certificate": 1,
@@ -129,6 +118,10 @@ def normalize_field(field: str) -> str:
         return ""
 
     normalized = field.strip().lower()
+
+    if not normalized:
+        return ""
+
     normalized = normalized.replace("&", "and")
     normalized = re.sub(r"[^a-z0-9\s]", " ", normalized)
     normalized = re.sub(r"\s+", " ", normalized).strip()
@@ -140,28 +133,18 @@ def classify_field_match(
     candidate_field: str,
     required_field: str,
 ) -> str:
-    """
-    Classify an academic field comparison.
+    normalized_candidate = normalize_field(candidate_field)
+    normalized_required = normalize_field(required_field)
 
-    Returns:
-        met: exact normalized field match.
-        related: academically related field requiring human review.
-        not_met: unrelated field.
-        unknown: missing field information.
-    """
-
-    candidate = normalize_field(candidate_field)
-    required = normalize_field(required_field)
-
-    if not candidate or not required:
+    if not normalized_candidate or not normalized_required:
         return "unknown"
 
-    if candidate == required:
+    if normalized_candidate == normalized_required:
         return "met"
 
-    related_fields = RELATED_FIELDS.get(required, set())
+    related_fields = RELATED_FIELDS.get(normalized_required, set())
 
-    if candidate in related_fields:
+    if normalized_candidate in related_fields:
         return "related"
 
     return "not_met"
@@ -172,12 +155,6 @@ def assess_qualification(
     required_level: str,
     required_field: str | None = None,
 ) -> dict:
-    normalized_required_field = (
-        normalize_field(required_field)
-        if required_field
-        else None
-    )
-
     if not education:
         return {
             "status": "unknown",
@@ -212,37 +189,33 @@ def assess_qualification(
             has_not_met_evidence = True
             continue
 
-        evidence_item = {
+        evidence = {
             "qualification": candidate_qualification,
             "field_of_study": candidate_field,
             "institution": record.get("institution"),
         }
 
-        if normalized_required_field:
-            if not candidate_field:
-                has_unknown_evidence = True
-                continue
-
+        if required_field:
             field_status = classify_field_match(
                 candidate_field,
-                normalized_required_field,
+                required_field,
             )
 
-            if field_status == "related":
-                related_evidence.append(evidence_item)
-                continue
+            if field_status == "met":
+                matching_evidence.append(evidence)
 
-            if field_status == "not_met":
-                has_not_met_evidence = True
-                continue
+            elif field_status == "related":
+                related_evidence.append(evidence)
 
-            if field_status == "unknown":
+            elif field_status == "unknown":
                 has_unknown_evidence = True
-                continue
 
-        matching_evidence.append(evidence_item)
+            else:
+                has_not_met_evidence = True
 
-    # An exact qualifying record takes precedence over related records.
+        else:
+            matching_evidence.append(evidence)
+
     if matching_evidence:
         return {
             "status": "met",
@@ -251,14 +224,13 @@ def assess_qualification(
             "related_evidence": related_evidence,
         }
 
-    # Related qualifications are not automatically accepted or rejected.
     if related_evidence:
         return {
             "status": "unknown",
             "reason": (
                 "Related academic qualifications were found. "
-                "Human review is required to determine whether "
-                "their course content satisfies the required field."
+                "Human review is required to determine whether their "
+                "course content satisfies the required field."
             ),
             "evidence": [],
             "related_evidence": related_evidence,

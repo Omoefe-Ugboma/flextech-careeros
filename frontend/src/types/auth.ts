@@ -1,3 +1,12 @@
+export interface OrganizationMembership {
+  organization_id: number;
+  organization_name: string;
+  role: string;
+  membership_status: string;
+  organization_is_active: boolean;
+  organization_is_verified: boolean;
+}
+
 export interface User {
   id: number;
   email: string;
@@ -5,6 +14,8 @@ export interface User {
   is_verified: boolean;
   created_at: string;
   updated_at: string;
+  platform_roles: string[];
+  organization_memberships: OrganizationMembership[];
 }
 
 export interface TokenResponse {

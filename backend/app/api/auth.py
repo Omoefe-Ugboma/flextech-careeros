@@ -30,6 +30,8 @@ from app.schemas.auth import (
     ResendVerificationRequest,
     ForgotPasswordRequest,
     ResetPasswordRequest,
+    AuthenticatedUserResponse,
+    OrganizationMembershipResponse,
 )
 from app.services.auth.registration import (
     register_user,
@@ -65,6 +67,9 @@ from app.services.email import (
     EmailDeliveryError,
 )
 
+from app.models.user_role import UserRole
+from app.models.organization_membership import OrganizationMembership
+from app.models.organization import Organization
 
 logger = logging.getLogger(__name__)
 router = APIRouter(
@@ -347,12 +352,58 @@ def login(
 
 @router.get(
     "/me",
-    response_model=UserResponse,
+    response_model=AuthenticatedUserResponse,
 )
 def get_my_profile(
     current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ):
-    return current_user
+    platform_roles = db.scalars(
+        select(UserRole.role).where(
+            UserRole.user_id == current_user.id
+        )
+    ).all()
+
+    membership_rows = db.execute(
+        select(
+            OrganizationMembership.organization_id,
+            Organization.name,
+            OrganizationMembership.role,
+            OrganizationMembership.membership_status,
+            Organization.is_active,
+            Organization.is_verified,
+        )
+        .join(
+            Organization,
+            Organization.id == OrganizationMembership.organization_id,
+        )
+        .where(
+            OrganizationMembership.user_id == current_user.id
+        )
+    ).all()
+
+    memberships = [
+        OrganizationMembershipResponse(
+            organization_id=row.organization_id,
+            organization_name=row.name,
+            role=row.role,
+            membership_status=row.membership_status,
+            organization_is_active=row.is_active,
+            organization_is_verified=row.is_verified,
+        )
+        for row in membership_rows
+    ]
+
+    return AuthenticatedUserResponse(
+        id=current_user.id,
+        email=current_user.email,
+        is_active=current_user.is_active,
+        is_verified=current_user.is_verified,
+        created_at=current_user.created_at,
+        updated_at=current_user.updated_at,
+        platform_roles=list(platform_roles),
+        organization_memberships=memberships,
+    )
 
 
 

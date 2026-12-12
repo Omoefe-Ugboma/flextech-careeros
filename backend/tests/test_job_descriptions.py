@@ -875,3 +875,28 @@ def test_company_cannot_archive_another_company_job(
     )
 
     assert response.status_code == 404
+
+def test_company_cannot_impersonate_another_organization(
+    client,
+    test_db,
+    authenticated_client,
+):
+    organization_a, headers_a = create_verified_company_member(
+        authenticated_client,
+        test_db,
+        email="securitycompanya@example.com",
+    )
+
+    organization_b, _ = create_verified_company_member(
+        authenticated_client,
+        test_db,
+        email="securitycompanyb@example.com",
+    )
+
+    response = client.get(
+        "/api/v1/job-descriptions",
+        params={"organization_id": organization_b.id},
+        headers=headers_a,
+    )
+
+    assert response.status_code == 403

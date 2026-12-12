@@ -28,7 +28,7 @@ def build_qualification_match_result(
         return {
             "status": "not_required",
             "reason": "No academic qualification requirement specified",
-            "evidence": [],
+            "requirements": [],
         }
 
     results = []
@@ -57,7 +57,8 @@ def build_qualification_match_result(
                 "requirement": requirement,
                 "status": "unknown",
                 "reason": "Academic qualification level could not be identified",
-                "evidence": [],
+                "requirements": [],
+                "related_evidence": [],
             })
             continue
 
@@ -76,6 +77,7 @@ def build_qualification_match_result(
                     "required_field": required_field,
                     "reason": academic_assessment["reason"],
                     "evidence": academic_assessment["evidence"],
+                    "related_evidence": academic_assessment["related_evidence"],
                 },
                 "equivalent_experience": {
                     "status": "unknown",
@@ -101,19 +103,25 @@ def build_qualification_match_result(
             academic_status = result["academic_requirement"]["status"]
             experience_status = result["equivalent_experience"]["status"]
 
-            if "met" in (academic_status, experience_status):
+            if (
+                academic_status == "met"
+                or experience_status == "met"
+            ):
                 requirement_statuses.append("met")
+
             elif (
                 academic_status == "not_met"
                 and experience_status == "not_met"
             ):
                 requirement_statuses.append("not_met")
+
             else:
                 requirement_statuses.append("unknown")
+
         else:
             requirement_statuses.append(result["status"])
 
-    if all(status == "met" for status in requirement_statuses):
+    if all(status in ("met", "not_required") for status in requirement_statuses):
         overall_status = "met"
     elif "not_met" in requirement_statuses:
         overall_status = "not_met"

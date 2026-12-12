@@ -56,3 +56,18 @@ class ResetPasswordRequest(BaseModel):
         min_length=12,
         max_length=128,
     )
+
+class OrganizationMembershipResponse(BaseModel):
+    organization_id: int
+    organization_name: str
+    role: str
+    membership_status: str
+    organization_is_active: bool
+    organization_is_verified: bool
+
+
+class AuthenticatedUserResponse(UserResponse):
+    platform_roles: list[str] = Field(default_factory=list)
+    organization_memberships: list[OrganizationMembershipResponse] = Field(
+        default_factory=list
+    )
