@@ -185,11 +185,13 @@ export default function CVPage() {
 
       setSelectedDocument(uploadedDocument);
 
-      setSuccess(
-        uploadedDocument.processing_status === "processed"
-          ? "Your CV was uploaded and processed successfully."
-          : "Your CV was uploaded, but processing did not complete successfully.",
-      );
+      if (uploadedDocument.processing_status === "processed") {
+        setSuccess("Your CV was uploaded and processed successfully.");
+      } else {
+        setError(
+          "Your CV was uploaded, but processing did not complete successfully.",
+        );
+      }
     } catch (err) {
       if (axios.isAxiosError(err)) {
         const detail = err.response?.data?.detail;
