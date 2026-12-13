@@ -28,7 +28,15 @@ def extract_candidate_information(cv_text: str) -> CVExtraction:
                         "provided CV. Never invent or assume information. "
                         "Use null for missing individual fields and empty "
                         "lists for missing collections. Preserve the "
-                        "candidate's original meaning."
+                        "candidate's original meaning. "
+                        "For education, keep the complete qualification "
+                        "title in qualification. When that title or the CV "
+                        "explicitly states a subject (for example 'BSc "
+                        "(Hons) Computer Science'), also put that subject, "
+                        "in the CV's wording, in field_of_study. If no "
+                        "subject is stated, use null for field_of_study; "
+                        "never guess it from skills, employment history or "
+                        "the institution."
                     ),
                 },
                 {

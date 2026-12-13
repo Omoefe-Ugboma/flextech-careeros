@@ -3,8 +3,28 @@ from pydantic import BaseModel, Field
 
 class EducationEntry(BaseModel):
     institution: str | None = None
-    qualification: str | None = None
-    field_of_study: str | None = None
+    # These descriptions are sent to the model in the Structured Outputs
+    # JSON schema; they define what each field may contain.
+    qualification: str | None = Field(
+        default=None,
+        description=(
+            "The qualification exactly as written in the CV, including any "
+            "subject in its title, for example 'BSc (Hons) Computer "
+            "Science'. Do not shorten or reword it."
+        ),
+    )
+    field_of_study: str | None = Field(
+        default=None,
+        description=(
+            "The subject or discipline of the qualification, only when the "
+            "CV explicitly states it: in the qualification title (for "
+            "example 'BSc (Hons) Computer Science' gives 'Computer "
+            "Science') or as a stated major, specialisation or subject. "
+            "Use the CV's own wording. Do not expand abbreviations, and do "
+            "not infer a subject from the institution, skills or work "
+            "history. Use null when no subject is stated."
+        ),
+    )
     start_date: str | None = None
     end_date: str | None = None
 

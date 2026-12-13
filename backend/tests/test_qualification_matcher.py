@@ -304,3 +304,63 @@ def test_actual_bsc_cv_qualification_level():
         )
         == 3
     )
+
+
+
+# --- Subject stated in the qualification title (synthetic data) -------------
+#
+# Matching is unchanged; these document why extracting the subject from
+# a title such as "BSc (Hons) Computer Science" matters.
+
+EMBEDDED_TITLE = "BSc (Hons) Computer Science"
+
+
+def test_subject_extracted_from_title_meets_a_field_requirement():
+    education = [
+        {
+            "qualification": EMBEDDED_TITLE,
+            "field_of_study": "Computer Science",
+            "institution": "University of Exampleton (fictional)",
+        }
+    ]
+
+    result = assess_qualification(education, "Bachelor's degree", "Computer Science")
+
+    assert result["status"] == "met"
+    assert result["evidence"][0]["qualification"] == EMBEDDED_TITLE
+
+
+def test_full_title_still_identifies_the_qualification_level():
+    assert get_qualification_level(EMBEDDED_TITLE) == get_qualification_level("BSc")
+
+
+def test_null_subject_cannot_meet_a_field_requirement():
+    education = [
+        {
+            "qualification": EMBEDDED_TITLE,
+            "field_of_study": None,
+            "institution": "University of Exampleton (fictional)",
+        }
+    ]
+
+    result = assess_qualification(education, "Bachelor's degree", "Computer Science")
+
+    assert result["status"] == "unknown"
+
+
+def test_qualification_without_a_stated_subject_meets_a_level_only_requirement():
+    """No subject stated (field null) is fine when no field is required."""
+
+    education = [
+        {
+            "qualification": "BSc (Hons)",
+            "field_of_study": None,
+            "institution": "Sample Institute of Technology (fictional)",
+        }
+    ]
+
+    assert assess_qualification(education, "Bachelor's degree")["status"] == "met"
+    assert (
+        assess_qualification(education, "Bachelor's degree", "Computer Science")["status"]
+        == "unknown"
+    )
