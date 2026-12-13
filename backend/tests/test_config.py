@@ -141,3 +141,16 @@ def test_settings_repr_hides_secrets(isolated_env):
         "resend-secret-value",
     ):
         assert secret not in text
+
+
+def test_app_env_defaults_to_production(isolated_env):
+    assert build(**REQUIRED).APP_ENV == "production"
+
+
+def test_app_env_is_case_insensitive(isolated_env):
+    assert build(**REQUIRED, APP_ENV=" Development ").APP_ENV == "development"
+
+
+def test_unknown_app_env_is_rejected(isolated_env):
+    with pytest.raises(ConfigurationError, match="APP_ENV"):
+        build(**REQUIRED, APP_ENV="staging")

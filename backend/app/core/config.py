@@ -59,6 +59,11 @@ class Settings(BaseSettings):
     # worst case the limits above allow: 2 x (5 + 60) + 2 s backoff.
     OPENAI_DEADLINE_SECONDS: float = Field(default=132.0, gt=0)
 
+    # Where the application is running. Defaults to production, so a
+    # deployment that never sets it gets the safe behaviour. Only
+    # development-only tools read it (scripts/dev_verification_link.py).
+    APP_ENV: Literal["development", "test", "production"] = "production"
+
     # Crash recovery for abandoned processing claims.
     # See app/services/processing/recovery.py.
     PROCESSING_RECOVERY_ENABLED: bool = True
@@ -108,6 +113,12 @@ class Settings(BaseSettings):
             return None
 
         return value
+
+    @field_validator("APP_ENV", mode="before")
+    @classmethod
+    def normalise_app_env(cls, value):
+        """Accept ``Development`` etc. regardless of case."""
+        return value.strip().lower() if isinstance(value, str) else value
 
     @field_validator("LOG_LEVEL", "LOG_FORMAT", mode="before")
     @classmethod
