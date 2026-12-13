@@ -12,6 +12,8 @@
 .jobs-heading h1 {
   margin-bottom: 8px;
   font-size: 30px;
+  /* Sits on the dark page background, not on a light card. */
+  color: #f8fafc;
 }
 
 .jobs-heading p {
@@ -50,6 +52,7 @@
 
 .jobs-list-heading h2 {
   font-size: 21px;
+  color: #f8fafc;
 }
 
 .jobs-list-heading span {

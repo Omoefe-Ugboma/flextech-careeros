@@ -1,5 +1,6 @@
 
 import { useState, type FormEvent } from "react";
+import axios from "axios";
 import { Link, useNavigate } from "react-router-dom";
 
 import { useAuth } from "../context/useAuth";
@@ -22,8 +23,21 @@ export default function LoginPage() {
     try {
       await login({ email, password });
       navigate("/dashboard");
-    } catch {
-      setError("Unable to log in. Check your credentials and try again.");
+    } catch (err) {
+      // 403 means the credentials were correct but the account cannot
+      // sign in yet (e.g. email not verified): show the API's reason.
+      // Every other failure keeps the generic message.
+      const detail = axios.isAxiosError(err)
+        ? err.response?.data?.detail
+        : undefined;
+
+      setError(
+        axios.isAxiosError(err) &&
+          err.response?.status === 403 &&
+          typeof detail === "string"
+          ? detail
+          : "Unable to log in. Check your credentials and try again.",
+      );
     } finally {
       setIsSubmitting(false);
     }
