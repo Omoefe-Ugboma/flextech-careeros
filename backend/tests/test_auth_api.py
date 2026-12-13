@@ -1469,3 +1469,235 @@ def test_company_registration_handles_email_delivery_failure(
     assert organization is not None
     assert user.is_verified is False
     assert organization.is_verified is False
+
+
+
+# ---------------------------------------------------------------------
+# Email delivery failure logging (all four email-sending endpoints)
+# ---------------------------------------------------------------------
+#
+# These use the real send_* functions (the autouse conftest fixture
+# replaces them with no-ops) and simulate only the provider call, so
+# the exception chain is exactly what production would produce. No
+# email is sent: resend.Emails.send is replaced in every test.
+
+import logging as _logging
+
+import pytest as _pytest
+from resend.exceptions import ResendError
+
+import app.api.auth as auth_api
+import app.services.email as email_service
+from app.core.config import settings as app_settings
+from app.services.auth.email_verification import (
+    VERIFICATION_RESEND_COOLDOWN_SECONDS,
+)
+
+# Text a provider error could carry: an address, a token-like value and
+# provider guidance. None of it may reach the logs or the response.
+LEAKED_ADDRESS = "account.owner@provider-leak.example"
+LEAKED_TOKEN = "leakedtoken-9f8e7d6c5b4a"
+LEAKED_ADVICE = "Verify a domain at resend.com/domains"
+
+
+def provider_failure(payload):
+    raise ResendError(
+        code=403,
+        error_type="validation_error",
+        message=(
+            "You can only send testing emails to your own email address "
+            f"({LEAKED_ADDRESS}). token={LEAKED_TOKEN} "
+            f"Recipient: {payload['to'][0]}"
+        ),
+        suggested_action=LEAKED_ADVICE,
+    )
+
+
+def unexpected_send(payload):
+    raise AssertionError("No email may be sent while email is not configured.")
+
+
+@_pytest.fixture(params=["provider_error", "email_not_configured"])
+def email_failure(request, monkeypatch):
+    """Real email functions; the provider fails or email is disabled."""
+
+    monkeypatch.setattr(
+        auth_api, "send_verification_email", email_service.send_verification_email
+    )
+    monkeypatch.setattr(
+        auth_api, "send_password_reset_email", email_service.send_password_reset_email
+    )
+
+    if request.param == "provider_error":
+        monkeypatch.setattr(app_settings, "RESEND_API_KEY", "re_dummy_not_a_real_key")
+        monkeypatch.setattr("app.services.email.resend.Emails.send", provider_failure)
+    else:
+        monkeypatch.setattr(app_settings, "RESEND_API_KEY", None)
+        monkeypatch.setattr("app.services.email.resend.Emails.send", unexpected_send)
+
+    return request.param
+
+
+def register_unverified(client, test_db, email):
+    """An unverified account whose last token is past the resend cooldown."""
+
+    with _pytest.MonkeyPatch.context() as patch:
+        patch.setattr(auth_api, "send_verification_email", lambda **kwargs: None)
+        response = client.post(
+            "/api/v1/auth/register",
+            json={"email": email, "password": "StrongPassword123"},
+        )
+    assert response.status_code == 201
+
+    user = test_db.query(User).filter_by(email=email).one()
+    test_db.query(EmailVerificationToken).filter_by(user_id=user.id).update(
+        {
+            "created_at": datetime.now(timezone.utc)
+            - timedelta(seconds=VERIFICATION_RESEND_COOLDOWN_SECONDS + 60)
+        }
+    )
+    test_db.commit()
+    return user
+
+
+EMAIL_PATHS = {
+    "candidate_verification": (
+        "/api/v1/auth/register",
+        {"email": "candidate.mailfail@example.com", "password": "StrongPassword123"},
+        201,
+        "candidate.mailfail@example.com",
+    ),
+    "company_admin_verification": (
+        "/api/v1/auth/register/company",
+        {
+            "company_name": "Mail Failure Company",
+            "company_email": "contact@mailfail.example",
+            "admin_email": "admin.mailfail@example.com",
+            "password": "StrongPassword123",
+        },
+        201,
+        "admin.mailfail@example.com",
+    ),
+    "resend_verification": (
+        "/api/v1/auth/resend-verification",
+        {"email": "resend.mailfail@example.com"},
+        200,
+        "resend.mailfail@example.com",
+    ),
+    "password_reset": (
+        "/api/v1/auth/forgot-password",
+        {"email": "reset.mailfail@example.com"},
+        200,
+        "reset.mailfail@example.com",
+    ),
+}
+
+GENERIC_BODIES = {
+    "resend_verification": {
+        "message": (
+            "If an eligible account exists, "
+            "verification instructions will be sent."
+        )
+    },
+    "password_reset": {
+        "message": (
+            "If an account exists with that email, "
+            "password reset instructions will be sent."
+        )
+    },
+}
+
+
+@_pytest.mark.parametrize("operation", list(EMAIL_PATHS))
+def test_email_failure_is_logged_safely_and_response_is_unchanged(
+    operation, email_failure, client, test_db, caplog, log_capture
+):
+    path, body, expected_status, account_email = EMAIL_PATHS[operation]
+
+    if operation in ("resend_verification", "password_reset"):
+        register_unverified(client, test_db, account_email)
+
+    caplog.clear()
+    caplog.set_level(_logging.DEBUG)
+
+    response = client.post(path, json=body)
+
+    # The API response is exactly what it was before this change.
+    assert response.status_code == expected_status
+    if operation in GENERIC_BODIES:
+        assert response.json() == GENERIC_BODIES[operation]
+    else:
+        assert response.json()["email"] == account_email
+        assert response.json()["is_verified"] is False
+    for internal in ("configured", "provider", LEAKED_ADDRESS, LEAKED_TOKEN):
+        assert internal not in response.text
+
+    # Exactly one structured, traceback-free record.
+    [record] = [r for r in caplog.records if r.getMessage() == "Email delivery failed"]
+    assert record.name == "app.api.auth"
+    assert record.exc_info is None
+    assert record.exc_text is None
+    assert record.operation == operation
+    assert record.failure_reason == email_failure
+
+    if email_failure == "provider_error":
+        assert record.levelno == _logging.ERROR
+        assert record.error_type == "ResendError"
+        assert record.provider_status_code == 403
+    else:
+        assert record.levelno == _logging.WARNING
+        assert record.error_type == "EmailNotConfiguredError"
+        assert not hasattr(record, "provider_status_code")
+
+    user = test_db.query(User).filter_by(email=account_email).one()
+    if operation == "resend_verification":
+        assert not hasattr(record, "user_id")
+    else:
+        assert record.user_id == user.id
+
+    # Nothing sensitive reached any logger, checked on the raw records
+    # (before the production redactor could mask it).
+    for captured in caplog.records:
+        raw = _logging.Formatter().format(captured) + " " + " ".join(
+            str(value) for value in vars(captured).values()
+        )
+        for secret in (
+            LEAKED_ADDRESS, LEAKED_TOKEN, LEAKED_ADVICE, account_email,
+            "verify-email?token=", "reset-password?token=", "Traceback",
+        ):
+            assert secret not in raw
+
+    # Production-formatted output: same fields, no "exception" key.
+    [line] = log_capture.find("Email delivery failed")
+    assert "exception" not in line
+    assert line["operation"] == operation
+    assert line["failure_reason"] == email_failure
+
+
+def test_unexpected_password_reset_failure_still_logs_a_traceback(
+    client, test_db, monkeypatch, caplog
+):
+    """Unexpected (non-email) failures keep their existing traceback."""
+
+    register_unverified(client, test_db, "reset.dbfail@example.com")
+
+    def database_failure(db, user_id):
+        raise RuntimeError("simulated database failure")
+
+    monkeypatch.setattr(auth_api, "create_password_reset_token", database_failure)
+    caplog.set_level(_logging.DEBUG)
+
+    response = client.post(
+        "/api/v1/auth/forgot-password", json={"email": "reset.dbfail@example.com"}
+    )
+
+    assert response.status_code == 200
+    assert response.json() == GENERIC_BODIES["password_reset"]
+
+    [record] = [
+        r for r in caplog.records
+        if r.getMessage().startswith("Password reset request failed")
+    ]
+    assert record.levelno == _logging.ERROR
+    assert record.exc_info is not None
+    assert not [r for r in caplog.records if r.getMessage() == "Email delivery failed"]

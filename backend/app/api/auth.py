@@ -64,6 +64,7 @@ from app.services.email import (
     send_verification_email,
     send_password_reset_email,
     EmailDeliveryError,
+    log_email_delivery_failure,
 )
 
 
@@ -95,10 +96,12 @@ def register(
                 recipient_name=user.email.split("@")[0],
                 verification_token=verification_token,
             )
-        except EmailDeliveryError:
-            logger.error(
-                "Verification email delivery failed for user_id=%s",
-                user.id,
+        except EmailDeliveryError as exc:
+            log_email_delivery_failure(
+                logger,
+                "candidate_verification",
+                exc,
+                user_id=user.id,
             )
 
         return user
@@ -144,11 +147,12 @@ def register_company_endpoint(
             recipient_name=user.email.split("@")[0],
             verification_token=verification_token,
         )
-    except EmailDeliveryError:
-        logger.exception(
-            "Company administrator verification email delivery failed "
-            "for user_id=%s",
-            user.id,
+    except EmailDeliveryError as exc:
+        log_email_delivery_failure(
+            logger,
+            "company_admin_verification",
+            exc,
+            user_id=user.id,
         )
 
     return user
@@ -199,9 +203,11 @@ def resend_user_verification(
                     recipient_name=request_data.email.split("@")[0],
                     verification_token=verification_token,
                 )
-            except EmailDeliveryError:
-                logger.error(
-                    "Verification email delivery failed during resend."
+            except EmailDeliveryError as exc:
+                log_email_delivery_failure(
+                    logger,
+                    "resend_verification",
+                    exc,
                 )
 
     except VerificationResendCooldownError:
@@ -244,11 +250,12 @@ def forgot_password(
                     recipient_name=user.email.split("@")[0],
                     reset_token=reset_token,
                 )
-            except EmailDeliveryError:
-                logger.error(
-                    "Password reset email delivery failed "
-                    "for user_id=%s",
-                    user.id,
+            except EmailDeliveryError as exc:
+                log_email_delivery_failure(
+                    logger,
+                    "password_reset",
+                    exc,
+                    user_id=user.id,
                 )
 
         except Exception:
