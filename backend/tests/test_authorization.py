@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.api.dependencies.authorization import (
     require_platform_role,
     require_organization_role,
+    require_verified_platform_role,
 )
 from app.models.organization_membership import OrganizationMembership
 from app.models.user import User
@@ -181,3 +182,30 @@ def test_organization_role_rejects_suspended_member(test_db):
         )
 
     assert exc_info.value.status_code == 403
+
+
+def test_verified_platform_role_allows_verified_user(test_db):
+    user = create_test_user(test_db)
+    test_db.commit()
+
+    dependency = require_verified_platform_role(["job_seeker"])
+
+    # The role check runs as a sub-dependency (covered through the API
+    # in test_job_applications.py); this checks the verification step.
+    assert dependency(current_user=user).id == user.id
+
+
+def test_verified_platform_role_rejects_unverified_user(test_db):
+    user = create_test_user(test_db)
+    user.is_verified = False
+    test_db.commit()
+
+    dependency = require_verified_platform_role(["job_seeker"])
+
+    with pytest.raises(HTTPException) as exc_info:
+        dependency(current_user=user)
+
+    assert exc_info.value.status_code == 403
+    assert exc_info.value.detail == (
+        "Please verify your email address before continuing."
+    )

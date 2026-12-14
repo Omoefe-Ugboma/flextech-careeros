@@ -45,6 +45,36 @@ def require_platform_role(
     return role_checker
 
 
+def require_verified_platform_role(
+    allowed_roles: Sequence[str],
+) -> Callable:
+    """
+    Require a platform role (as require_platform_role) and a verified
+    email address.
+
+    Login already refuses unverified users, but get_current_user and
+    require_platform_role do not check verification themselves. This
+    dependency enforces it at the endpoint, so a token held by a user
+    who is not (or is no longer) verified cannot be used here.
+    """
+
+    role_checker = require_platform_role(allowed_roles)
+
+    def verified_role_checker(
+        current_user: User = Depends(role_checker),
+    ) -> User:
+
+        if not current_user.is_verified:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Please verify your email address before continuing.",
+            )
+
+        return current_user
+
+    return verified_role_checker
+
+
 def require_organization_role(
     allowed_roles: Sequence[str],
 ) -> Callable:

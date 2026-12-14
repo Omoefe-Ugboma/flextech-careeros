@@ -9,6 +9,9 @@ from app.models.candidate_organization_access import (
 from app.models.candidate_access_audit_event import (
     CandidateAccessAuditEvent,
 )
+from app.models.job_application import JobApplication
+from app.models.job_application_approval import JobApplicationApproval
+from app.models.job_application_event import JobApplicationEvent
 
 from app.models.user import User
 from app.models.organization import Organization
@@ -25,6 +28,9 @@ __all__ = [
     "JobDescription",
     "CandidateJobMatch",
     "CandidateOrganizationAccess",
+    "JobApplication",
+    "JobApplicationApproval",
+    "JobApplicationEvent",
     "User",
     "Organization",
     "OrganizationMembership",
