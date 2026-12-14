@@ -97,7 +97,6 @@
   background: #f1f5f9;
   color: #475569;
   font-size: 12px;
-  text-transform: capitalize;
 }
 
 .match-status-met,
@@ -129,6 +128,94 @@
   margin-bottom: 12px;
 }
 
+.match-status-assessed {
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+.match-completeness {
+  margin-top: 6px;
+  text-align: center;
+}
+
+.match-assessed-on {
+  margin: 6px 0 0;
+  font-size: 13px;
+}
+
+.match-earlier-cv,
+.match-score-partial,
+.match-score-unavailable {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.match-results-heading .match-earlier-cv {
+  color: #92400e;
+}
+
+.match-criteria-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.match-criteria-table th,
+.match-criteria-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid #e2e8f0;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.match-criteria-table thead th {
+  color: #475569;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.match-criteria-table .match-status {
+  margin: 0;
+}
+
+.match-score-breakdown .match-score-explanation {
+  margin-bottom: 0;
+  font-size: 13px;
+}
+
+.qualification-evidence {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-left: 4px solid #16a34a;
+  border-radius: 6px;
+  background: #f0fdf4;
+}
+
+.qualification-evidence h5 {
+  margin: 0 0 6px;
+  font-size: 13px;
+}
+
+.qualification-evidence ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.qualification-evidence-related {
+  border-left-color: #d97706;
+  background: #fffbeb;
+}
+
+.match-result-section .qualification-evidence-note {
+  margin: 0 0 6px;
+  color: #92400e;
+  font-size: 13px;
+}
+
 .match-disclaimer {
   margin-bottom: 0;
   color: #64748b;
@@ -147,5 +234,10 @@
 
   .job-match-results {
     padding: 16px;
+  }
+
+  .match-criteria-table th,
+  .match-criteria-table td {
+    padding: 6px;
   }
 }

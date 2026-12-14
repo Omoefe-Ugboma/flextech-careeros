@@ -221,6 +221,13 @@ export default function JobsPage() {
             {jobs.map((job) => {
               const match = matches[job.id];
 
+              // A saved assessment may come from a CV that is no longer
+              // the active, approved CV; it is shown, but labelled.
+              const matchUsesActiveCV =
+                match !== undefined &&
+                activeCV !== null &&
+                match.cv_document_id === activeCV.id;
+
               return (
                 <article className="job-card" key={job.id}>
                   <div className="job-card-heading">
@@ -295,13 +302,20 @@ export default function JobsPage() {
                     >
                       {matchingJobId === job.id
                         ? "Assessing match..."
-                        : match
-                          ? "Run match again"
-                          : "Match my CV"}
+                        : !match
+                          ? "Match my CV"
+                          : matchUsesActiveCV
+                            ? "Run match again"
+                            : "Match my current CV"}
                     </button>
                   </div>
 
-                  {match && <JobMatchResults match={match} />}
+                  {match && (
+                    <JobMatchResults
+                      match={match}
+                      usesActiveCV={matchUsesActiveCV}
+                    />
+                  )}
                 </article>
               );
             })}

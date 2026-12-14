@@ -1,8 +1,130 @@
 
 import "./JobMatchResults.css";
-import type { CandidateJobMatchResponse } from "../../types/job";
+import type {
+  CandidateJobMatchResponse,
+  MatchCriterionName,
+  MatchCriterionScore,
+  MatchCriterionStatus,
+  MatchScoring,
+} from "../../types/job";
 
 type Data = Record<string, unknown>;
+
+const CRITERIA: { name: MatchCriterionName; label: string }[] = [
+  { name: "skills", label: "Required skills" },
+  { name: "qualifications", label: "Qualifications" },
+  { name: "experience", label: "Professional experience" },
+];
+
+const CRITERION_STATUS_LABELS: Record<MatchCriterionStatus, string> = {
+  assessed: "Assessed",
+  met: "Met",
+  not_met: "Not met",
+  unknown: "Unknown",
+  not_required: "Not required",
+};
+
+// Statuses that contribute to the overall score.
+const COUNTED_STATUSES = new Set<MatchCriterionStatus>([
+  "assessed",
+  "met",
+  "not_met",
+]);
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+// Scores, completeness, weights and coverage are all percentages.
+function isPercentage(value: unknown): value is number {
+  return isFiniteNumber(value) && value >= 0 && value <= 100;
+}
+
+function readCriterion(value: unknown): MatchCriterionScore | null {
+  const criterion = asObject(value);
+  const status = criterion.status;
+  const weight = criterion.weight;
+
+  // Object.hasOwn rejects inherited names such as "constructor".
+  if (
+    !isPercentage(weight) ||
+    typeof status !== "string" ||
+    !Object.hasOwn(CRITERION_STATUS_LABELS, status)
+  ) {
+    return null;
+  }
+
+  const weightedScore = criterion.weighted_score;
+
+  return {
+    weight,
+    assessment: isPercentage(criterion.assessment)
+      ? criterion.assessment
+      : null,
+    // Points counted can never exceed the criterion's weight.
+    weighted_score:
+      isFiniteNumber(weightedScore) &&
+      weightedScore >= 0 &&
+      weightedScore <= weight
+        ? weightedScore
+        : null,
+    status: status as MatchCriterionStatus,
+  };
+}
+
+// The scoring breakdown is read defensively: a saved record that lacks
+// it, or has an unexpected shape, is shown as "unavailable" rather than
+// with invented numbers.
+function readScoring(value: unknown): MatchScoring | null {
+  const scoring = asObject(value);
+  const status = scoring.status;
+
+  if (
+    !isPercentage(scoring.assessment_completeness) ||
+    !(status === "complete" || status === "incomplete" || status === "unassessed")
+  ) {
+    return null;
+  }
+
+  const criteria: MatchScoring["criteria"] = {};
+  const rawCriteria = asObject(scoring.criteria);
+
+  for (const { name } of CRITERIA) {
+    const criterion = readCriterion(rawCriteria[name]);
+
+    if (criterion) {
+      criteria[name] = criterion;
+    }
+  }
+
+  return {
+    overall_score: isPercentage(scoring.overall_score)
+      ? scoring.overall_score
+      : null,
+    assessment_completeness: scoring.assessment_completeness,
+    status,
+    criteria,
+  };
+}
+
+function formatPercent(value: number): string {
+  return `${value.toFixed(1)}%`;
+}
+
+function formatPoints(value: number): string {
+  return Number.isInteger(value) ? String(value) : value.toFixed(1);
+}
+
+function formatAssessmentDate(value: string): string | null {
+  const date = new Date(value);
+
+  return Number.isNaN(date.getTime())
+    ? null
+    : date.toLocaleString(undefined, {
+        dateStyle: "medium",
+        timeStyle: "short",
+      });
+}
 
 function asObject(value: unknown): Data {
   return value !== null && typeof value === "object" && !Array.isArray(value)
@@ -16,9 +138,12 @@ function asStringArray(value: unknown): string[] {
     : [];
 }
 
+// Sentence case ("not_required" -> "Not required"), matching the
+// criterion labels in the score breakdown.
 function formatStatus(value: unknown): string {
-  if (typeof value !== "string") return "Not available";
-  return value.replaceAll("_", " ");
+  if (typeof value !== "string" || value === "") return "Not available";
+  const words = value.replaceAll("_", " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 function Status({ value }: { value: unknown }) {
@@ -33,22 +158,35 @@ function Status({ value }: { value: unknown }) {
 
 interface Props {
   match: CandidateJobMatchResponse;
+  // False when the assessment was made with a CV that is no longer the
+  // candidate's active, approved CV.
+  usesActiveCV: boolean;
 }
 
 function EducationEvidence({
   items,
   title,
+  variant,
 }: {
   items: unknown;
   title: string;
+  variant: "matched" | "related";
 }) {
   if (!Array.isArray(items) || items.length === 0) {
     return null;
   }
 
   return (
-    <div className="qualification-evidence">
+    <div className={`qualification-evidence qualification-evidence-${variant}`}>
       <h5>{title}</h5>
+
+      {variant === "related" && (
+        <p className="qualification-evidence-note">
+          These records are in a related field. They have not been confirmed
+          as meeting the requirement and need human review.
+        </p>
+      )}
+
       <ul>
         {items.map((item, index) => {
           const evidence = asObject(item);
@@ -75,8 +213,100 @@ function EducationEvidence({
   );
 }
 
-export default function JobMatchResults({ match }: Props) {
+function ScoreBreakdown({ scoring }: { scoring: MatchScoring | null }) {
+  if (!scoring) {
+    return (
+      <section className="match-result-section match-score-breakdown">
+        <h3>How this score was calculated</h3>
+        <p>
+          The score breakdown is not available for this assessment. Run the
+          match again to see how each criterion was assessed.
+        </p>
+      </section>
+    );
+  }
+
+  return (
+    <section className="match-result-section match-score-breakdown">
+      <h3>How this score was calculated</h3>
+
+      <table className="match-criteria-table">
+        <thead>
+          <tr>
+            <th scope="col">Criterion</th>
+            <th scope="col">Weight</th>
+            <th scope="col">Status</th>
+            <th scope="col">Points counted</th>
+          </tr>
+        </thead>
+        <tbody>
+          {CRITERIA.map(({ name, label }) => {
+            const criterion = scoring.criteria[name];
+
+            if (!criterion) {
+              return (
+                <tr key={name}>
+                  <th scope="row">{label}</th>
+                  <td>Not available</td>
+                  <td>Not available</td>
+                  <td>Not available</td>
+                </tr>
+              );
+            }
+
+            // A counted criterion whose points are missing or invalid is
+            // reported as unavailable, not as "Not counted".
+            const counted = COUNTED_STATUSES.has(criterion.status);
+
+            return (
+              <tr key={name}>
+                <th scope="row">{label}</th>
+                <td>{formatPoints(criterion.weight)}%</td>
+                <td>
+                  <span
+                    className={`match-status match-status-${criterion.status}`}
+                  >
+                    {CRITERION_STATUS_LABELS[criterion.status]}
+                  </span>
+                  {criterion.status === "assessed" &&
+                    (criterion.assessment !== null
+                      ? ` (${formatPercent(criterion.assessment)} coverage)`
+                      : " (coverage not available)")}
+                </td>
+                <td>
+                  {!counted
+                    ? "Not counted"
+                    : criterion.weighted_score !== null
+                      ? `${formatPoints(criterion.weighted_score)} of ${formatPoints(criterion.weight)}`
+                      : "Not available"}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+
+      <p className="match-score-explanation">
+        The overall match is calculated only from the criteria that could be
+        assessed. <strong>Unknown</strong> means there was not enough
+        information to decide; <strong>Not required</strong> means the job does
+        not ask for it. Both are left out of the score, so they neither raise
+        nor lower it. Assessment completeness shows how much of the total
+        weighting was assessed.
+      </p>
+    </section>
+  );
+}
+
+export default function JobMatchResults({ match, usesActiveCV }: Props) {
   const results = asObject(match.match_results);
+  const scoring = readScoring(results.scoring);
+
+  const overallScore = isPercentage(match.match_score)
+    ? match.match_score
+    : null;
+
+  const assessedOn = formatAssessmentDate(match.created_at);
   const skills = asObject(results.skills);
   const required = asObject(skills.required_skills);
   const preferred = asObject(skills.preferred_skills);
@@ -123,18 +353,60 @@ export default function JobMatchResults({ match }: Props) {
       <header className="match-results-heading">
         <div>
           <h2>Job match results</h2>
-          <p>Assessment based on your active, approved CV.</p>
+
+          {usesActiveCV ? (
+            <p>Assessment based on your active, approved CV.</p>
+          ) : (
+            <p className="match-earlier-cv" role="note">
+              <strong>Based on an earlier CV.</strong> This assessment was made
+              with a CV that is no longer your active, approved CV. Run the
+              match again to assess your current CV.
+            </p>
+          )}
+
+          <p className="match-assessed-on">
+            Assessed{" "}
+            {assessedOn ? (
+              <time dateTime={match.created_at}>{assessedOn}</time>
+            ) : (
+              "on an unknown date"
+            )}
+          </p>
         </div>
 
         <div className="match-score">
           <strong>
-            {match.match_score === null
-              ? "N/A"
-              : `${match.match_score.toFixed(1)}%`}
+            {overallScore === null ? "N/A" : formatPercent(overallScore)}
           </strong>
           <span>Overall match</span>
+
+          <span className="match-completeness">
+            {scoring
+              ? `${formatPercent(scoring.assessment_completeness)} of criteria assessed`
+              : "Completeness unavailable"}
+          </span>
         </div>
       </header>
+
+      {overallScore === null && (
+        <p className="match-score-unavailable">
+          {scoring?.status === "unassessed"
+            ? "No overall score is shown because none of the scoring criteria could be assessed."
+            : "The overall score is not available for this assessment."}
+        </p>
+      )}
+
+      {overallScore !== null &&
+        scoring !== null &&
+        scoring.status === "incomplete" && (
+          <p className="match-score-partial">
+            This score is based on only{" "}
+            {formatPercent(scoring.assessment_completeness)} of the assessment
+            criteria. Criteria that could not be assessed are not included.
+          </p>
+        )}
+
+      <ScoreBreakdown scoring={scoring} />
 
       <section className="match-result-section">
         <h3>Required skills</h3>
@@ -244,14 +516,11 @@ export default function JobMatchResults({ match }: Props) {
               const hasSeparateRoutes =
                 requirement.academic_requirement !== undefined;
 
-              const academicEvidence =
-                academic.evidence ??
-                academic.related_evidence ??
-                requirement.related_evidence;
-
-              const relatedEvidence =
-                academic.related_evidence ??
-                requirement.related_evidence;
+              // Confirmed matches and related-field records are kept apart:
+              // related records are never shown as matching evidence.
+              const source = hasSeparateRoutes ? academic : requirement;
+              const matchedEvidence = source.evidence;
+              const relatedEvidence = source.related_evidence;
 
               return (
                 <li
@@ -275,8 +544,15 @@ export default function JobMatchResults({ match }: Props) {
                       )}
 
                       <EducationEvidence
-                        items={academicEvidence}
-                        title="Education records"
+                        items={matchedEvidence}
+                        title="Matched by"
+                        variant="matched"
+                      />
+
+                      <EducationEvidence
+                        items={relatedEvidence}
+                        title="Related, needs review"
+                        variant="related"
                       />
                     </>
                   )}
@@ -292,17 +568,16 @@ export default function JobMatchResults({ match }: Props) {
                       )}
 
                       <EducationEvidence
-                        items={academicEvidence}
-                        title="Matching academic evidence"
+                        items={matchedEvidence}
+                        title="Matched by"
+                        variant="matched"
                       />
 
-                      {Array.isArray(relatedEvidence) &&
-                        relatedEvidence.length > 0 && (
-                          <EducationEvidence
-                            items={relatedEvidence}
-                            title="Related education records for review"
-                          />
-                        )}
+                      <EducationEvidence
+                        items={relatedEvidence}
+                        title="Related, needs review"
+                        variant="related"
+                      />
 
                       <h4>Equivalent practical experience</h4>
 
