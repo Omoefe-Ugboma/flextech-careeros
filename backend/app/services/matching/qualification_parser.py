@@ -12,16 +12,30 @@ ACADEMIC_QUALIFICATION_PATTERNS = {
     "master": [
         r"\bm\.?\s*sc\.?\b",
         r"\bm\.?\s*a\.?\b",
+        r"\bm\.?\s*eng\.?\b",
+        # Master is checked before bachelor, so "M.B.A." is not read as
+        # "B.A.".
+        r"\bm\.?\s*b\.?\s*a\.?\b",
+        # Dotted form only: in job text, undotted "LLM" usually means a
+        # large language model, not a Master of Laws.
+        r"\bll\.\s*m\.?\b",
         r"\bmaster(?:'s)? degree\b",
         r"\bmaster of science\b",
         r"\bmaster of arts\b",
+        r"\bmaster of engineering\b",
+        r"\bmaster of laws\b",
+        r"\bmaster of business administration\b",
     ],
     "bachelor": [
         r"\bb\.?\s*sc\.?\b",
         r"\bb\.?\s*a\.?\b",
+        r"\bb\.?\s*eng\.?\b",
+        r"\bll\.?\s*b\.?\b",
         r"\bbachelor(?:'s)? degree\b",
         r"\bbachelor of science\b",
         r"\bbachelor of arts\b",
+        r"\bbachelor of engineering\b",
+        r"\bbachelor of laws\b",
     ],
     "diploma": [
         r"\bdiploma\b",

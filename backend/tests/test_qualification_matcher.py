@@ -364,3 +364,109 @@ def test_qualification_without_a_stated_subject_meets_a_level_only_requirement()
         assess_qualification(education, "Bachelor's degree", "Computer Science")["status"]
         == "unknown"
     )
+
+
+# --- Qualification level table (synthetic titles) ---------------------------
+
+import pytest as _pytest
+
+LEVEL_CASES = [
+    # Previously correct: unchanged.
+    ("BSc", "bachelor"),
+    ("B.Sc.", "bachelor"),
+    ("BSc (Hons) Computer Science", "bachelor"),
+    ("BA", "bachelor"),
+    ("B.A.", "bachelor"),
+    ("BA (Hons) History", "bachelor"),
+    ("Bachelor of Engineering", "bachelor"),
+    ("Bachelor of Laws", "bachelor"),
+    ("MSc", "master"),
+    ("M.Sc.", "master"),
+    ("MSc Data Science", "master"),
+    ("MA", "master"),
+    ("Master of Arts in History", "master"),
+    ("Master of Business Administration", "master"),
+    ("PhD", "doctorate"),
+    ("Ph.D.", "doctorate"),
+    ("Doctor of Philosophy", "doctorate"),
+    ("Diploma in Accounting", "diploma"),
+    ("Certificate in Project Management", "certificate"),
+    ("  msc  ", "master"),
+    # MA with a subject or with dots was read as a bachelor's degree.
+    ("MA History", "master"),
+    ("M.A.", "master"),
+    ("M.A. English", "master"),
+    ("MA (Hons) Economics", "master"),
+    # Abbreviations that were not recognised.
+    ("BEng", "bachelor"),
+    ("B.Eng.", "bachelor"),
+    ("BEng (Hons) Mechanical Engineering", "bachelor"),
+    ("LLB", "bachelor"),
+    ("LL.B.", "bachelor"),
+    ("LLB (Hons) Law", "bachelor"),
+    ("MEng", "master"),
+    ("M.Eng.", "master"),
+    ("MEng Electronic Engineering", "master"),
+    ("LLM", "master"),
+    ("LL.M.", "master"),
+    ("MBA", "master"),
+    ("M.B.A.", "master"),
+    ("mba", "master"),
+    # Capitalisation and parenthesised forms are still recognised.
+    ("MENG", "master"),
+    ("MEng(Hons)", "master"),
+    ("MBA(Exec)", "master"),
+    ("MA(Hons) History", "master"),
+    ("M.A.(Hons)", "master"),
+]
+
+
+@_pytest.mark.parametrize(("title", "expected"), LEVEL_CASES)
+def test_qualification_level_table(title, expected):
+    assert normalize_qualification(title) == expected
+
+
+@_pytest.mark.parametrize(
+    "title",
+    [
+        # Subject names are never read as qualification abbreviations.
+        "Mathematics",
+        "Marketing",
+        "Management",
+        "Bengali",
+        "Banking",
+        "Ballet",
+        "Biology",
+        "Law",
+        "Engineering",
+        "Marketing BA",
+        # Out of scope for this change: still unknown, never guessed.
+        "DPhil",
+        "B Sc",
+        "Masters",
+        "Higher National Diploma",
+        "Unknown qualification",
+        # Title-case names are not read as MEng, BEng or MBA.
+        "Meng Zhou Studies",
+        "Mba Studies",
+        "Beng Huat",
+        "Meng",
+        "Mba",
+    ],
+)
+def test_unrecognised_titles_stay_unknown(title):
+    assert get_qualification_level(title) is None
+
+
+def test_ma_with_subject_meets_a_masters_requirement():
+    assert compare_qualification_levels("MA History", "Master's degree") == "met"
+    assert compare_qualification_levels("M.A. English", "PhD") == "not_met"
+
+
+def test_new_abbreviations_compare_at_their_levels():
+    assert compare_qualification_levels("BEng", "Bachelor's degree") == "met"
+    assert compare_qualification_levels("BEng", "Master's degree") == "not_met"
+    assert compare_qualification_levels("LLB", "Bachelor's degree") == "met"
+    assert compare_qualification_levels("MEng", "Master's degree") == "met"
+    assert compare_qualification_levels("LLM", "Master's degree") == "met"
+    assert compare_qualification_levels("MBA", "PhD") == "not_met"

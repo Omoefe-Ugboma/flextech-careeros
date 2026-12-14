@@ -35,12 +35,16 @@ QUALIFICATION_PREFIXES = (
         r"^(?:ph\.?\s*d\.?|doctor of philosophy|doctoral degree|doctorate)\b",
         "doctorate",
     ),
+    # Abbreviations must end at a word boundary, so subject names such as
+    # "Mathematics" or "Bengali" are never read as "MA" or "BEng".
     (
-        r"^(?:msc|m\.sc\.?|master(?:'s)?(?:\s+of\s+(?:science|arts))?)(?:\b|\s)",
+        r"^(?:msc|m\.sc\.?|ma|m\.a\.?|meng|m\.eng\.?|mba|m\.b\.a\.?"
+        r"|llm|ll\.m\.?|master(?:'s)?(?:\s+of\s+(?:science|arts))?)(?:\b|\s)",
         "master",
     ),
     (
-        r"^(?:ma|m\.a\.?|bsc|b\.sc\.?|ba|b\.a\.?|bachelor(?:'s)?(?:\s+of\s+(?:science|arts))?)(?:\b|\s)",
+        r"^(?:bsc|b\.sc\.?|ba|b\.a\.?|beng|b\.eng\.?|llb|ll\.b\.?"
+        r"|bachelor(?:'s)?(?:\s+of\s+(?:science|arts))?)(?:\b|\s)",
         "bachelor",
     ),
     (r"^diploma\b", "diploma"),
@@ -95,6 +99,12 @@ def normalize_qualification(qualification: str) -> str:
 
     if normalized in QUALIFICATION_ALIASES:
         return QUALIFICATION_ALIASES[normalized]
+
+    # Title-case "Meng", "Beng" and "Mba" are usually names, not degrees
+    # (which are written MEng, BEng, MBA). Checked on the original text,
+    # because the patterns below only see the lowercased form.
+    if re.match(r"(?:Meng|Beng|Mba)\b", qualification.strip()):
+        return normalized
 
     for pattern, level in QUALIFICATION_PREFIXES:
         if re.search(pattern, normalized):
