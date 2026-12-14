@@ -13,7 +13,8 @@ Lifecycles (see app.models.job_application):
                (refused while generation is pending; a current
                approval is invalidated first:  event: approval_invalidated)
 
-AI generation, content editing and approval are later milestones.
+AI generation is in generation.py (milestone 2); content editing and
+approval are in editing.py and approval.py (milestone 3).
 Nothing here calls an AI service or changes CV or job records.
 """
 
@@ -35,10 +36,13 @@ from app.models import (
     JobApplicationEvent,
     JobDescription,
 )
+from app.services.job_application.review import build_evidence_sources
 from app.services.job_application.snapshots import (
     build_cv_snapshot,
     build_job_snapshot,
     canonical_hash,
+    job_changes,
+    live_job_hash,
 )
 from app.services.matching.match_service import (
     get_approved_cv,
@@ -498,14 +502,21 @@ def to_summary(db: Session, application: JobApplication) -> dict[str, Any]:
 
 
 def to_read(db: Session, application: JobApplication) -> dict[str, Any]:
-    """The full response. Never includes the CV snapshot, the full job
-    snapshot or the internal processing claim."""
+    """The full response. Never includes the whole CV snapshot, the
+    full job snapshot or the internal processing claim: only the CV
+    entries the content cites (evidence_sources)."""
 
     live_job = db.get(JobDescription, application.job_description_id)
     job_changed = (
         live_job is not None
         and canonical_hash(build_job_snapshot(live_job))
         != application.job_snapshot_hash
+    )
+
+    # Which field groups changed (names only), and the hash a candidate
+    # must acknowledge to approve despite the change.
+    changes = (
+        job_changes(application.job_snapshot, live_job) if live_job is not None else []
     )
 
     content = application.content
@@ -517,9 +528,12 @@ def to_read(db: Session, application: JobApplication) -> dict[str, Any]:
             GENERATION_LIMIT - application.generation_count, 0
         ),
         "job_changed_since_preparation": job_changed,
+        "job_changes": changes,
+        "live_job_hash": live_job_hash(live_job) if changes else None,
         "content": content,
         "content_version": application.content_version,
         "content_hash": canonical_hash(content) if content is not None else None,
+        "evidence_sources": build_evidence_sources(content, application.cv_snapshot),
         "generated_at": application.generated_at,
         "edited_at": application.edited_at,
     }

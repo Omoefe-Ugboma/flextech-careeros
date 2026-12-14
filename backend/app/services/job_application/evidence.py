@@ -199,6 +199,108 @@ def _shorten(statement: str) -> str:
     return cut.rstrip()
 
 
+def stored_fit_point_problem(
+    point: Any,
+    cv_items: dict[str, dict[str, str]],
+    requirements: dict[str, str],
+) -> str | None:
+    """
+    Check a fit point as saved by validate_generation against the
+    snapshots again, by the same rules. Return None if it still passes,
+    or a category for logging (never text): "malformed", "statement",
+    "requirement" or "evidence".
+
+    Used before saved content is changed or approved (milestone 3), so
+    content that was altered after it was checked is never accepted.
+    """
+
+    if not isinstance(point, dict) or not isinstance(point.get("id"), str):
+        return "malformed"
+
+    statement = point.get("text")
+    if (
+        not isinstance(statement, str)
+        or not statement.strip()
+        or len(statement) > MAX_STATEMENT_LENGTH
+        or unsavable_text_category(statement) is not None
+    ):
+        return "statement"
+
+    requirement = point.get("requirement")
+    if (
+        not isinstance(requirement, dict)
+        or not isinstance(requirement.get("id"), str)
+        or requirements.get(requirement["id"]) is None
+        or requirement.get("text") != requirements[requirement["id"]]
+    ):
+        return "requirement"
+
+    evidence = point.get("evidence")
+    if not isinstance(evidence, list) or not evidence:
+        return "evidence"
+
+    for reference in evidence:
+        if not isinstance(reference, dict):
+            return "evidence"
+
+        source_id = reference.get("source_id")
+        quote = reference.get("quote")
+        fields = cv_items.get(source_id) if isinstance(source_id, str) else None
+
+        if fields is None or not isinstance(quote, str) or not _quote_is_supported(quote, fields):
+            return "evidence"
+
+    return None
+
+
+def stored_content_problem(
+    content: Any,
+    cv_snapshot: Any,
+    job_snapshot: Any,
+) -> str | None:
+    """
+    Check saved content as a whole against the snapshots, by the rules
+    it was saved under: the cover letter (non-empty, at most
+    MAX_COVER_LETTER_LENGTH, nothing unsavable), at most MAX_FIT_POINTS
+    fit points with distinct IDs, and every fit point by
+    stored_fit_point_problem. Return None, or a category for logging
+    (never text). Used before approval (milestone 3).
+    """
+
+    if not isinstance(content, dict):
+        return "malformed"
+
+    cover_letter = content.get("cover_letter")
+    if (
+        not isinstance(cover_letter, str)
+        or not cover_letter.strip()
+        or len(cover_letter) > MAX_COVER_LETTER_LENGTH
+        or unsavable_text_category(cover_letter) is not None
+    ):
+        return "cover_letter"
+
+    fit_points = content.get("fit_points")
+    if not isinstance(fit_points, list) or len(fit_points) > MAX_FIT_POINTS:
+        return "malformed"
+
+    ids = [point.get("id") for point in fit_points if isinstance(point, dict)]
+    if len(ids) != len(fit_points) or len(set(map(str, ids))) != len(ids):
+        return "malformed"
+
+    try:
+        cv_items = dict(iter_cv_items(cv_snapshot))
+        requirements = dict(iter_job_requirements(job_snapshot))
+    except (TypeError, AttributeError):
+        return "malformed_snapshot"
+
+    for point in fit_points:
+        problem = stored_fit_point_problem(point, cv_items, requirements)
+        if problem is not None:
+            return problem
+
+    return None
+
+
 def validate_generation(
     output: ApplicationGenerationOutput,
     cv_snapshot: dict[str, Any],

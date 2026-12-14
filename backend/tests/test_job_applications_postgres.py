@@ -27,6 +27,7 @@ from app.models import (
     Candidate,
     CVDocument,
     JobApplication,
+    JobApplicationApproval,
     JobApplicationEvent,
     JobDescription,
 )
@@ -37,6 +38,8 @@ from app.schemas.application_generation import (
     GeneratedFitPoint,
 )
 from app.services.job_application import ai_generator, generation, service
+from app.services.job_application import approval as approval_service
+from app.services.job_application.snapshots import canonical_hash
 from app.services.processing.claims import new_token, utc_now
 from app.services.processing.recovery import run_recovery_pass
 
@@ -582,3 +585,449 @@ def test_two_recoverers_regenerate_an_abandoned_application_once(pg, pg_client, 
         assert stored.processing_attempts == 2
         assert stored.generation_count == 1  # recovery does not count
         assert stored.content_version == 1
+
+
+# ---------------------------------------------------------------------
+# Candidate editing (milestone 3, phase 3.2)
+# ---------------------------------------------------------------------
+
+def generated_application(pg, pg_ai):
+    """An application generated once (content_version 1, fit point fp1)."""
+
+    application_id, headers = created_application(pg)
+
+    with TestClient(app) as client:
+        body = client.post(
+            f"{ENDPOINT}/{application_id}/generate", headers=headers, json={"content_version": 0}
+        ).json()
+
+    assert (body["processing_status"], body["content_version"]) == ("generated", 1)
+    pg_ai.calls = 0
+    return application_id, headers
+
+
+def edit_request(client, headers, application_id, version, letter, ids=("fp1",)):
+    return client.put(
+        f"{ENDPOINT}/{application_id}/content",
+        headers=headers,
+        json={"content_version": version, "cover_letter": letter, "fit_point_ids": list(ids)},
+    )
+
+
+def test_concurrent_edits_of_one_version_save_once(pg, pg_client, pg_ai):
+    application_id, headers = generated_application(pg, pg_ai)
+    contenders = 4
+    barrier = threading.Barrier(contenders)
+    responses = {}
+
+    def contender(n):
+        with TestClient(app) as client:
+            barrier.wait()
+            responses[n] = edit_request(client, headers, application_id, 1, f"Letter number {n}.")
+
+    threads = [threading.Thread(target=contender, args=(n,)) for n in range(contenders)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=60)
+
+    statuses = sorted(r.status_code for r in responses.values())
+    assert statuses == [200] + [409] * (contenders - 1)
+    assert {r.json()["code"] for r in responses.values() if r.status_code == 409} == {
+        "content_version_conflict"
+    }
+    [winner] = [n for n, r in responses.items() if r.status_code == 200]
+
+    with pg() as db:
+        stored = db.get(JobApplication, application_id)
+        # No silent overwrite: the one saved letter is the winner's.
+        assert stored.content["cover_letter"] == f"Letter number {winner}."
+        assert stored.content_version == 2
+    assert event_types(pg, application_id).count("content_edited") == 1
+
+
+def test_edit_is_refused_while_generation_runs(pg, pg_client, pg_ai):
+    application_id, headers = generated_application(pg, pg_ai)
+    attempt = {}
+
+    def edit_during_ai_call():
+        with TestClient(app) as client:
+            attempt["response"] = edit_request(client, headers, application_id, 1, "Edited.")
+
+    pg_ai.hook = edit_during_ai_call
+    pg_ai.output = generation_output("A regenerated letter.")
+
+    with TestClient(app) as client:
+        response = client.post(
+            f"{ENDPOINT}/{application_id}/generate", headers=headers, json={"content_version": 1}
+        )
+
+    assert attempt["response"].status_code == 409
+    assert attempt["response"].json()["code"] == "generation_in_progress"
+    # The generation's fenced write still lands.
+    assert response.json()["processing_status"] == "generated"
+    assert response.json()["content"]["cover_letter"] == "A regenerated letter."
+    assert response.json()["content_version"] == 2
+    assert "content_edited" not in event_types(pg, application_id)
+
+
+def test_edit_and_generate_race_has_one_coherent_result(pg, pg_client, pg_ai):
+    application_id, headers = generated_application(pg, pg_ai)
+    pg_ai.output = generation_output("A regenerated letter.")
+    barrier = threading.Barrier(2)
+    results = {}
+
+    def edit_call():
+        with TestClient(app) as client:
+            barrier.wait()
+            results["edit"] = edit_request(client, headers, application_id, 1, "Edited letter.")
+
+    def generate_call():
+        with TestClient(app) as client:
+            barrier.wait()
+            results["generate"] = client.post(
+                f"{ENDPOINT}/{application_id}/generate", headers=headers, json={"content_version": 1}
+            )
+
+    threads = [threading.Thread(target=edit_call), threading.Thread(target=generate_call)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=60)
+
+    edited = results["edit"].status_code == 200
+    generated = results["generate"].status_code == 200
+    assert edited != generated  # exactly one wins; the other is told why
+
+    with pg() as db:
+        stored = db.get(JobApplication, application_id)
+        assert stored.content_version == 2
+        assert stored.processing_status == "generated"
+        assert stored.processing_token is None
+        if edited:
+            assert stored.content["cover_letter"] == "Edited letter."
+            assert stored.generation_count == 1
+            assert results["generate"].json()["code"] == "content_version_conflict"
+            assert pg_ai.calls == 0
+        else:
+            assert stored.content["cover_letter"] == "A regenerated letter."
+            assert stored.generation_count == 2
+            assert results["edit"].json()["code"] in {
+                "generation_in_progress", "content_version_conflict"
+            }
+            assert "content_edited" not in event_types(pg, application_id)
+
+
+def test_edit_and_withdraw_race(pg, pg_client, pg_ai):
+    application_id, headers = generated_application(pg, pg_ai)
+    barrier = threading.Barrier(2)
+    results = {}
+
+    def edit_call():
+        with TestClient(app) as client:
+            barrier.wait()
+            results["edit"] = edit_request(client, headers, application_id, 1, "Edited letter.")
+
+    def withdraw_call():
+        with TestClient(app) as client:
+            barrier.wait()
+            results["withdraw"] = client.post(f"{ENDPOINT}/{application_id}/withdraw", headers=headers)
+
+    threads = [threading.Thread(target=edit_call), threading.Thread(target=withdraw_call)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=60)
+
+    # Withdrawal always succeeds; the edit either landed first or is refused.
+    assert results["withdraw"].status_code == 200
+    types = event_types(pg, application_id)
+
+    with pg() as db:
+        stored = db.get(JobApplication, application_id)
+        assert stored.status == "withdrawn"
+        if results["edit"].status_code == 200:
+            assert types[-2:] == ["content_edited", "withdrawn"]
+            assert stored.content["cover_letter"] == "Edited letter."
+        else:
+            assert results["edit"].json()["code"] == "application_withdrawn"
+            assert "content_edited" not in types
+            assert stored.content_version == 1
+
+
+# ---------------------------------------------------------------------
+# Candidate approval (milestone 3, phase 3.3)
+# ---------------------------------------------------------------------
+
+def approve_request(client, headers, application_id, body, ack=None):
+    return client.post(
+        f"{ENDPOINT}/{application_id}/approve",
+        headers=headers,
+        json={
+            "content_version": body["content_version"],
+            "content_hash": body["content_hash"],
+            "acknowledged_job_hash": ack,
+        },
+    )
+
+
+def current_body(application_id, headers):
+    with TestClient(app) as client:
+        return client.get(f"{ENDPOINT}/{application_id}", headers=headers).json()
+
+
+def approval_records(pg, application_id):
+    with pg() as db:
+        records = db.scalars(
+            select(JobApplicationApproval)
+            .where(JobApplicationApproval.application_id == application_id)
+            .order_by(JobApplicationApproval.id)
+        ).all()
+        # Every record is internally consistent: its hash is the hash
+        # of the content it holds.
+        for record in records:
+            assert canonical_hash(record.approved_content) == record.content_hash
+        return [(record.id, record.content_version, record.approved_content) for record in records]
+
+
+def race(*calls):
+    """Run the calls at the same moment, each with its own client."""
+
+    barrier = threading.Barrier(len(calls))
+    results = {}
+
+    def run(name, call):
+        with TestClient(app) as client:
+            barrier.wait()
+            results[name] = call(client)
+
+    threads = [threading.Thread(target=run, args=(name, call)) for name, call in calls]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=60)
+    return results
+
+
+def test_concurrent_approvals_create_one_record(pg, pg_client, pg_ai):
+    application_id, headers = generated_application(pg, pg_ai)
+    body = current_body(application_id, headers)
+
+    results = race(*[
+        (n, lambda client: approve_request(client, headers, application_id, body)) for n in range(4)
+    ])
+
+    # The first approves; the others find it already approved.
+    assert [r.status_code for r in results.values()] == [200] * 4
+    assert len({r.json()["current_approval"]["id"] for r in results.values()}) == 1
+    assert len(approval_records(pg, application_id)) == 1
+    assert event_types(pg, application_id).count("approved") == 1
+
+
+def test_edit_and_approve_race(pg, pg_client, pg_ai):
+    application_id, headers = generated_application(pg, pg_ai)
+    body = current_body(application_id, headers)
+
+    results = race(
+        ("approve", lambda client: approve_request(client, headers, application_id, body)),
+        ("edit", lambda client: edit_request(client, headers, application_id, 1, "Edited letter.")),
+    )
+
+    assert results["edit"].status_code == 200  # the edit never conflicts with an approval
+    records = approval_records(pg, application_id)
+
+    with pg() as db:
+        stored = db.get(JobApplication, application_id)
+        # Either way the edited content is not approved.
+        assert (stored.status, stored.current_approval_id, stored.content_version) == ("draft", None, 2)
+
+    if results["approve"].status_code == 200:
+        # Approved first, then the edit invalidated it: the record holds
+        # the content that was approved, not the edit.
+        assert [(version, content["cover_letter"]) for _, version, content in records] == [
+            (1, body["content"]["cover_letter"])
+        ]
+        assert event_types(pg, application_id)[-3:] == [
+            "approved", "approval_invalidated", "content_edited"
+        ]
+    else:
+        assert results["approve"].json()["code"] == "content_version_conflict"
+        assert records == []
+
+
+def test_generate_and_approve_race(pg, pg_client, pg_ai):
+    application_id, headers = generated_application(pg, pg_ai)
+    body = current_body(application_id, headers)
+    pg_ai.output = generation_output("A regenerated letter.")
+
+    results = race(
+        ("approve", lambda client: approve_request(client, headers, application_id, body)),
+        ("generate", lambda client: client.post(
+            f"{ENDPOINT}/{application_id}/generate", headers=headers, json={"content_version": 1})),
+    )
+
+    assert results["generate"].json()["processing_status"] == "generated"
+    records = approval_records(pg, application_id)
+
+    with pg() as db:
+        stored = db.get(JobApplication, application_id)
+        assert (stored.status, stored.current_approval_id, stored.content_version) == ("draft", None, 2)
+        assert stored.content["cover_letter"] == "A regenerated letter."
+
+    if results["approve"].status_code == 200:
+        assert [version for _, version, _ in records] == [1]
+        assert "approval_invalidated" in event_types(pg, application_id)
+    else:
+        assert results["approve"].json()["code"] in {
+            "generation_in_progress", "content_version_conflict"
+        }
+        assert records == []
+
+
+def test_withdraw_and_approve_race(pg, pg_client, pg_ai):
+    application_id, headers = generated_application(pg, pg_ai)
+    body = current_body(application_id, headers)
+
+    results = race(
+        ("approve", lambda client: approve_request(client, headers, application_id, body)),
+        ("withdraw", lambda client: client.post(f"{ENDPOINT}/{application_id}/withdraw", headers=headers)),
+    )
+
+    assert results["withdraw"].status_code == 200
+    records = approval_records(pg, application_id)
+
+    with pg() as db:
+        stored = db.get(JobApplication, application_id)
+        assert (stored.status, stored.current_approval_id) == ("withdrawn", None)
+
+    if results["approve"].status_code == 200:
+        assert len(records) == 1
+        assert event_types(pg, application_id)[-3:] == [
+            "approved", "approval_invalidated", "withdrawn"
+        ]
+    else:
+        assert results["approve"].json()["code"] == "application_withdrawn"
+        assert records == []
+
+
+def test_job_cannot_be_edited_while_an_approval_checks_it(pg, pg_client, pg_ai, monkeypatch):
+    application_id, headers = generated_application(pg, pg_ai)
+    body = current_body(application_id, headers)
+    with pg() as db:
+        job_id = db.get(JobApplication, application_id).job_description_id
+    seen = {}
+    real_job_changes = approval_service.job_changes
+
+    def job_changes_while_employer_edits(snapshot, live_job):
+        # Between the eligibility check and the commit, an employer
+        # tries to edit the job: the approval's FOR SHARE lock stops it.
+        with pg() as db:
+            db.execute(text("SET LOCAL lock_timeout = '300ms'"))
+            try:
+                db.execute(
+                    update(JobDescription)
+                    .where(JobDescription.id == job_id)
+                    .values(job_title="Changed during approval")
+                )
+                seen["blocked"] = False
+            except OperationalError:
+                seen["blocked"] = True
+            db.rollback()
+        return real_job_changes(snapshot, live_job)
+
+    monkeypatch.setattr(approval_service, "job_changes", job_changes_while_employer_edits)
+
+    with TestClient(app) as client:
+        response = approve_request(client, headers, application_id, body)
+
+    assert seen == {"blocked": True}
+    assert response.status_code == 200
+    with pg() as db:
+        assert db.get(JobDescription, job_id).job_title == "Python Backend Developer"
+
+
+def test_approval_waits_for_a_job_edit_and_sees_it(pg, pg_client, pg_ai):
+    application_id, headers = generated_application(pg, pg_ai)
+    body = current_body(application_id, headers)
+    with pg() as db:
+        job_id = db.get(JobApplication, application_id).job_description_id
+    result = {}
+
+    with pg() as employer:
+        # An employer's edit is in progress (row locked, not committed).
+        employer.execute(
+            update(JobDescription)
+            .where(JobDescription.id == job_id)
+            .values(job_title="Senior Python Backend Developer")
+        )
+
+        def approve_now():
+            with TestClient(app) as client:
+                result["response"] = approve_request(client, headers, application_id, body)
+
+        thread = threading.Thread(target=approve_now)
+        thread.start()
+        time.sleep(0.5)
+        assert "response" not in result  # waiting for the job row
+        employer.commit()
+
+    thread.join(timeout=30)
+
+    # The approval saw the committed change and asks for acknowledgement.
+    assert result["response"].status_code == 409
+    assert result["response"].json()["code"] == "job_change_not_acknowledged"
+    assert approval_records(pg, application_id) == []
+
+    current = current_body(application_id, headers)
+    assert current["job_changes"] == ["job_title"]
+    with TestClient(app) as client:
+        approved = approve_request(client, headers, application_id, current, ack=current["live_job_hash"])
+    assert approved.status_code == 200
+
+
+def test_real_lock_timeout_during_approval_logs_no_content(pg, pg_client, pg_ai, monkeypatch, log_capture):
+    """A real PostgreSQL lock error (55P03, lock_not_available) while
+    the approval waits for the job row: rolled back, a fixed 500, and
+    logged with its type and SQLSTATE only."""
+
+    marker = "SENSITIVE-APPROVAL-MARKER"
+    application_id, headers = generated_application(pg, pg_ai)
+    with TestClient(app) as client:
+        edit_request(client, headers, application_id, 1, f"Dear team. {marker}.")
+    body = current_body(application_id, headers)
+    with pg() as db:
+        job_id = db.get(JobApplication, application_id).job_description_id
+
+    real_lock = approval_service._lock_live_job
+
+    def lock_with_timeout(db, job_description_id):
+        # Applies to this transaction only.
+        db.execute(text("SET LOCAL lock_timeout = '200ms'"))
+        return real_lock(db, job_description_id)
+
+    monkeypatch.setattr(approval_service, "_lock_live_job", lock_with_timeout)
+
+    with pg() as employer:
+        # An employer's uncommitted edit holds the job row.
+        employer.execute(
+            update(JobDescription).where(JobDescription.id == job_id).values(job_title="Held")
+        )
+        with TestClient(app) as client:
+            response = approve_request(client, headers, application_id, body)
+        employer.rollback()
+
+    assert response.status_code == 500
+    assert response.json()["detail"] == "Could not approve application."
+    assert approval_records(pg, application_id) == []
+    with pg() as db:
+        stored = db.get(JobApplication, application_id)
+        assert (stored.status, stored.current_approval_id) == ("draft", None)
+
+    [record] = log_capture.find("Could not approve application")
+    assert record["error_type"] == "OperationalError"
+    assert record["sqlstate"] == "55P03"
+    assert marker not in log_capture.text
+    assert "lock timeout" not in log_capture.text.lower()
+    assert not log_capture.find("Unhandled exception while processing request")
+    for logged in log_capture.records():
+        assert "exception" not in logged

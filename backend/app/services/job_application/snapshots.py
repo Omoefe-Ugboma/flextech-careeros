@@ -54,6 +54,46 @@ def build_job_snapshot(job: JobDescription) -> dict[str, Any]:
     }
 
 
+# Field groups of the job snapshot, compared one by one to tell a
+# candidate what has changed since an application was prepared. They
+# cover every field of build_job_snapshot, so "no group changed" means
+# the live job hashes exactly like the snapshot. "requirements" is the
+# whole extraction: required and preferred skills, qualifications,
+# responsibilities, experience requirement and employment type.
+JOB_CHANGE_GROUPS = (
+    ("job_title", "job_title"),
+    ("company_name", "company_name"),
+    ("location", "location"),
+    ("requirements", "extracted_data"),
+    ("description", "original_description"),
+)
+
+
+def job_changes(job_snapshot: Any, live_job: JobDescription) -> list[str]:
+    """The names of the field groups in which the live job differs from
+    the snapshot (never their text). A malformed snapshot counts as
+    changed in every group."""
+
+    live = build_job_snapshot(live_job)
+
+    if not isinstance(job_snapshot, dict):
+        return [group for group, _ in JOB_CHANGE_GROUPS]
+
+    return [
+        group
+        for group, field in JOB_CHANGE_GROUPS
+        if job_snapshot.get(field) != live[field]
+    ]
+
+
+def live_job_hash(live_job: JobDescription) -> str:
+    """The hash a candidate acknowledges when approving after the job
+    changed: the same canonical hash as the stored job_snapshot_hash,
+    computed from the live record."""
+
+    return canonical_hash(build_job_snapshot(live_job))
+
+
 def canonical_hash(value: Any) -> str:
     """SHA-256 of the canonical JSON form of ``value``: the same data
     always gives the same hash, whatever the key order."""

@@ -7,13 +7,15 @@ from app.api.dependencies.authorization import (
 from app.core.database import get_db
 from app.models.user import User
 from app.schemas.job_application import (
+    JobApplicationApproveRequest,
+    JobApplicationContentUpdate,
     JobApplicationCreate,
     JobApplicationGenerateRequest,
     JobApplicationHistory,
     JobApplicationRead,
     JobApplicationSummary,
 )
-from app.services.job_application import generation, service
+from app.services.job_application import approval, editing, generation, service
 
 
 router = APIRouter(
@@ -94,6 +96,54 @@ def generate_job_application_content(
         application_id=application_id,
         expected_content_version=request_data.content_version,
     )
+
+
+@router.put("/{application_id}/content", response_model=JobApplicationRead)
+def update_job_application_content(
+    application_id: int,
+    request_data: JobApplicationContentUpdate,
+    current_user: User = Depends(require_verified_job_seeker),
+    db: Session = Depends(get_db),
+):
+    """Save the candidate's edits: a changed cover letter and the fit
+    points to keep. Fit points can only be removed; they are copied
+    from the stored content and re-checked, never taken from the
+    request. Invalidates a current approval if the content changes."""
+
+    application = editing.update_content(
+        db,
+        user_id=current_user.id,
+        application_id=application_id,
+        expected_content_version=request_data.content_version,
+        cover_letter=request_data.cover_letter,
+        fit_point_ids=request_data.fit_point_ids,
+    )
+
+    return service.to_read(db, application)
+
+
+@router.post("/{application_id}/approve", response_model=JobApplicationRead)
+def approve_job_application(
+    application_id: int,
+    request_data: JobApplicationApproveRequest,
+    current_user: User = Depends(require_verified_job_seeker),
+    db: Session = Depends(get_db),
+):
+    """Approve the exact content the candidate reviewed, identified by
+    its content_version and content_hash. If the job has changed since
+    preparation, the change must be acknowledged with the current
+    live_job_hash. Nothing is submitted or sent to an employer."""
+
+    application = approval.approve_application(
+        db,
+        user_id=current_user.id,
+        application_id=application_id,
+        expected_content_version=request_data.content_version,
+        expected_content_hash=request_data.content_hash,
+        acknowledged_job_hash=request_data.acknowledged_job_hash,
+    )
+
+    return service.to_read(db, application)
 
 
 @router.post("/{application_id}/withdraw", response_model=JobApplicationRead)
