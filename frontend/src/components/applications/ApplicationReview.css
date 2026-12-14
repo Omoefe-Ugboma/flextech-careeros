@@ -1,0 +1,275 @@
+/* Application review, editing, approval and history (used inside the
+   application detail page). */
+
+/* Section headings. */
+.application-content h2,
+.application-approval h2,
+.application-history h2,
+.application-outdated-draft h2 {
+  margin: 0 0 12px;
+  font-size: 20px;
+}
+
+.application-content-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.application-content-heading h2 {
+  margin: 0;
+}
+
+/* Content: cover letter and fit points with evidence. */
+.application-content-view h3,
+.application-content-view h4 {
+  margin: 20px 0 8px;
+  font-size: 16px;
+}
+
+.application-cover-letter {
+  padding: 14px 16px;
+  border-radius: 8px;
+  background: #f8fafc;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.application-fit-points {
+  margin: 0;
+  padding-left: 22px;
+}
+
+.application-fit-points > li {
+  margin-bottom: 14px;
+}
+
+.application-fit-statement {
+  margin: 0 0 4px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.application-fit-requirement {
+  margin: 0 0 6px;
+  color: #475569;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.application-evidence {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.application-evidence-source {
+  color: #475569;
+}
+
+/* Editor. */
+.application-editor-label {
+  display: block;
+  margin: 14px 0 6px;
+  font-weight: 600;
+}
+
+.application-editor-letter {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #94a3b8;
+  border-radius: 8px;
+  font: inherit;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.application-editor-letter:focus {
+  outline: 3px solid #93c5fd;
+  outline-offset: 1px;
+}
+
+.application-editor-letter[readonly] {
+  background: #f8fafc;
+}
+
+.application-editor-count {
+  margin: 4px 0 0;
+  color: #475569;
+  font-size: 14px;
+}
+
+.application-editor-over,
+.application-field-error {
+  color: #b91c1c;
+}
+
+.application-field-error {
+  margin: 8px 0 0;
+  font-weight: 600;
+}
+
+.application-editor-points {
+  margin: 18px 0 0;
+  padding: 12px 14px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+}
+
+.application-editor-points legend {
+  padding: 0 4px;
+  font-weight: 600;
+}
+
+.application-editor-points ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.application-editor-points li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid #f1f5f9;
+  overflow-wrap: anywhere;
+}
+
+.application-editor-points li:last-child {
+  border-bottom: 0;
+}
+
+.application-editor-points input[type="checkbox"],
+.application-checkbox-row input[type="checkbox"] {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 2px 0 0;
+}
+
+.application-editor-points label {
+  font-weight: 600;
+}
+
+/* A removed fit point: dimmed, and also stated in text. */
+.application-editor-removed label {
+  color: #64748b;
+  text-decoration: line-through;
+}
+
+.application-editor-removal {
+  color: #b45309;
+}
+
+.application-editor .application-action-buttons {
+  margin-top: 16px;
+}
+
+/* Outdated, unsaved draft. */
+.application-outdated-draft {
+  border-color: #fde68a;
+  background: #fffbeb;
+}
+
+.application-outdated-draft p {
+  margin: 0 0 8px;
+}
+
+.application-outdated-points {
+  margin: 0 0 12px;
+  padding-left: 20px;
+  overflow-wrap: anywhere;
+}
+
+/* Approval. */
+.application-approval p {
+  margin: 0 0 12px;
+}
+
+.application-approved-text {
+  color: #166534;
+  font-weight: 600;
+}
+
+.application-approved-text:focus {
+  outline: 3px solid #93c5fd;
+  outline-offset: 2px;
+}
+
+.application-job-ack {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border: 1px solid #fde68a;
+  border-radius: 8px;
+  background: #fffbeb;
+  color: #92400e;
+}
+
+.application-job-ack legend {
+  padding: 0 4px;
+  font-weight: 700;
+}
+
+.application-job-ack a {
+  color: #1d4ed8;
+}
+
+.application-checkbox-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.application-checkbox-row label {
+  font-weight: 600;
+}
+
+/* History. */
+.application-history h3 {
+  margin: 20px 0 8px;
+  font-size: 16px;
+}
+
+.application-history-list {
+  margin: 0;
+  padding-left: 0;
+  list-style: none;
+}
+
+.application-history-list > li {
+  padding: 10px 0;
+  border-bottom: 1px solid #f1f5f9;
+  overflow-wrap: anywhere;
+}
+
+.application-history-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-weight: 600;
+}
+
+.application-history-detail,
+.application-history-time {
+  margin: 2px 0 0;
+  color: #475569;
+  font-size: 14px;
+}
+
+.application-history details {
+  margin-top: 6px;
+}
+
+.application-history summary {
+  color: #1d4ed8;
+  cursor: pointer;
+}

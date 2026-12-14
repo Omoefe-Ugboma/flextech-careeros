@@ -86,6 +86,53 @@ export interface ApplicationGenerateRequest {
   content_version: number;
 }
 
+// The backend's limits for an edit (evidence.py): the cover letter once
+// trimmed, and the number of fit points.
+export const MAX_COVER_LETTER_LENGTH = 5_000;
+export const MAX_FIT_POINTS = 5;
+
+// Saving an edit: the new cover letter and the IDs of the fit points to
+// keep. The server copies the kept fit points from its stored content;
+// their text is never sent.
+export interface ApplicationContentUpdateRequest {
+  content_version: number;
+  cover_letter: string;
+  fit_point_ids: string[];
+}
+
+// Approving exactly the content that was reviewed. acknowledged_job_hash
+// is the live_job_hash from the same response, when the job changed.
+export interface ApplicationApproveRequest {
+  content_version: number;
+  content_hash: string;
+  acknowledged_job_hash: string | null;
+}
+
+// An immutable approval record. approved_content is untyped in the API:
+// validate it with applicationContentSchema before use.
+export interface ApplicationApprovalRecord {
+  id: number;
+  content_version: number;
+  content_hash: string;
+  approved_content: unknown;
+  approved_at: string;
+}
+
+// details holds backend values: only allowlisted fields are ever shown.
+export interface ApplicationEvent {
+  id: number;
+  event_type: string;
+  previous_status: string | null;
+  new_status: string;
+  details: unknown;
+  occurred_at: string;
+}
+
+export interface ApplicationHistory {
+  approvals: ApplicationApprovalRecord[];
+  events: ApplicationEvent[];
+}
+
 // The stored content (backend evidence.py). Checked at runtime: the API
 // declares it only as an object, and a page must not crash on a shape
 // it does not expect.

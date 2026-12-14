@@ -10,9 +10,12 @@ import axios from "axios";
 import api from "./api";
 import {
   applicationContentSchema,
+  type ApplicationApproveRequest,
   type ApplicationContent,
+  type ApplicationContentUpdateRequest,
   type ApplicationCreateRequest,
   type ApplicationGenerateRequest,
+  type ApplicationHistory,
   type ApplicationRead,
   type ApplicationSummary,
 } from "../types/application";
@@ -84,6 +87,46 @@ export async function withdrawApplication(
     `${BASE}/${applicationId}/withdraw`,
     undefined,
     { timeout: REQUEST_TIMEOUT_MS },
+  );
+  return response.data;
+}
+
+// Saves the candidate's edit. contentVersion is the version the edit
+// started from, so an edit of an older version is refused (409).
+export async function updateApplicationContent(
+  applicationId: number,
+  body: ApplicationContentUpdateRequest,
+): Promise<ApplicationRead> {
+  const response = await api.put<ApplicationRead>(
+    `${BASE}/${applicationId}/content`,
+    body,
+    { timeout: REQUEST_TIMEOUT_MS },
+  );
+  return response.data;
+}
+
+// Approves exactly the version and hash that were reviewed. Nothing is
+// sent to an employer.
+export async function approveApplication(
+  applicationId: number,
+  body: ApplicationApproveRequest,
+): Promise<ApplicationRead> {
+  const response = await api.post<ApplicationRead>(
+    `${BASE}/${applicationId}/approve`,
+    body,
+    { timeout: REQUEST_TIMEOUT_MS },
+  );
+  return response.data;
+}
+
+// Read only: approvals and events, oldest first.
+export async function getApplicationHistory(
+  applicationId: number,
+  signal?: AbortSignal,
+): Promise<ApplicationHistory> {
+  const response = await api.get<ApplicationHistory>(
+    `${BASE}/${applicationId}/history`,
+    { timeout: REQUEST_TIMEOUT_MS, signal },
   );
   return response.data;
 }
@@ -167,6 +210,14 @@ const CODE_MESSAGES: Record<string, string> = {
   generation_limit_reached:
     "You have used all the generations allowed for this application.",
   application_withdrawn: "This application has been withdrawn.",
+  no_content: "There is no content yet. Generate it first.",
+  content_hash_mismatch:
+    "The content changed since you reviewed it. It has been reloaded; review it again before approving.",
+  content_invalid:
+    "This application's content can no longer be verified against your CV and the job. Generate it again.",
+  job_change_not_acknowledged:
+    "The job changed again. Review the changes and confirm again before approving.",
+  job_not_eligible: "This job is no longer open for applications.",
 };
 
 export function messageFor(error: ApiError, fallback: string): string {

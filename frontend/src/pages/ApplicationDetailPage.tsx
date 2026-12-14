@@ -1,13 +1,34 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 
+import ApplicationApproval from "../components/applications/ApplicationApproval";
+import ApplicationContentView from "../components/applications/ApplicationContentView";
+import ApplicationEditor, {
+  OutdatedDraftNotice,
+} from "../components/applications/ApplicationEditor";
+import ApplicationHistory from "../components/applications/ApplicationHistory";
 import {
+  draftIsDirty,
+  draftMatchesContent,
+  isApprovedVersion,
+  keptInOrder,
+  needsJobAcknowledgement,
+  snapshotMatches,
+  snapshotOf,
+  startDraft,
+  type ApprovalSnapshot,
+  type Draft,
+  type OutdatedDraft,
+} from "../lib/applicationReview";
+import {
+  approveApplication,
   generateApplication,
   getApplication,
   messageFor,
   parseContent,
   requestIdOf,
   toApiError,
+  updateApplicationContent,
   withdrawApplication,
   type ApiError,
 } from "../lib/applicationsApi";
@@ -17,28 +38,36 @@ import {
   STATUS_LABELS,
   formatDateTime,
   labelFor,
-  sectionLabel,
 } from "../lib/applicationLabels";
 import type { ApplicationRead } from "../types/application";
 import "./ApplicationShared.css";
 import "./ApplicationDetailPage.css";
 
-// Generation safety, per browser tab and in memory only (never browser
+// Safety state, per browser tab and in memory only (never browser
 // storage, so nothing about an application outlives the tab).
 //
 // generationsInFlight: applications with a generate request from this
 // tab still waiting for its response. No second request is sent while
 // one is waiting.
 //
-// unknownOutcomes: applications whose last generate request ended
-// without a usable response (timeout, lost connection, server error, or
-// the page was left). The server may still be generating, or may have
-// finished either way, so Generate stays disabled until the candidate
-// refreshes successfully. Without this, a failed generation (which
-// leaves content_version unchanged) could be repeated by accident and
-// use another attempt.
+// unknownOutcomes: applications whose last generate, save, approve or
+// withdraw request ended without a usable response (timeout, lost
+// connection, server error, or the page was left during generation).
+// The server may or may not have acted, so Generate, Edit, Approve and
+// Withdraw stay disabled until the candidate refreshes successfully.
+// Without this, a failed generation (which leaves content_version
+// unchanged) could be repeated by accident and use another attempt.
+type UnknownOutcome = "generation" | "save" | "approval" | "withdrawal";
+
 const generationsInFlight = new Set<number>();
-const unknownOutcomes = new Set<number>();
+const unknownOutcomes = new Map<number, UnknownOutcome>();
+
+const UNKNOWN_OUTCOME_NAMES: Record<UnknownOutcome, string> = {
+  generation: "your generation request",
+  save: "your save",
+  approval: "your approval",
+  withdrawal: "your withdrawal",
+};
 
 type Notice = {
   tone: "error" | "info" | "success";
@@ -46,7 +75,7 @@ type Notice = {
   requestId?: string | null;
 };
 
-type Busy = "generating" | "refreshing" | "withdrawing" | null;
+type Busy = "generating" | "refreshing" | "withdrawing" | "saving" | "approving" | null;
 type Confirming = "generate" | "withdraw" | null;
 
 type LoadFailure = {
@@ -54,6 +83,9 @@ type LoadFailure = {
   message: string;
   requestId: string | null;
 };
+
+const LEAVE_WITH_CHANGES =
+  "You have unsaved changes to this application. Leave this page and lose them?";
 
 export default function ApplicationDetailPage() {
   const { applicationId } = useParams();
@@ -79,10 +111,19 @@ function NotFound() {
   );
 }
 
-// Generation is "outcome unknown" unless the server answered with a
-// client error (4xx), which means it refused and nothing started.
+// The outcome is "unknown" unless the server answered with a client
+// error (4xx), which means it refused and nothing changed. 408 (Request
+// Timeout) is the exception: the request may still have been processed.
 function outcomeIsUnknown(error: ApiError): boolean {
-  return error.kind !== "http" || error.status >= 500;
+  return error.kind !== "http" || error.status === 408 || error.status >= 500;
+}
+
+function isHttp(error: ApiError, status: number, code?: string): boolean {
+  return (
+    error.kind === "http" &&
+    error.status === status &&
+    (code === undefined || error.code === code)
+  );
 }
 
 function ApplicationDetail({ applicationId }: { applicationId: number }) {
@@ -91,15 +132,75 @@ function ApplicationDetail({ applicationId }: { applicationId: number }) {
   const [busy, setBusy] = useState<Busy>(null);
   const [confirming, setConfirming] = useState<Confirming>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
-  const [outcomeUnknown, setOutcomeUnknown] = useState(() =>
-    unknownOutcomes.has(applicationId),
+  const [unknownOutcome, setUnknownOutcome] = useState<UnknownOutcome | null>(
+    () => unknownOutcomes.get(applicationId) ?? null,
   );
+
+  // Editing. draftRef mirrors draft for code that runs after a request
+  // has ended (the candidate may have typed meanwhile).
+  const [draft, setDraftState] = useState<Draft | null>(null);
+  const draftRef = useRef<Draft | null>(null);
+  const [outdatedDrafts, setOutdatedDrafts] = useState<OutdatedDraft[]>([]);
+  const outdatedKey = useRef(0);
+
+  // Approval.
+  const [acknowledgedJobHash, setAcknowledgedJobHash] = useState<string | null>(null);
+  const [approvalConfirmation, setApprovalConfirmation] =
+    useState<ApprovalSnapshot | null>(null);
+  const [jobNotEligible, setJobNotEligible] = useState(false);
 
   // Set synchronously, so a double click cannot start two actions
   // before React re-renders with the buttons disabled.
   const busyRef = useRef(false);
   const generateController = useRef<AbortController | null>(null);
   const cancelButton = useRef<HTMLButtonElement | null>(null);
+  const editButton = useRef<HTMLButtonElement | null>(null);
+  const approvedNotice = useRef<HTMLParagraphElement | null>(null);
+  const focusAfterRender = useRef<{ current: HTMLElement | null } | null>(null);
+
+  const dirty = draft !== null && draftIsDirty(draft);
+  // Unsaved work that leaving the page would lose: an edited draft, or
+  // an outdated draft the candidate has not discarded.
+  const unsavedWork = dirty || outdatedDrafts.length > 0;
+
+  function setDraft(next: Draft | null) {
+    draftRef.current = next;
+    setDraftState(next);
+  }
+
+  // Keeps an unsaved draft, labelled as outdated; never merged into
+  // newer content and never discarded without the candidate's choice.
+  function keepAsOutdated(current: Draft) {
+    outdatedKey.current += 1;
+    const kept: OutdatedDraft = { ...current, key: outdatedKey.current };
+    setOutdatedDrafts((previous) => [kept, ...previous]);
+    setDraft(null);
+  }
+
+  // Every server response that is shown goes through here. An open
+  // draft of a different version can no longer be saved. If the new
+  // version is exactly the draft (its save went through although the
+  // response was lost), the draft is done; otherwise it is kept as an
+  // outdated draft.
+  function applyServerState(fresh: ApplicationRead): "saved" | "outdated" | null {
+    setApplication(fresh);
+    const current = draftRef.current;
+    if (!current || current.baseVersion === fresh.content_version) {
+      return null;
+    }
+    if (draftMatchesContent(current, fresh)) {
+      setDraft(null);
+      return "saved";
+    }
+    keepAsOutdated(current);
+    return "outdated";
+  }
+
+  // Focus an element once the next render has been committed (it may
+  // only appear in that render).
+  function focusSoon(target: { current: HTMLElement | null }) {
+    focusAfterRender.current = target;
+  }
 
   // Sets state only once the request has ended.
   const load = useCallback(
@@ -141,11 +242,32 @@ function ApplicationDetail({ applicationId }: { applicationId: number }) {
     };
   }, [load]);
 
+  // After every render: apply a focus request from focusSoon.
   useEffect(() => {
-    if (confirming) {
+    const target = focusAfterRender.current;
+    if (target) {
+      focusAfterRender.current = null;
+      target.current?.focus();
+    }
+  });
+
+  useEffect(() => {
+    if (confirming || approvalConfirmation) {
       cancelButton.current?.focus();
     }
-  }, [confirming]);
+  }, [confirming, approvalConfirmation]);
+
+  // Warn before a reload or closing the tab loses unsaved work.
+  useEffect(() => {
+    if (!unsavedWork) {
+      return;
+    }
+    function warn(event: BeforeUnloadEvent) {
+      event.preventDefault();
+    }
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [unsavedWork]);
 
   function beginAction(kind: Exclude<Busy, null>): boolean {
     if (busyRef.current) {
@@ -162,24 +284,37 @@ function ApplicationDetail({ applicationId }: { applicationId: number }) {
     setBusy(null);
   }
 
-  // Refresh: GET only. It never starts or repeats a generation and so
-  // never uses a generation attempt.
+  function markUnknown(kind: UnknownOutcome) {
+    unknownOutcomes.set(applicationId, kind);
+    setUnknownOutcome(kind);
+  }
+
+  // Refresh: GET only. It never starts, repeats or saves anything, and
+  // it is the only way to clear an unknown outcome.
   async function refresh() {
     if (!beginAction("refreshing")) {
       return;
     }
     try {
       const fresh = await getApplication(applicationId);
-      setApplication(fresh);
+      const draftOutcome = applyServerState(fresh);
       unknownOutcomes.delete(applicationId);
-      setOutcomeUnknown(false);
+      setUnknownOutcome(null);
+      setJobNotEligible(false);
       setNotice({
         tone: "info",
         text:
-          fresh.processing_status === "pending"
-            ? "Still generating. Refresh again in a moment."
-            : "Updated with the latest state.",
+          draftOutcome === "saved"
+            ? `Your changes are saved: this application is now at version ${fresh.content_version}.`
+            : draftOutcome === "outdated"
+              ? "This application has changed. Your unsaved draft is kept below."
+              : fresh.processing_status === "pending"
+                ? "Still generating. Refresh again in a moment."
+                : "Updated with the latest state.",
       });
+      if (draftOutcome === "saved") {
+        focusSoon(editButton);
+      }
     } catch (err) {
       const error = toApiError(err);
       setNotice({
@@ -195,7 +330,7 @@ function ApplicationDetail({ applicationId }: { applicationId: number }) {
   // After the server refused an action (409), show its current state.
   async function reloadQuietly() {
     try {
-      setApplication(await getApplication(applicationId));
+      applyServerState(await getApplication(applicationId));
     } catch {
       // The refusal message is already shown; Refresh remains available.
     }
@@ -222,7 +357,7 @@ function ApplicationDetail({ applicationId }: { applicationId: number }) {
         application.content_version,
         controller.signal,
       );
-      setApplication(result);
+      applyServerState(result);
       setNotice(
         result.processing_status === "generated"
           ? { tone: "success", text: "Your application content is ready. Review it below." }
@@ -238,8 +373,7 @@ function ApplicationDetail({ applicationId }: { applicationId: number }) {
 
       if (outcomeIsUnknown(error)) {
         // Never retried automatically.
-        unknownOutcomes.add(applicationId);
-        setOutcomeUnknown(true);
+        markUnknown("generation");
         setNotice({
           tone: "error",
           text:
@@ -265,18 +399,25 @@ function ApplicationDetail({ applicationId }: { applicationId: number }) {
   }
 
   async function withdraw() {
-    if (!application || !beginAction("withdrawing")) {
+    if (
+      !application ||
+      draftRef.current ||
+      unknownOutcome !== null ||
+      !beginAction("withdrawing")
+    ) {
       return;
     }
     setConfirming(null);
 
     try {
-      setApplication(await withdrawApplication(applicationId));
+      applyServerState(await withdrawApplication(applicationId));
       setNotice({ tone: "success", text: "Your application has been withdrawn." });
     } catch (err) {
       const error = toApiError(err);
 
       if (outcomeIsUnknown(error)) {
+        // Never retried automatically.
+        markUnknown("withdrawal");
         setNotice({
           tone: "error",
           text: "We could not confirm the withdrawal. Refresh to see the current state.",
@@ -297,14 +438,218 @@ function ApplicationDetail({ applicationId }: { applicationId: number }) {
     }
   }
 
-  function canGenerate(current: ApplicationRead): boolean {
+  function startEdit() {
+    if (!application || !canEdit(application)) {
+      return;
+    }
+    const content = parseContent(application.content);
+    if (!content) {
+      return;
+    }
+    setNotice(null);
+    setDraft(startDraft(application.content_version, content));
+  }
+
+  function cancelEdit() {
+    setDraft(null);
+    focusSoon(editButton);
+  }
+
+  async function save() {
+    const current = draftRef.current;
+    if (!current || unknownOutcome !== null || !beginAction("saving")) {
+      return;
+    }
+
+    try {
+      const result = await updateApplicationContent(applicationId, {
+        // The version the edit started from, never the latest one shown.
+        content_version: current.baseVersion,
+        cover_letter: current.coverLetter,
+        fit_point_ids: keptInOrder(current),
+      });
+      setDraft(null);
+      applyServerState(result);
+      setNotice({
+        tone: "success",
+        text:
+          result.content_version === current.baseVersion
+            ? "There was nothing to change; the content is as it was."
+            : `Your changes have been saved as version ${result.content_version}.`,
+      });
+      focusSoon(editButton);
+    } catch (err) {
+      const error = toApiError(err);
+
+      if (outcomeIsUnknown(error)) {
+        // The draft stays open; saving waits for a Refresh.
+        markUnknown("save");
+        setNotice({
+          tone: "error",
+          text:
+            "We could not confirm whether your changes were saved. Your draft is kept. " +
+            "Refresh to see the current state before saving again.",
+          requestId: requestIdOf(error),
+        });
+      } else if (error.kind === "http" && error.status === 409) {
+        // The server refused this draft (for example a newer version
+        // exists). Keep it, labelled as outdated, and show the current
+        // state.
+        if (draftRef.current) {
+          keepAsOutdated(draftRef.current);
+        }
+        setNotice({
+          tone: "error",
+          text: messageFor(error, "Could not save your changes."),
+          requestId: requestIdOf(error),
+        });
+        await reloadQuietly();
+      } else {
+        // For example the cover letter was refused (422): the draft
+        // stays open so it can be corrected.
+        setNotice({
+          tone: "error",
+          text: messageFor(error, "Could not save your changes."),
+          requestId: requestIdOf(error),
+        });
+      }
+    } finally {
+      endAction();
+    }
+  }
+
+  function openApproval() {
+    if (!application || approvalBlockedReason(application) !== null) {
+      return;
+    }
+    const snapshot = snapshotOf(application);
+    if (snapshot) {
+      setNotice(null);
+      setApprovalConfirmation(snapshot);
+    }
+  }
+
+  function closeApproval() {
+    setApprovalConfirmation(null);
+  }
+
+  async function approve() {
+    const snapshot = approvalConfirmation;
+    if (
+      !application ||
+      !snapshot ||
+      // Only exactly what was reviewed.
+      !snapshotMatches(snapshot, application) ||
+      approvalBlockedReason(application) !== null ||
+      !beginAction("approving")
+    ) {
+      return;
+    }
+    setApprovalConfirmation(null);
+
+    try {
+      const result = await approveApplication(applicationId, {
+        content_version: snapshot.contentVersion,
+        content_hash: snapshot.contentHash,
+        acknowledged_job_hash: needsJobAcknowledgement(application)
+          ? snapshot.liveJobHash
+          : null,
+      });
+      applyServerState(result);
+      setNotice({
+        tone: "success",
+        text: `You approved version ${result.content_version}. Nothing has been sent to the employer.`,
+      });
+      focusSoon(approvedNotice);
+    } catch (err) {
+      const error = toApiError(err);
+
+      if (outcomeIsUnknown(error)) {
+        markUnknown("approval");
+        setNotice({
+          tone: "error",
+          text:
+            "We could not confirm whether your approval was recorded. " +
+            "Refresh to see the current state before approving again.",
+          requestId: requestIdOf(error),
+        });
+      } else {
+        if (isHttp(error, 409, "job_change_not_acknowledged")) {
+          setAcknowledgedJobHash(null);
+        }
+        if (isHttp(error, 409, "job_not_eligible")) {
+          setJobNotEligible(true);
+        }
+        setNotice({
+          tone: "error",
+          text: messageFor(error, "Could not approve this application."),
+          requestId: requestIdOf(error),
+        });
+        if (error.kind === "http" && error.status === 409) {
+          await reloadQuietly();
+        }
+      }
+    } finally {
+      endAction();
+    }
+  }
+
+  // Conditions shared by Generate, Edit and Approve.
+  function canChangeContent(current: ApplicationRead): boolean {
     return (
       current.status !== "withdrawn" &&
       current.processing_status !== "pending" &&
-      current.generations_remaining > 0 &&
-      !outcomeUnknown &&
-      busy === null
+      unknownOutcome === null &&
+      busy === null &&
+      draft === null
     );
+  }
+
+  function canGenerate(current: ApplicationRead): boolean {
+    return canChangeContent(current) && current.generations_remaining > 0;
+  }
+
+  function canEdit(current: ApplicationRead): boolean {
+    return (
+      canChangeContent(current) &&
+      confirming === null &&
+      approvalConfirmation === null &&
+      parseContent(current.content) !== null
+    );
+  }
+
+  // Why Approve is unavailable, or null. "" disables it without a hint
+  // (while another action is running).
+  function approvalBlockedReason(current: ApplicationRead): string | null {
+    if (busy !== null) return "";
+    if (draft !== null) return "Save or cancel your edit before approving.";
+    if (unknownOutcome !== null) return "Refresh to confirm the current state before approving.";
+    if (current.processing_status === "pending") {
+      return "Approval is available once generation has finished.";
+    }
+    if (parseContent(current.content) === null || current.content_hash === null) {
+      return "This content cannot be approved because it cannot be displayed.";
+    }
+    if (jobNotEligible) {
+      return "This job is no longer open for applications. Refresh to check again.";
+    }
+    if (confirming !== null) return "";
+    if (
+      needsJobAcknowledgement(current) &&
+      acknowledgedJobHash !== current.live_job_hash
+    ) {
+      return "Confirm that you have reviewed the job changes to approve.";
+    }
+    return null;
+  }
+
+  // In-page links: confirm before leaving with unsaved changes. (The
+  // router in App.tsx does not support blocking other navigation; the
+  // browser's own warning covers reloads and closing the tab.)
+  function guardLeave(event: MouseEvent) {
+    if (unsavedWork && !window.confirm(LEAVE_WITH_CHANGES)) {
+      event.preventDefault();
+    }
   }
 
   if (loadFailure && !application) {
@@ -346,10 +691,12 @@ function ApplicationDetail({ applicationId }: { applicationId: number }) {
   const hasContent = application.content !== null && application.content !== undefined;
   const content = parseContent(application.content);
   const generateAllowed = canGenerate(application);
+  const editAllowed = canEdit(application);
+  const approvalBlocked = approvalBlockedReason(application);
 
   return (
     <main className="application-detail" aria-busy={busy !== null}>
-      <BackLinks />
+      <BackLinks onNavigate={guardLeave} />
 
       <header className="application-detail-header">
         <h1 className="application-detail-title">{application.job.job_title}</h1>
@@ -393,12 +740,13 @@ function ApplicationDetail({ applicationId }: { applicationId: number }) {
         </div>
       )}
 
-      {outcomeUnknown && busy !== "generating" && (
+      {unknownOutcome !== null && busy !== "generating" && (
         <div className="application-notice application-notice-warning">
           <p>
-            <strong>Generation outcome unknown.</strong> Generate is
-            unavailable until you refresh. The details below are from before
-            that request.
+            <strong>Outcome unknown.</strong> We could not confirm whether{" "}
+            {UNKNOWN_OUTCOME_NAMES[unknownOutcome]} completed. Generate, Edit,
+            Approve and Withdraw are unavailable until you refresh. The details
+            below are from before that request.
           </p>
         </div>
       )}
@@ -433,16 +781,6 @@ function ApplicationDetail({ applicationId }: { applicationId: number }) {
         </div>
       )}
 
-      {application.current_approval && (
-        <div className="application-notice application-notice-success">
-          <p>
-            You approved version {application.current_approval.content_version} on{" "}
-            {formatDateTime(application.current_approval.approved_at)}. Nothing has
-            been sent to the employer.
-          </p>
-        </div>
-      )}
-
       {!isWithdrawn && (
         <section className="application-actions" aria-label="Application actions">
           <p className="application-remaining">
@@ -454,7 +792,7 @@ function ApplicationDetail({ applicationId }: { applicationId: number }) {
               type="button"
               className="application-primary"
               onClick={() => setConfirming("generate")}
-              disabled={!generateAllowed || confirming !== null}
+              disabled={!generateAllowed || confirming !== null || approvalConfirmation !== null}
             >
               {busy === "generating"
                 ? "Generating..."
@@ -475,7 +813,14 @@ function ApplicationDetail({ applicationId }: { applicationId: number }) {
               type="button"
               className="application-danger"
               onClick={() => setConfirming("withdraw")}
-              disabled={busy !== null || isPending || confirming !== null}
+              disabled={
+                busy !== null ||
+                isPending ||
+                unknownOutcome !== null ||
+                draft !== null ||
+                confirming !== null ||
+                approvalConfirmation !== null
+              }
             >
               {busy === "withdrawing" ? "Withdrawing..." : "Withdraw"}
             </button>
@@ -489,6 +834,11 @@ function ApplicationDetail({ applicationId }: { applicationId: number }) {
           {isPending && (
             <p className="application-hint">
               Withdraw is available once generation has finished.
+            </p>
+          )}
+          {draft !== null && (
+            <p className="application-hint">
+              Generate and Withdraw are available once you save or cancel your edit.
             </p>
           )}
 
@@ -567,8 +917,35 @@ function ApplicationDetail({ applicationId }: { applicationId: number }) {
         </section>
       )}
 
+      {outdatedDrafts.map((outdated) => (
+        <OutdatedDraftNotice
+          key={outdated.key}
+          draft={outdated}
+          currentVersion={application.content_version}
+          onDiscard={() =>
+            setOutdatedDrafts((previous) =>
+              previous.filter((item) => item.key !== outdated.key),
+            )
+          }
+        />
+      ))}
+
       <section className="application-content" aria-labelledby="content-heading">
-        <h2 id="content-heading">Application content</h2>
+        <div className="application-content-heading">
+          <h2 id="content-heading">
+            {draft ? "Edit application content" : "Application content"}
+          </h2>
+          {!isWithdrawn && hasContent && draft === null && (
+            <button
+              type="button"
+              ref={editButton}
+              onClick={startEdit}
+              disabled={!editAllowed}
+            >
+              Edit
+            </button>
+          )}
+        </div>
 
         {!hasContent && (
           <p className="application-muted">
@@ -584,62 +961,80 @@ function ApplicationDetail({ applicationId }: { applicationId: number }) {
           </p>
         )}
 
-        {content && (
-          <>
-            {application.processing_status === "generation_failed" && (
-              <p className="application-muted">
-                The last generation did not complete; this is your previous content.
-              </p>
-            )}
-
-            <h3>Cover letter</h3>
-            <div className="application-cover-letter">{content.cover_letter}</div>
-
-            <h3>How you fit the role</h3>
-            {content.fit_points.length === 0 ? (
-              <p className="application-muted">No fit points.</p>
-            ) : (
-              <ol className="application-fit-points">
-                {content.fit_points.map((point) => (
-                  <li key={point.id}>
-                    <p className="application-fit-statement">{point.text}</p>
-                    <p className="application-fit-requirement">
-                      Requirement: {point.requirement.text}
-                    </p>
-                    {point.evidence.length > 0 && (
-                      <ul className="application-evidence">
-                        {point.evidence.map((reference, index) => {
-                          const source = application.evidence_sources[reference.source_id];
-                          return (
-                            <li key={`${reference.source_id}-${index}`}>
-                              <q>{reference.quote}</q>
-                              <span className="application-evidence-source">
-                                {" "}
-                                From your CV:{" "}
-                                {source ? sectionLabel(source.section) : "CV entry"}
-                              </span>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    )}
-                  </li>
-                ))}
-              </ol>
-            )}
-          </>
+        {draft !== null ? (
+          <ApplicationEditor
+            draft={draft}
+            onChange={setDraft}
+            onSave={() => void save()}
+            onCancel={cancelEdit}
+            saving={busy === "saving"}
+            saveBlockedReason={
+              unknownOutcome !== null
+                ? "Refresh to confirm the current state before saving. Your draft is kept."
+                : busy !== null && busy !== "saving"
+                  ? "Please wait for the current action to finish."
+                  : null
+            }
+            clearsApprovalOfVersion={
+              isApprovedVersion(application) && application.current_approval
+                ? application.current_approval.content_version
+                : null
+            }
+          />
+        ) : (
+          content && (
+            <>
+              {application.processing_status === "generation_failed" && (
+                <p className="application-muted">
+                  The last generation did not complete; this is your previous content.
+                </p>
+              )}
+              <ApplicationContentView
+                content={content}
+                evidenceSources={application.evidence_sources}
+              />
+            </>
+          )
         )}
       </section>
+
+      {!isWithdrawn && hasContent && (
+        <ApplicationApproval
+          application={application}
+          acknowledgedJobHash={acknowledgedJobHash}
+          onAcknowledge={setAcknowledgedJobHash}
+          blockedReason={approvalBlocked}
+          confirmation={approvalConfirmation}
+          approving={busy === "approving"}
+          onOpen={openApproval}
+          onCancel={closeApproval}
+          onConfirm={() => void approve()}
+          cancelButtonRef={cancelButton}
+          approvedNoticeRef={approvedNotice}
+          onNavigate={guardLeave}
+        />
+      )}
+
+      <ApplicationHistory
+        // A new history (closed, not loaded) whenever the application changes.
+        key={application.updated_at}
+        applicationId={applicationId}
+        currentApprovalId={application.current_approval?.id ?? null}
+      />
     </main>
   );
 }
 
-function BackLinks() {
+function BackLinks({ onNavigate }: { onNavigate?: (event: MouseEvent) => void }) {
   return (
     <nav className="application-back" aria-label="Application navigation">
-      <Link to="/applications">My applications</Link>
+      <Link to="/applications" onClick={onNavigate}>
+        My applications
+      </Link>
       {" · "}
-      <Link to="/jobs">Discover jobs</Link>
+      <Link to="/jobs" onClick={onNavigate}>
+        Discover jobs
+      </Link>
     </nav>
   );
 }

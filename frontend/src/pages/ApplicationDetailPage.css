@@ -92,7 +92,10 @@
 }
 
 .application-actions,
-.application-content {
+.application-content,
+.application-approval,
+.application-history,
+.application-outdated-draft {
   margin-bottom: 20px;
   padding: 20px;
   border: 1px solid #e2e8f0;
@@ -165,65 +168,16 @@
   margin: 0 0 8px;
 }
 
-.application-content h2 {
-  margin: 0 0 12px;
-  font-size: 20px;
-}
-
-.application-content h3 {
-  margin: 20px 0 8px;
-  font-size: 16px;
-}
-
-.application-cover-letter {
-  padding: 14px 16px;
-  border-radius: 8px;
-  background: #f8fafc;
-  line-height: 1.55;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.application-fit-points {
-  margin: 0;
-  padding-left: 22px;
-}
-
-.application-fit-points > li {
-  margin-bottom: 14px;
-}
-
-.application-fit-statement {
-  margin: 0 0 4px;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.application-fit-requirement {
-  margin: 0 0 6px;
-  color: #475569;
-  font-size: 14px;
-  overflow-wrap: anywhere;
-}
-
-.application-evidence {
-  margin: 0;
-  padding-left: 18px;
-  font-size: 14px;
-  overflow-wrap: anywhere;
-}
-
-.application-evidence-source {
-  color: #475569;
-}
-
 @media (max-width: 600px) {
   .application-detail-title {
     font-size: 24px;
   }
 
   .application-actions,
-  .application-content {
+  .application-content,
+  .application-approval,
+  .application-history,
+  .application-outdated-draft {
     padding: 16px;
   }
 
