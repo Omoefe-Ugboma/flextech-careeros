@@ -36,6 +36,7 @@ from app.integrations import openai_client
 from app.main import app
 from app.models.candidate import Candidate
 from app.models.cv_document import CVDocument
+from app.models.job_application import JobApplication
 from app.models.job_description import JobDescription
 from app.models.organization import Organization
 from app.models.organization_membership import OrganizationMembership
@@ -357,15 +358,19 @@ def test_only_abandoned_records_are_selected(test_db, make_cv, make_job):
     cutoff = ago(TIMEOUT)
 
     with other_session(test_db) as s:
+        # Keyed by model and status: two models share "pending".
         found = {
-            stage.status: sorted(r.record_id for r in find_abandoned(s, stage, cutoff, 100))
+            (stage.model, stage.status): sorted(
+                r.record_id for r in find_abandoned(s, stage, cutoff, 100)
+            )
             for stage in STAGES
         }
 
     assert found == {
-        "uploaded": sorted([expired_claim, old_orphan]),
-        "text_extracted": [expired_text],
-        "pending": [expired_job],
+        (CVDocument, "uploaded"): sorted([expired_claim, old_orphan]),
+        (CVDocument, "text_extracted"): [expired_text],
+        (JobDescription, "pending"): [expired_job],
+        (JobApplication, "pending"): [],
     }
 
 

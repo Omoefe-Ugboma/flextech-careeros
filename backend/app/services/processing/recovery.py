@@ -39,10 +39,15 @@ Recovery resumes at the stage the record stopped in:
     CV  uploaded        -> text extraction, then AI   (final: failed)
     CV  text_extracted  -> AI, using the stored text  (final: extraction_failed)
     job pending         -> AI                         (final: extraction_failed)
+    application pending -> AI, using the stored snapshots
+                                                      (final: generation_failed)
 
 Records that finished (processed, failed, extraction_failed) have no
 claim and are never touched. Recovery changes processing columns only:
-never review status, approved data, ownership or consent.
+never review status, approved data, ownership or consent. A recovered
+application generation never changes generation_count (only candidate
+requests count), and giving one up never changes its content,
+content_version or approval history.
 """
 
 import logging
@@ -61,8 +66,10 @@ from app.core.cancellation import (
 )
 from app.core.config import settings
 from app.models.cv_document import CVDocument
+from app.models.job_application import JobApplication
 from app.models.job_description import JobDescription
 from app.services.cv.processing import run_cv_ai_extraction, run_cv_processing
+from app.services.job_application.generation import run_application_generation
 from app.services.job_description.processing import (
     run_job_description_extraction,
 )
@@ -112,6 +119,17 @@ def _resume_job_pending(db: Session, record_id: int, token: str, row) -> None:
     )
 
 
+def _resume_application_pending(db: Session, record_id: int, token: str, row) -> None:
+    run_application_generation(
+        db,
+        record_id,
+        token,
+        row.cv_snapshot,
+        row.job_snapshot,
+        candidate_id=row.candidate_id,
+    )
+
+
 STAGES = (
     Stage(
         model=CVDocument,
@@ -136,6 +154,18 @@ STAGES = (
         operation="job_description_extraction",
         inputs=(JobDescription.original_description, JobDescription.organization_id),
         resume=_resume_job_pending,
+    ),
+    Stage(
+        model=JobApplication,
+        status="pending",
+        final_status="generation_failed",
+        operation="application_generation",
+        inputs=(
+            JobApplication.cv_snapshot,
+            JobApplication.job_snapshot,
+            JobApplication.candidate_id,
+        ),
+        resume=_resume_application_pending,
     ),
 )
 

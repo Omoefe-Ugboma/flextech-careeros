@@ -55,6 +55,8 @@ STATUS_WITHDRAWN = "withdrawn"
 
 PROCESSING_NOT_STARTED = "not_started"
 PROCESSING_PENDING = "pending"
+PROCESSING_GENERATED = "generated"
+PROCESSING_GENERATION_FAILED = "generation_failed"
 
 GENERATION_LIMIT = 5
 
@@ -135,6 +137,28 @@ def _record_event(
             details=details,
         )
     )
+
+
+def ensure_job_open_for_applications(db: Session, job_description_id: int) -> None:
+    """
+    The job must still be published and processed. The rules are the
+    existing ones (get_processed_job_description); only the response
+    is application-specific. Used before generation (and, later, at
+    approval). Creation keeps its existing response.
+    """
+
+    try:
+        get_processed_job_description(db=db, job_description_id=job_description_id)
+
+    except HTTPException as exc:
+        if exc.status_code not in (status.HTTP_404_NOT_FOUND, status.HTTP_409_CONFLICT):
+            raise
+
+        raise AppError(
+            "This job is no longer open for applications.",
+            status_code=status.HTTP_409_CONFLICT,
+            code="job_not_eligible",
+        ) from None
 
 
 def _get_owned_candidate(db: Session, user_id: int) -> Candidate | None:

@@ -8,11 +8,12 @@ from app.core.database import get_db
 from app.models.user import User
 from app.schemas.job_application import (
     JobApplicationCreate,
+    JobApplicationGenerateRequest,
     JobApplicationHistory,
     JobApplicationRead,
     JobApplicationSummary,
 )
-from app.services.job_application import service
+from app.services.job_application import generation, service
 
 
 router = APIRouter(
@@ -73,6 +74,26 @@ def get_job_application(
     )
 
     return service.to_read(db, application)
+
+
+@router.post("/{application_id}/generate", response_model=JobApplicationRead)
+def generate_job_application_content(
+    application_id: int,
+    request_data: JobApplicationGenerateRequest,
+    current_user: User = Depends(require_verified_job_seeker),
+    db: Session = Depends(get_db),
+):
+    """Generate a cover letter and evidence-backed fit points with AI,
+    from the application's stored snapshots. Runs synchronously; the
+    response shows the outcome in processing_status. Nothing is sent
+    to an employer."""
+
+    return generation.generate_for_candidate(
+        db,
+        user_id=current_user.id,
+        application_id=application_id,
+        expected_content_version=request_data.content_version,
+    )
 
 
 @router.post("/{application_id}/withdraw", response_model=JobApplicationRead)

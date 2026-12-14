@@ -11,6 +11,12 @@ class JobApplicationCreate(BaseModel):
     job_description_id: int = Field(gt=0)
 
 
+class JobApplicationGenerateRequest(BaseModel):
+    # The content_version the candidate is looking at: generation is
+    # refused if the application has changed since.
+    content_version: int = Field(ge=0)
+
+
 class ApplicationJobSummary(BaseModel):
     """The job as it was when the application was prepared."""
 
