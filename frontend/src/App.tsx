@@ -7,6 +7,8 @@ import VerifyEmailPage from "./pages/VerifyEmailPage";
 import ProfilePage from "./pages/ProfilePage";
 import CVPage from "./pages/CVPage";
 import JobsPage from "./pages/JobsPage";
+import ApplicationsPage from "./pages/ApplicationsPage";
+import ApplicationDetailPage from "./pages/ApplicationDetailPage";
 
 function DashboardPage() {
   const { user, logout } = useAuth();
@@ -28,6 +30,10 @@ function DashboardPage() {
 
         <p>
           <Link to="/jobs">Discover Jobs</Link>
+        </p>
+
+        <p>
+          <Link to="/applications">My Applications</Link>
         </p>
       </nav>
 
@@ -92,6 +98,24 @@ export default function App() {
                   </ProtectedRoute>
                 }
             />
+
+        <Route
+          path="/applications"
+          element={
+            <ProtectedRoute>
+              <ApplicationsPage />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/applications/:applicationId"
+          element={
+            <ProtectedRoute>
+              <ApplicationDetailPage />
+            </ProtectedRoute>
+          }
+        />
 
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>

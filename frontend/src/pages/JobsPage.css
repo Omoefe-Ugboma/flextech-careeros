@@ -206,3 +206,45 @@
     width: 100%;
   }
 }
+
+/* Match and application actions on each job card. */
+.job-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.job-card-footer .job-prepare-button {
+  background: #0f766e;
+}
+
+.job-card-footer .job-prepare-button:hover:not(:disabled) {
+  background: #115e59;
+}
+
+.job-application-link {
+  display: inline-block;
+  padding: 10px 16px;
+  border: 1px solid #2563eb;
+  border-radius: 7px;
+  color: #1d4ed8;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+}
+
+.job-application-link:hover {
+  background: #eff6ff;
+}
+
+@media (max-width: 640px) {
+  .job-card-actions {
+    width: 100%;
+    flex-direction: column;
+  }
+
+  .job-application-link {
+    width: 100%;
+  }
+}

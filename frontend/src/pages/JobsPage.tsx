@@ -1,8 +1,16 @@
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import axios from "axios";
 
 import api from "../lib/api";
+import {
+  createApplication,
+  listApplications,
+  messageFor,
+  toApiError,
+} from "../lib/applicationsApi";
+import type { ApplicationSummary } from "../types/application";
 import type { Candidate } from "../types/candidate";
 import type { CVDocument } from "../types/cv";
 import type {
@@ -13,6 +21,22 @@ import type {
 
 import JobMatchResults from "../components/jobs/JobMatchResults";
 import "./JobsPage.css";
+
+// At most one application per job is not withdrawn (enforced by the
+// backend); that is the one to open.
+function activeApplicationsByJob(
+  applications: ApplicationSummary[],
+): Record<number, ApplicationSummary> {
+  const byJob: Record<number, ApplicationSummary> = {};
+
+  for (const application of applications) {
+    if (application.status !== "withdrawn") {
+      byJob[application.job_description_id] = application;
+    }
+  }
+
+  return byJob;
+}
 
 export default function JobsPage() {
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -27,7 +51,25 @@ export default function JobsPage() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
+  // The candidate's application for each job that has not been
+  // withdrawn. null: the list could not be loaded (the page still works;
+  // preparing then finds an existing application through the 409).
+  const [activeApplications, setActiveApplications] = useState<Record<
+    number,
+    ApplicationSummary
+  > | null>({});
+  const [preparingJobId, setPreparingJobId] = useState<number | null>(null);
+  // Set synchronously, so a double click sends one create request.
+  const preparingRef = useRef(false);
+  const navigate = useNavigate();
+
   const loadJobsAndCandidate = useCallback(async () => {
+    // Not part of the Promise.all below: a failure here must not stop
+    // the jobs from loading.
+    const applicationsRequest = listApplications()
+      .then(activeApplicationsByJob)
+      .catch(() => null);
+
     const [
       jobsResponse,
       candidateResponse,
@@ -64,6 +106,7 @@ export default function JobsPage() {
     }
 
     setMatches(savedMatches);
+    setActiveApplications(await applicationsRequest);
   }, []);
 
   useEffect(() => {
@@ -143,6 +186,53 @@ export default function JobsPage() {
       }
     } finally {
       setMatchingJobId(null);
+    }
+  }
+
+  async function handlePrepare(job: Job) {
+    if (!activeCV) {
+      setError(
+        "You need an active, approved CV before you can prepare an application. Visit My CVs to approve and activate a CV.",
+      );
+      return;
+    }
+
+    if (preparingRef.current) {
+      return;
+    }
+    preparingRef.current = true;
+
+    setError("");
+    setSuccess("");
+    setPreparingJobId(job.id);
+
+    try {
+      const application = await createApplication(job.id);
+      navigate(`/applications/${application.id}`);
+    } catch (err) {
+      const apiError = toApiError(err);
+
+      if (apiError.kind === "http" && apiError.code === "application_exists") {
+        // Open the existing application instead.
+        try {
+          const existing = activeApplicationsByJob(await listApplications())[
+            job.id
+          ];
+          if (existing) {
+            navigate(`/applications/${existing.id}`);
+            return;
+          }
+        } catch {
+          // Fall through to the message below.
+        }
+      }
+
+      setError(
+        messageFor(apiError, "Could not prepare an application for this job."),
+      );
+    } finally {
+      preparingRef.current = false;
+      setPreparingJobId(null);
     }
   }
 
@@ -292,22 +382,44 @@ export default function JobsPage() {
                       {new Date(job.created_at).toLocaleDateString()}
                     </span>
 
-                    <button
-                      type="button"
-                      onClick={() => void handleMatch(job)}
-                      disabled={
-                        !activeCV ||
-                        matchingJobId !== null
-                      }
-                    >
-                      {matchingJobId === job.id
-                        ? "Assessing match..."
-                        : !match
-                          ? "Match my CV"
-                          : matchUsesActiveCV
-                            ? "Run match again"
-                            : "Match my current CV"}
-                    </button>
+                    <div className="job-card-actions">
+                      <button
+                        type="button"
+                        onClick={() => void handleMatch(job)}
+                        disabled={
+                          !activeCV ||
+                          matchingJobId !== null
+                        }
+                      >
+                        {matchingJobId === job.id
+                          ? "Assessing match..."
+                          : !match
+                            ? "Match my CV"
+                            : matchUsesActiveCV
+                              ? "Run match again"
+                              : "Match my current CV"}
+                      </button>
+
+                      {activeApplications?.[job.id] ? (
+                        <Link
+                          className="job-application-link"
+                          to={`/applications/${activeApplications[job.id].id}`}
+                        >
+                          View application
+                        </Link>
+                      ) : (
+                        <button
+                          type="button"
+                          className="job-prepare-button"
+                          onClick={() => void handlePrepare(job)}
+                          disabled={!activeCV || preparingJobId !== null}
+                        >
+                          {preparingJobId === job.id
+                            ? "Preparing..."
+                            : "Prepare application"}
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   {match && (

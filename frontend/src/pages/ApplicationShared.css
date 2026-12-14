@@ -1,0 +1,31 @@
+/* Status badges shared by the application list and detail pages. */
+.application-badge {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  background: #e2e8f0;
+  color: #1e293b;
+}
+
+.application-status-approved {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.application-status-withdrawn {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.application-status-draft {
+  background: #e0e7ff;
+  color: #3730a3;
+}
+
+.application-processing {
+  background: #f1f5f9;
+  color: #334155;
+}
