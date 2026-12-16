@@ -1,0 +1,3 @@
+database: scratch SQLite l4-live.sqlite3 (verified); model gpt-6-luna, cap 16000; mode live; serving on 127.0.0.1:8799
+provider call 1 of 2 (gpt-6-luna, max_output_tokens=16000, store=False, request bytes=5765)
+provider call 2 of 2 (gpt-6-luna, max_output_tokens=16000, store=False, request bytes=5533)

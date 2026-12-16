@@ -1,0 +1,24 @@
+Backend Python Engineer - Example Widgets Ltd (synthetic posting)
+Location: Manchester, UK (hybrid, 2 days in office)
+Employment type: Full-time, permanent
+
+About the role
+You will design and maintain REST APIs that power our order management platform, working closely with product and frontend teams.
+
+Responsibilities
+- Build and maintain FastAPI services and PostgreSQL schemas.
+- Write automated tests and review pull requests.
+- Monitor production services and improve their reliability.
+
+Required skills
+- Python
+- FastAPI or Django
+- PostgreSQL
+- Git
+
+Nice to have
+- Docker
+- Experience with AWS
+
+Experience: at least 3 years of professional backend development.
+Qualifications: BSc in Computer Science or a related subject, or equivalent experience.

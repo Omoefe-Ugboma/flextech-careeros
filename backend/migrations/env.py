@@ -15,10 +15,12 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-# Load database URL from application settings
+# Load database URL from application settings. ALEMBIC_DATABASE_URL,
+# when set, is the owner/migration role's URL; otherwise DATABASE_URL.
+# A connection passed in config.attributes (tests) still takes priority.
 config.set_main_option(
     "sqlalchemy.url",
-    settings.DATABASE_URL.replace("%", "%%"),
+    (settings.ALEMBIC_DATABASE_URL or settings.DATABASE_URL).replace("%", "%%"),
 )
 
 # Register SQLAlchemy metadata

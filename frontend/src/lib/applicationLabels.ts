@@ -18,6 +18,7 @@ export const PROCESSING_LABELS: Record<ProcessingStatus, string> = {
   pending: "Generating",
   generated: "Content ready",
   generation_failed: "Generation failed",
+  generation_interrupted: "Generation interrupted",
 };
 
 export const JOB_CHANGE_LABELS: Record<JobChangeGroup, string> = {
@@ -117,6 +118,44 @@ export function describeEvent(eventType: string, details: unknown): EventDescrip
       return {
         title: "Generation requested",
         detail: attempt !== null && attempt > 0 ? `Attempt ${attempt}` : null,
+      };
+    }
+
+    case "generation_completed": {
+      const attempt = smallCount(field(details, "generation_number"));
+      const version = smallCount(field(details, "content_version"));
+      const parts: string[] = [];
+      if (attempt !== null && attempt > 0) {
+        parts.push(`attempt ${attempt}`);
+      }
+      if (version !== null) {
+        parts.push(`saved as version ${version}`);
+      }
+      return {
+        title: "Content generated",
+        detail: parts.length > 0 ? capitalize(parts.join(", ")) : null,
+      };
+    }
+
+    case "generation_failed": {
+      const attempt = smallCount(field(details, "generation_number"));
+      return {
+        title: "Generation failed",
+        detail:
+          attempt !== null && attempt > 0
+            ? `Attempt ${attempt}; previous content unchanged`
+            : "Previous content unchanged",
+      };
+    }
+
+    case "generation_interrupted": {
+      const attempt = smallCount(field(details, "generation_number"));
+      return {
+        title: "Generation interrupted",
+        detail:
+          attempt !== null && attempt > 0
+            ? `Attempt ${attempt}; nothing saved and not counted`
+            : "Nothing saved and not counted",
       };
     }
 

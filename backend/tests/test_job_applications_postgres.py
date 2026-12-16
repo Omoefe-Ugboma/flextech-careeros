@@ -301,6 +301,18 @@ def test_events_are_kept_when_the_candidate_is_deleted(pg, pg_client):
             ENDPOINT, headers=headers, json={"job_description_id": job_id}
         ).json()["id"]
 
+    # Phase 3.8: an approval of the application (the current one).
+    with pg() as db:
+        approval = JobApplicationApproval(
+            application_id=application_id, actor_user_id=user_id,
+            application_id_snapshot=application_id, actor_user_id_snapshot=user_id,
+            content_version=1, approved_content={"cover_letter": "Synthetic"}, content_hash="a" * 64,
+        )
+        db.add(approval)
+        db.flush()
+        db.get(JobApplication, application_id).current_approval_id = approval.id
+        db.commit()
+
     # No endpoint deletes candidates; this checks the foreign keys.
     with pg() as db:
         db.delete(db.get(Candidate, candidate_id))
@@ -308,6 +320,8 @@ def test_events_are_kept_when_the_candidate_is_deleted(pg, pg_client):
 
     with pg() as db:
         assert db.get(JobApplication, application_id) is None  # CASCADE
+        # Phase 3.8: approvals are deleted with their application (CASCADE).
+        assert db.scalars(select(JobApplicationApproval)).all() == []
         [event] = db.scalars(select(JobApplicationEvent)).all()
         assert event.application_id is None  # SET NULL
         assert event.application_id_snapshot == application_id
@@ -455,7 +469,9 @@ def test_concurrent_generate_requests_claim_once(pg, pg_client, pg_ai):
         stored = db.get(JobApplication, application_id)
         assert (stored.generation_count, stored.content_version) == (1, 1)
         assert stored.processing_status == "generated"
-    assert event_types(pg, application_id) == ["created", "generation_requested"]
+    assert event_types(pg, application_id) == [
+        "created", "generation_requested", "generation_completed",
+    ]
 
 
 def test_withdrawal_is_refused_while_generation_runs(pg, pg_client, pg_ai):
@@ -544,7 +560,7 @@ def test_stale_worker_cannot_overwrite_a_newer_claim(pg, pg_client, pg_ai):
         assert stored.content is None and stored.content_version == 0
 
 
-def test_two_recoverers_regenerate_an_abandoned_application_once(pg, pg_client, pg_ai):
+def test_two_recoverers_finalise_an_abandoned_application_once(pg, pg_client, pg_ai):
     application_id, _ = created_application(pg)
 
     with pg() as db:
@@ -575,16 +591,18 @@ def test_two_recoverers_regenerate_an_abandoned_application_once(pg, pg_client, 
     for thread in threads:
         thread.join(timeout=60)
 
-    assert sum(result.recovered for result in results) == 1
-    assert pg_ai.calls == 1
+    # Never re-run: no AI call, one finalisation, one refund, one event.
+    assert sum(result.finalized for result in results) == 1
+    assert sum(result.recovered for result in results) == 0
+    assert pg_ai.calls == 0
 
     with pg() as db:
         stored = db.get(JobApplication, application_id)
-        assert stored.processing_status == "generated"
+        assert stored.processing_status == "generation_interrupted"
         assert stored.processing_token is None
-        assert stored.processing_attempts == 2
-        assert stored.generation_count == 1  # recovery does not count
-        assert stored.content_version == 1
+        assert stored.generation_count == 0
+        assert stored.content is None and stored.content_version == 0
+    assert event_types(pg, application_id).count("generation_interrupted") == 1
 
 
 # ---------------------------------------------------------------------

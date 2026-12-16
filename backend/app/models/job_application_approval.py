@@ -25,6 +25,14 @@ class JobApplicationApproval(Base):
     edited or regenerated, or the application is withdrawn), the
     application's current_approval_id is cleared and an
     ``approval_invalidated`` event is recorded instead.
+
+    Phase 3.8: the database enforces this. Direct UPDATE, DELETE and
+    TRUNCATE are refused (PostgreSQL: migration 3f8a1c2d9b47; SQLite
+    test database: app/models/audit_guards.py). Deleting the
+    application deletes its approvals (ON DELETE CASCADE); deleting the
+    actor's user sets actor_user_id to NULL. Approvals whose
+    application_id was already NULL before Phase 3.8 are kept
+    unchanged (docs/data-retention.md).
     """
 
     __tablename__ = "job_application_approvals"
@@ -34,10 +42,12 @@ class JobApplicationApproval(Base):
         index=True,
     )
 
-    # Nullable foreign keys preserve the record if an entity is deleted
-    # (the convention of candidate_access_audit_events).
+    # Approvals are deleted with their application (Phase 3.8). The
+    # column stays nullable: legacy orphans from before Phase 3.8 keep
+    # application_id NULL. The actor reference is NULLed if the user is
+    # deleted.
     application_id: Mapped[int | None] = mapped_column(
-        ForeignKey("job_applications.id", ondelete="SET NULL"),
+        ForeignKey("job_applications.id", ondelete="CASCADE"),
         nullable=True,
         index=True,
     )

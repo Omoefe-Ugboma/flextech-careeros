@@ -1,0 +1,23 @@
+{"timestamp": "2026-12-16T12:33:50.708+00:00", "level": "INFO", "logger": "httpx2", "request_id": "-", "message": "HTTP Request: POST https://api.openai.com/v1/responses \"HTTP/1.1 200 OK\""}
+{"timestamp": "2026-12-16T12:33:50.986+00:00", "level": "INFO", "logger": "app.integrations.openai_client", "request_id": "-", "message": "AI request", "operation": "config_check", "model": "gpt-4.1-mini", "attempt": 1, "outcome": "success", "duration_ms": 5814, "slot_wait_ms": 0, "usage_input": 62, "usage_output": 6, "usage_cached_input": 0, "usage_reasoning": 0, "response_id": "resp_03f9c90071dc0d18016b22852e9df887d0b539f1fd37538c32", "provider_request_id": "req_46716cae2cea444aa0666c54d6ffe0c0"}
+key set: yes
+extraction model: gpt-4.1-mini
+generation model: gpt-4.1-mini
+OPENAI_EXTRACTION_MAX_OUTPUT_TOKENS: 4000
+OPENAI_GENERATION_MAX_OUTPUT_TOKENS: 3000
+OPENAI_MAX_CV_CHARS: 60000
+OPENAI_MAX_JOB_CHARS: 30000
+OPENAI_MAX_INPUT_TOKENS: 40000
+OPENAI_MAX_CONCURRENT_CALLS: 4
+OPENAI_SLOT_WAIT_SECONDS: 10.0
+OPENAI_MAX_RETRIES: 0
+OPENAI_GENERATION_MAX_RETRIES: 0
+OPENAI_DEADLINE_SECONDS: 132.0
+CV_MAX_PDF_PAGES: 20
+CV_PARSE_TIMEOUT_SECONDS: 20.0
+CV_PARSE_MAX_PROCESSES: 2
+live call: ok
+structured output valid: True
+seconds: 6.13
+usage: see the 'AI request' log line (tokens, response and request ids)
+exit 0

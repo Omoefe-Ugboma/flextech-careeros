@@ -6,6 +6,8 @@ export interface AuthContextType {
   user: User | null;
   isAuthenticated: boolean;
   isLoading: boolean;
+  // A message for the login page (session ended, connection problem).
+  notice: string | null;
   login: (credentials: UserLogin) => Promise<void>;
   logout: () => Promise<void>;
 }

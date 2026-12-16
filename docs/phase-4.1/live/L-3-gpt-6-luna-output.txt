@@ -1,0 +1,23 @@
+database: scratch SQLite l3-live.sqlite3 (verified)
+model: gpt-6-luna, max_output_tokens: 16000
+
+Job 1: jd1-backend-engineer.txt
+  HTTP 201, processing_status=processed, provider calls=1, request bytes=2611, model=gpt-6-luna, max_output_tokens=16000, store=False
+  required_skills: ['Python', 'FastAPI or Django', 'PostgreSQL', 'Git']
+  preferred_skills: ['Docker', 'Experience with AWS']
+  qualifications: ['BSc in Computer Science or a related subject, or equivalent experience.']
+  experience_requirement: 'at least 3 years of professional backend development'
+  employment_type: 'Full-time, permanent'
+  responsibilities: ['Design and maintain REST APIs that power the order management platform, working closely with product and frontend teams.', 'Build and maintain FastAPI services and PostgreSQL schemas.', 'Write automated tests and review pull requests.', 'Monitor production services and improve their reliability.']
+
+Job 2: jd2-data-analyst.txt
+  HTTP 201, processing_status=processed, provider calls=1, request bytes=2604, model=gpt-6-luna, max_output_tokens=16000, store=False
+  required_skills: ['Strong SQL.', 'Power BI or a similar BI tool.', 'Excel, including pivot tables.']
+  preferred_skills: ['Python (pandas).', 'Microsoft Certified: Power BI Data Analyst Associate.']
+  qualifications: ["A bachelor's or master's degree in a numerate subject."]
+  experience_requirement: '2+ years in an analytics role.'
+  employment_type: 'Fixed-term, 12 months, 4 days per week.'
+  responsibilities: ['Build and maintain Power BI dashboards for weekly trading reviews.', 'Write SQL queries against the sales data warehouse.', 'Present findings to non-technical stakeholders.']
+
+total provider calls: 2 (limit 2)
+exit 0

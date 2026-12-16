@@ -1,6 +1,7 @@
-import { BrowserRouter, Navigate, Route, Routes, Link } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, Link, useLocation } from "react-router-dom";
  
 import { useAuth } from "./context/useAuth";
+import { loginPathFor } from "./lib/redirect";
 import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/RegisterPage";
 import VerifyEmailPage from "./pages/VerifyEmailPage";
@@ -47,12 +48,14 @@ function DashboardPage() {
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, isLoading } = useAuth();
+  const location = useLocation();
 
   if (isLoading) {
     return <p>Loading your account...</p>;
   }
 
-  return user ? <>{children}</> : <Navigate to="/login" replace />;
+  // Signed out: go to the login page, and come back here afterwards.
+  return user ? <>{children}</> : <Navigate to={loginPathFor(location)} replace />;
 }
 
 export default function App() {

@@ -15,6 +15,7 @@ from fastapi import (
     Response,
     status,
 )
+from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -42,12 +43,21 @@ from app.services.auth.login import (
     InactiveAccountError,
     EmailNotVerifiedError,
 )
+from app.services.auth import refresh as refresh_service
 from app.services.auth.refresh import (
-    create_refresh_token,
-    rotate_refresh_token,
-    validate_refresh_token,
-    revoke_refresh_token,
-    InvalidRefreshTokenError,
+    RefreshBusy,
+    RefreshRejected,
+    SessionCredentialsChanged,
+    SessionStateError,
+    end_session,
+    refresh_session,
+    start_session,
+)
+from app.core.errors import (
+    AppError,
+    INTERNAL_ERROR_MESSAGE,
+    build_error_body,
+    code_for_status,
 )
 from app.services.auth.email_verification import (
     verify_email,
@@ -73,6 +83,55 @@ router = APIRouter(
     prefix="/api/v1/auth",
     tags=["Authentication"],
 )
+
+REFRESH_COOKIE = "refresh_token"
+REFRESH_COOKIE_PATH = "/api/v1/auth"
+REFRESH_INVALID_MESSAGE = "Refresh token is missing or invalid."
+
+
+def _set_refresh_cookie(response: Response, raw_token: str, max_age: int) -> None:
+    """The one place that sets the refresh cookie and its attributes."""
+    response.set_cookie(
+        key=REFRESH_COOKIE,
+        value=raw_token,
+        httponly=True,
+        secure=settings.COOKIE_SECURE,
+        samesite="lax",
+        max_age=max(max_age, 0),
+        path=REFRESH_COOKIE_PATH,
+    )
+
+
+def _clear_refresh_cookie(response: Response) -> None:
+    response.delete_cookie(
+        key=REFRESH_COOKIE,
+        path=REFRESH_COOKIE_PATH,
+        secure=settings.COOKIE_SECURE,
+        httponly=True,
+        samesite="lax",
+    )
+
+
+def _error_clearing_cookie(request: Request, status_code: int, detail: str) -> JSONResponse:
+    """An error response in the standard shape that also deletes the cookie."""
+    response = JSONResponse(
+        build_error_body(
+            code_for_status(status_code),
+            detail,
+            getattr(request.state, "request_id", None),
+        ),
+        status_code=status_code,
+    )
+    _clear_refresh_cookie(response)
+    return response
+
+
+class RefreshBusyError(AppError):
+    """The session was busy: the server did not process the refresh."""
+
+    status_code = 503
+    code = "refresh_busy"
+    message = "Please try again."
 
 
 @router.post(
@@ -309,31 +368,32 @@ def login(
     db: Session = Depends(get_db),
 ):
     try:
-        user, access_token = authenticate_user(
+        authenticated = authenticate_user(
             db,
             login_data,
         )
 
-        refresh_token = create_refresh_token(
+        # Re-checks the password hash under a shared lock on the user
+        # row, then creates the session; commits once.
+        access_token, refresh_token = start_session(
             db,
-            user.id,
+            authenticated.user.id,
+            authenticated.verified_hash,
         )
 
-        response.set_cookie(
-            key="refresh_token",
-            value=refresh_token,
-            httponly=True,
-            secure=settings.COOKIE_SECURE,
-            samesite="lax",
-            max_age=settings.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60,
-            path="/api/v1/auth",
+        _set_refresh_cookie(
+            response,
+            refresh_token,
+            settings.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60,
         )
 
         return TokenResponse(
             access_token=access_token,
         )
 
-    except InvalidCredentialsError:
+    except (InvalidCredentialsError, SessionCredentialsChanged):
+        # A password changed after it was verified gets the same answer
+        # as a wrong password.
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password.",
@@ -373,44 +433,40 @@ def refresh_access_token(
     response: Response,
     db: Session = Depends(get_db),
 ):
-    raw_refresh_token = request.cookies.get("refresh_token")
+    raw_refresh_token = request.cookies.get(REFRESH_COOKIE)
 
     if not raw_refresh_token:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Refresh token is missing or invalid.",
-        )
+        return _error_clearing_cookie(request, 401, REFRESH_INVALID_MESSAGE)
 
     try:
-        new_access_token, new_refresh_token = rotate_refresh_token(
-            db,
-            raw_refresh_token,
-        )
+        outcome = refresh_session(db, raw_refresh_token)
 
-    except InvalidRefreshTokenError:
-        response.delete_cookie(
-            key="refresh_token",
-            path="/api/v1/auth",
-        )
+    except RefreshRejected:
+        # Every refusal looks the same; the reason is only logged.
+        return _error_clearing_cookie(request, 401, REFRESH_INVALID_MESSAGE)
 
+    except RefreshBusy:
+        # Definitive: nothing was changed. The cookie is kept.
+        raise RefreshBusyError(headers={"Retry-After": "1"})
+
+    except SessionStateError:
+        # Rolled back: nothing was confirmed, revoked or issued.
+        logger.error("Refresh failed", extra={"error_type": "SessionStateError"})
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Refresh token is missing or invalid.",
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Could not refresh the session.",
         )
 
-    response.set_cookie(
-        key="refresh_token",
-        value=new_refresh_token,
-        httponly=True,
-        secure=settings.COOKIE_SECURE,
-        samesite="lax",
-        max_age=settings.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60,
-        path="/api/v1/auth",
-    )
+    if outcome.new_refresh_token is not None:
+        max_age = int(
+            (outcome.refresh_expires_at - refresh_service.utc_now()).total_seconds()
+        )
+        _set_refresh_cookie(response, outcome.new_refresh_token, max_age)
 
     return TokenResponse(
-        access_token=new_access_token,
+        access_token=outcome.access_token,
     )
+
 
 @router.post(
     "/logout",
@@ -421,24 +477,18 @@ def logout(
     response: Response,
     db: Session = Depends(get_db),
 ):
-    raw_refresh_token = request.cookies.get("refresh_token")
+    raw_refresh_token = request.cookies.get(REFRESH_COOKIE)
 
     if raw_refresh_token:
-        token_record = validate_refresh_token(
-            db,
-            raw_refresh_token,
-        )
+        try:
+            # Revokes the whole session, whatever the token's state.
+            end_session(db, raw_refresh_token)
+        except Exception as exc:
+            # Rolled back. The cookie is still deleted.
+            logger.error("Logout failed", extra={"error_type": type(exc).__name__})
+            return _error_clearing_cookie(request, 500, INTERNAL_ERROR_MESSAGE)
 
-        if token_record is not None:
-            revoke_refresh_token(db, token_record)
-
-    response.delete_cookie(
-        key="refresh_token",
-        path="/api/v1/auth",
-        secure=settings.COOKIE_SECURE,
-        httponly=True,
-        samesite="lax",
-    )
+    _clear_refresh_cookie(response)
 
     response.status_code = status.HTTP_204_NO_CONTENT
 

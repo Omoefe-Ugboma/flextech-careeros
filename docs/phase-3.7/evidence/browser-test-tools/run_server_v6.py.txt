@@ -1,0 +1,236 @@
+"""Phase 3.7 V6 browser test (copy of the Stage 5 scratch backend, extended):
+- per-path delay/fail modes, arrival records, bearer subject, cookie probe.
+Stage 5 the real app on the scratch SQLite database, wrapped
+in a scratch-only ASGI layer that records requests and can delay or drop
+refresh responses. Nothing here touches the repository."""
+import os
+import guard
+# Shortest lifetimes the configuration allows: refresh tokens in whole days.
+os.environ.update({"REFRESH_TOKEN_EXPIRE_DAYS": "1", "REFRESH_FAMILY_MAX_DAYS": "1"})
+settings = guard.verify_settings()
+
+import asyncio, hashlib, json, time
+from http.cookies import SimpleCookie
+from pathlib import Path
+from urllib.parse import parse_qs
+
+import uvicorn
+from sqlalchemy import select
+
+from app.main import app as real_app
+from app.core.database import SessionLocal, engine
+from app.models.user import User
+from app.models.refresh_token import RefreshToken
+from app.models.refresh_token_family import RefreshTokenFamily
+from app.services.auth.email_verification import create_verification_token
+from app.services.auth.refresh import revoke_user_sessions
+
+assert engine.url.drivername == "sqlite" and Path(engine.url.database).resolve() == guard.DB_PATH
+print("Scratch backend using:", guard.DB_PATH, flush=True)
+
+LOG = guard.HERE / "v6-events.jsonl"
+T0 = time.time()
+events = []
+REFRESH_PATH = "/api/v1/auth/refresh"
+modes = {}  # path -> {"name", "seconds", "count"}
+
+
+def short_hash(value):
+    return hashlib.sha256(value.encode()).hexdigest()[:8] if value else None
+
+
+def record(event):
+    event["t"] = round(time.time() - T0, 2)
+    events.append(event)
+    with LOG.open("a") as f:
+        f.write(json.dumps(event) + "\n")
+
+
+def cookie_from(headers):
+    for k, v in headers:
+        if k == b"cookie":
+            c = SimpleCookie()
+            c.load(v.decode())
+            if "refresh_token" in c:
+                return c["refresh_token"].value
+    return None
+
+
+def set_cookie_info(headers):
+    for k, v in headers:
+        if k.lower() == b"set-cookie" and v.startswith(b"refresh_token="):
+            text = v.decode()
+            value = text.split(";", 1)[0].split("=", 1)[1].strip('"')
+            flags = [p.strip() for p in text.split(";")[1:]]
+            flags = [f if not f.lower().startswith("expires") else "expires=<date>" for f in flags]
+            return ("cleared" if not value else short_hash(value)), flags
+    return None, None
+
+
+async def respond_json(send, payload, status=200):
+    body = json.dumps(payload, default=str).encode()
+    await send({"type": "http.response.start", "status": status,
+                "headers": [(b"content-type", b"application/json")]})
+    await send({"type": "http.response.body", "body": body})
+
+
+async def wait_disconnect(receive):
+    while True:
+        msg = await receive()
+        if msg["type"] == "http.disconnect":
+            return
+
+
+def bearer_sub(headers):
+    """The user id in the request's access token (signature not checked: logging only)."""
+    import base64
+    for k, v in headers:
+        if k == b"authorization" and v.lower().startswith(b"bearer "):
+            try:
+                payload = v.split(b" ", 1)[1].split(b".")[1]
+                payload += b"=" * (-len(payload) % 4)
+                return json.loads(base64.urlsafe_b64decode(payload)).get("sub")
+            except Exception:
+                return "unreadable"
+    return None
+
+
+def cookie_report(raw):
+    """Which session the browser's refresh cookie belongs to (never the value)."""
+    if not raw:
+        return {"cookie": None}
+    with SessionLocal() as db:
+        token = db.execute(select(RefreshToken).where(
+            RefreshToken.token_hash == hashlib.sha256(raw.encode()).hexdigest())).scalar_one_or_none()
+        if token is None:
+            return {"cookie": short_hash(raw), "known": False}
+        family = db.get(RefreshTokenFamily, token.family_id)
+        user = db.get(User, family.user_id)
+        return {"cookie": short_hash(raw), "user_id": user.id, "email": user.email,
+                "family": family.id, "token_state": token.state,
+                "family_revoked": family.revoked_reason}
+
+
+def db_user(db, email):
+    return db.execute(select(User).where(User.email == email)).scalar_one()
+
+
+async def control(scope, receive, send):
+    path = scope["path"]
+    q = {k: v[0] for k, v in parse_qs(scope["query_string"].decode()).items()}
+    if path == "/__scratch/mode":
+        target = q.get("path", REFRESH_PATH)
+        modes[target] = dict(name=q.get("name", "normal"), seconds=float(q.get("seconds", 0)),
+                             count=int(q.get("count", 1)))
+        record({"control": "mode", "target": target, **modes[target]})
+        return await respond_json(send, modes[target])
+    if path == "/__scratch/events":
+        since = float(q.get("since", -1))
+        return await respond_json(send, [e for e in events if e["t"] > since])
+    if path == "/__scratch/verify-link":
+        with SessionLocal() as db:
+            user = db_user(db, q["email"])
+            assert user.email.endswith("@example.com")
+            raw = create_verification_token(db, user.id)
+            db.commit()
+        return await respond_json(send, {"url": f"{guard.FRONT}/verify-email?token={raw}"})
+    if path == "/__scratch/revoke":
+        with SessionLocal() as db:
+            user = db_user(db, q["email"])
+            n = revoke_user_sessions(db, user.id, q.get("reason", "password_reset"))
+            db.commit()
+        record({"control": "revoke", "families": n})
+        return await respond_json(send, {"revoked_families": n})
+    if path == "/__scratch/families":
+        with SessionLocal() as db:
+            user = db_user(db, q["email"])
+            fams = db.execute(select(RefreshTokenFamily).where(RefreshTokenFamily.user_id == user.id)
+                              .order_by(RefreshTokenFamily.id)).scalars().all()
+            out = []
+            for f in fams:
+                toks = db.execute(select(RefreshToken).where(RefreshToken.family_id == f.id)
+                                  .order_by(RefreshToken.id)).scalars().all()
+                out.append({"family": f.id, "revoked_reason": f.revoked_reason,
+                            "tokens": [[t.id, t.state, t.parent_id] for t in toks]})
+        return await respond_json(send, out)
+    return await respond_json(send, {"error": "unknown"}, 404)
+
+
+async def app(scope, receive, send):
+    if scope["type"] != "http":
+        return await real_app(scope, receive, send)
+    if scope["path"].startswith("/__scratch/"):
+        if scope["client"][0] not in ("127.0.0.1", "::1"):
+            return
+        return await control(scope, receive, send)
+
+    path, method = scope["path"], scope["method"]
+    headers = scope["headers"]
+    if path == "/api/v1/auth/__scratch_cookie":   # what the browser's jar sends here
+        return await respond_json(send, cookie_report(cookie_from(headers)))
+    if method == "OPTIONS":
+        return await real_app(scope, receive, send)
+    ev = {"method": method, "path": path, "bearer_sub": bearer_sub(headers)}
+    if path.startswith("/api/v1/auth/"):
+        ev["cookie"] = short_hash(cookie_from(headers))
+
+    active = "normal"
+    m = modes.get(path)
+    if m and m["name"] != "normal" and m["count"] > 0:
+        active = m["name"]
+        m["count"] -= 1
+        ev["mode"] = active
+    record({**ev, "phase": "received"})
+
+    if active == "fail500":   # never reaches the application
+        await respond_json(send, {"detail": "Internal server error"}, 500)
+        return record({**ev, "phase": "done", "status": 500})
+
+    if active == "hang":   # never reaches the application
+        record({**ev, "phase": "hang-start"})
+        await wait_disconnect(receive)
+        return record({**ev, "phase": "client-disconnected"})
+
+    start_msg, body = {}, []
+
+    async def capture(message):
+        if message["type"] == "http.response.start":
+            start_msg.update(message)
+        elif message["type"] == "http.response.body":
+            body.append(message.get("body", b""))
+
+    if active == "normal":
+        async def passthrough(message):
+            if message["type"] == "http.response.start":
+                start_msg.update(message)
+            await send(message)
+        await real_app(scope, receive, passthrough)
+        setc, flags = set_cookie_info(start_msg.get("headers", []))
+        return record({**ev, "phase": "done", "status": start_msg.get("status"), "set_cookie": setc,
+                       **({"cookie_flags": flags} if flags else {})})
+
+    await real_app(scope, receive, capture)   # the server does the work
+    setc, flags = set_cookie_info(start_msg.get("headers", []))
+    record({**ev, "phase": "processed", "status": start_msg.get("status"), "set_cookie": setc})
+
+    try:
+        if active == "swallow":            # response lost: never sent
+            await wait_disconnect(receive)
+            return record({**ev, "phase": "client-disconnected"})
+        if active == "delay_before":       # nothing sent until the delay ends
+            await asyncio.sleep(m["seconds"])
+            await send(start_msg)
+            await send({"type": "http.response.body", "body": b"".join(body)})
+            return record({**ev, "phase": "done", "status": start_msg.get("status"), "set_cookie": setc})
+        if active == "delay_after":        # headers (with Set-Cookie) now, body later
+            await send(start_msg)
+            record({**ev, "phase": "headers-sent"})
+            await asyncio.sleep(m["seconds"])
+            await send({"type": "http.response.body", "body": b"".join(body)})
+            return record({**ev, "phase": "body-sent-after-delay"})
+    except Exception as exc:  # client gone
+        record({**ev, "phase": f"send-failed {type(exc).__name__}"})
+
+
+if __name__ == "__main__":
+    uvicorn.run(app, host="127.0.0.1", port=8765, log_level="info")

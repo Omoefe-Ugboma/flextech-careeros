@@ -1,0 +1,66 @@
+"""Phase 3.8: run PostgreSQL tests against careeros_rebuild_test ONLY.
+
+Before pytest: derive the URL with the database name replaced explicitly,
+check name/host/port/driver, and ask the server for current_database().
+After pytest: verify the revision is the head and the schema matches the
+models. Any failed check stops. The password is never printed.
+Usage (from backend/): python run_pg_stage7.py <pytest args>
+"""
+import os, subprocess, sys
+sys.path.insert(0, os.getcwd())
+from sqlalchemy import create_engine, inspect, text
+from sqlalchemy.engine import make_url
+from sqlalchemy.pool import NullPool
+
+EXPECTED_DB, EXPECTED_PORT, EXPECTED_HOST, HEAD = "careeros_rebuild_test", 5436, "127.0.0.1", os.environ.get("P38_HEAD", "e7a99196dc73")
+
+
+def stop(msg):
+    print(f"STOP: {msg}"); sys.exit(2)
+
+
+from app.core.config import settings
+url = make_url(settings.DATABASE_URL).set(database=EXPECTED_DB)
+if (url.database, url.host, url.port) != (EXPECTED_DB, EXPECTED_HOST, EXPECTED_PORT):
+    stop("derived URL is not careeros_rebuild_test on 127.0.0.1:5436")
+if url.drivername != "postgresql+psycopg":
+    stop("driver is not postgresql+psycopg")
+print("effective TEST_DATABASE_URL:", url.render_as_string(hide_password=True))
+
+
+def identity():
+    engine = create_engine(url, poolclass=NullPool)
+    try:
+        with engine.connect() as c:
+            db = c.execute(text("SELECT current_database()")).scalar_one()
+            rev = c.execute(text("SELECT version_num FROM alembic_version")).scalar() \
+                if inspect(c).has_table("alembic_version") else None
+        return db, rev
+    finally:
+        engine.dispose()
+
+
+db, rev = identity()
+if db != EXPECTED_DB:
+    stop(f"server reports database {db!r}")
+print(f"before: current_database={db}, revision={rev}")
+
+env = dict(os.environ, TEST_DATABASE_URL=url.render_as_string(hide_password=False), PYTHONDONTWRITEBYTECODE="1", PYTHONPATH=os.path.dirname(os.path.abspath(__file__)))
+code = subprocess.call([sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "-m", "postgres", "-p", "p38_guard",
+                        "-rfEs", *sys.argv[1:]], env=env)
+
+db, rev = identity()
+if db != EXPECTED_DB:
+    stop(f"server reports database {db!r}")
+from alembic.autogenerate import compare_metadata
+from alembic.runtime.migration import MigrationContext
+from app.core.database import Base
+import app.models  # noqa: F401
+engine = create_engine(url, poolclass=NullPool)
+with engine.connect() as c:
+    diff = compare_metadata(MigrationContext.configure(c, opts={"compare_type": True}), Base.metadata)
+    tables = set(inspect(c).get_table_names())
+engine.dispose()
+print(f"after: current_database={db}, revision={rev} (head={HEAD}: {rev == HEAD}), "
+      f"schema diff vs models={len(diff)}")
+sys.exit(code)

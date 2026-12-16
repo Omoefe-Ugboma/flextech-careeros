@@ -1,0 +1,48 @@
+"""Scratch pytest plugin (Phase 3.8): everything stage6_guard
+checks, plus a check of the LIVE connection immediately before every
+destructive statement (DROP, TRUNCATE, ALTER, DELETE, CREATE, GRANT, REVOKE, LOCK): its actual database
+name, host and port are read from the open connection, printed to the
+guard log, and the process is killed (exit 97) on any mismatch."""
+import os
+import re
+import sys
+from pathlib import Path
+
+from sqlalchemy import event
+from sqlalchemy.engine import Engine
+
+from stage6_guard import *  # noqa: F401,F403  (registers the stage 6 checks)
+from stage6_guard import COUNTS, DB, HOST, PORT, _stop
+
+LOG = Path(__file__).resolve().parent / "p38-guard.log"
+DESTRUCTIVE = re.compile(r"^\s*(DROP|TRUNCATE|ALTER|DELETE|CREATE|GRANT|REVOKE|LOCK)\b", re.I)
+COUNTS["destructive"] = 0
+
+
+def _log(line):
+    with LOG.open("a", encoding="utf-8") as f:
+        f.write(line + "\n")
+
+
+@event.listens_for(Engine, "before_cursor_execute")
+def _before_destructive(conn, cursor, statement, parameters, context, executemany):
+    if not DESTRUCTIVE.match(statement) or conn.dialect.name != "postgresql":
+        return
+    raw = conn.connection.dbapi_connection
+    info = raw.info  # psycopg: parameters of this live connection
+    with raw.cursor() as check:
+        check.execute("SELECT current_database()")
+        server_db = check.fetchone()[0]
+    actual = (info.dbname, info.host, int(info.port), server_db)
+    first = " ".join(statement.split())[:70]
+    _log(f"dbname={actual[0]} host={actual[1]} port={actual[2]} current_database()={actual[3]} :: {first}")
+    if actual != (DB, HOST, PORT, DB):
+        _stop(f"destructive statement on {actual}, expected {(DB, HOST, PORT, DB)}")
+    COUNTS["destructive"] += 1
+
+
+def pytest_terminal_summary(terminalreporter):
+    terminalreporter.write_line(
+        f"p38 guard: {COUNTS['destructive']} destructive statements checked on the live connection "
+        f"(all careeros_rebuild_test @ 127.0.0.1:5436), 0 refused; log: {LOG}"
+    )

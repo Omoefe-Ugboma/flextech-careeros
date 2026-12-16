@@ -1,0 +1,330 @@
+============================= test session starts =============================
+platform win32 -- Python 3.12.4, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\HP\Desktop\Interview\REA\careeros-rebuild\backend\.venv\Scripts\python.exe
+rootdir: C:\Users\HP\Desktop\Interview\REA\careeros-rebuild\backend
+configfile: pytest.ini
+plugins: anyio-4.16.0
+collecting ... collected 8 items
+
+tests/test_audit_integrity_postgres.py::test_upgrade_preserves_legacy_orphans_exactly 
+------------------------------- live log setup --------------------------------
+INFO     alembic.runtime.migration:migration.py:205 Context impl PostgresqlImpl.
+INFO     alembic.runtime.migration:migration.py:208 Will assume transactional DDL.
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade  -> 535459160aaf, create candidate profile
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 535459160aaf -> 36c359393ae6, add candidates table
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 36c359393ae6 -> c134a9df1a4f, add cv documents table
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade c134a9df1a4f -> 2208ef3c9bfc, add structured CV extraction data
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 2208ef3c9bfc -> 176891e11823, add CV review and approval fields
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 176891e11823 -> c210329f770f, create job descriptions table
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade c210329f770f -> 906d22f7a46e, create candidate job matches table
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 906d22f7a46e -> ed7b2ba2ea0b, add authentication and organization models
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade ed7b2ba2ea0b -> f720ad4932d9, add organization ownership to job descriptions
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade f720ad4932d9 -> cd23db0ca35b, add candidate organization access
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade cd23db0ca35b -> e945c4aac5f5, add candidate access audit events
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade e945c4aac5f5 -> e4b4d48e2fb4, add job visibility status
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade e4b4d48e2fb4 -> 382d58197f0f, add active CV selection
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 382d58197f0f -> 7c2e9a41d5b3, add processing claim columns
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 7c2e9a41d5b3 -> b5d18e6c3a90, add processing attempts
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade b5d18e6c3a90 -> e6505354ac56, add job applications
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade e6505354ac56 -> e7a99196dc73, add refresh token families
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade e7a99196dc73 -> 3f8a1c2d9b47, audit integrity: approval and event guards
+INFO     alembic.audit_integrity:3f8a1c2d9b47_audit_integrity.py:237 orphaned approvals before: count=0 checksum=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+INFO     alembic.audit_integrity:3f8a1c2d9b47_audit_integrity.py:275 orphaned approvals after: count=0 checksum=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+INFO     alembic.runtime.migration:migration.py:205 Context impl PostgresqlImpl.
+INFO     alembic.runtime.migration:migration.py:208 Will assume transactional DDL.
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade  -> 535459160aaf, create candidate profile
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 535459160aaf -> 36c359393ae6, add candidates table
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 36c359393ae6 -> c134a9df1a4f, add cv documents table
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade c134a9df1a4f -> 2208ef3c9bfc, add structured CV extraction data
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 2208ef3c9bfc -> 176891e11823, add CV review and approval fields
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 176891e11823 -> c210329f770f, create job descriptions table
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade c210329f770f -> 906d22f7a46e, create candidate job matches table
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 906d22f7a46e -> ed7b2ba2ea0b, add authentication and organization models
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade ed7b2ba2ea0b -> f720ad4932d9, add organization ownership to job descriptions
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade f720ad4932d9 -> cd23db0ca35b, add candidate organization access
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade cd23db0ca35b -> e945c4aac5f5, add candidate access audit events
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade e945c4aac5f5 -> e4b4d48e2fb4, add job visibility status
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade e4b4d48e2fb4 -> 382d58197f0f, add active CV selection
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 382d58197f0f -> 7c2e9a41d5b3, add processing claim columns
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 7c2e9a41d5b3 -> b5d18e6c3a90, add processing attempts
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade b5d18e6c3a90 -> e6505354ac56, add job applications
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade e6505354ac56 -> e7a99196dc73, add refresh token families
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade e7a99196dc73 -> 3f8a1c2d9b47, audit integrity: approval and event guards
+INFO     alembic.audit_integrity:3f8a1c2d9b47_audit_integrity.py:237 orphaned approvals before: count=0 checksum=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+INFO     alembic.audit_integrity:3f8a1c2d9b47_audit_integrity.py:275 orphaned approvals after: count=0 checksum=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+INFO     alembic.runtime.migration:migration.py:205 Context impl PostgresqlImpl.
+INFO     alembic.runtime.migration:migration.py:208 Will assume transactional DDL.
+INFO     alembic.runtime.migration:migration.py:611 Running downgrade 3f8a1c2d9b47 -> e7a99196dc73, audit integrity: approval and event guards
+-------------------------------- live log call --------------------------------
+INFO     alembic.runtime.migration:migration.py:205 Context impl PostgresqlImpl.
+INFO     alembic.runtime.migration:migration.py:208 Will assume transactional DDL.
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade e7a99196dc73 -> 3f8a1c2d9b47, audit integrity: approval and event guards
+INFO     alembic.audit_integrity:3f8a1c2d9b47_audit_integrity.py:237 orphaned approvals before: count=2 checksum=d8cba44c81acab44c1e29a57acff1b97c4cec55e60fd5f91b603f3ef177c2d1b
+INFO     alembic.audit_integrity:3f8a1c2d9b47_audit_integrity.py:275 orphaned approvals after: count=2 checksum=d8cba44c81acab44c1e29a57acff1b97c4cec55e60fd5f91b603f3ef177c2d1b
+PASSED                                                                   [ 12%]
+tests/test_audit_integrity_postgres.py::test_a_changed_orphan_makes_the_migration_roll_back[count] 
+------------------------------- live log setup --------------------------------
+INFO     alembic.runtime.migration:migration.py:205 Context impl PostgresqlImpl.
+INFO     alembic.runtime.migration:migration.py:208 Will assume transactional DDL.
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade  -> 535459160aaf, create candidate profile
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 535459160aaf -> 36c359393ae6, add candidates table
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 36c359393ae6 -> c134a9df1a4f, add cv documents table
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade c134a9df1a4f -> 2208ef3c9bfc, add structured CV extraction data
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 2208ef3c9bfc -> 176891e11823, add CV review and approval fields
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 176891e11823 -> c210329f770f, create job descriptions table
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade c210329f770f -> 906d22f7a46e, create candidate job matches table
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 906d22f7a46e -> ed7b2ba2ea0b, add authentication and organization models
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade ed7b2ba2ea0b -> f720ad4932d9, add organization ownership to job descriptions
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade f720ad4932d9 -> cd23db0ca35b, add candidate organization access
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade cd23db0ca35b -> e945c4aac5f5, add candidate access audit events
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade e945c4aac5f5 -> e4b4d48e2fb4, add job visibility status
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade e4b4d48e2fb4 -> 382d58197f0f, add active CV selection
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 382d58197f0f -> 7c2e9a41d5b3, add processing claim columns
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 7c2e9a41d5b3 -> b5d18e6c3a90, add processing attempts
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade b5d18e6c3a90 -> e6505354ac56, add job applications
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade e6505354ac56 -> e7a99196dc73, add refresh token families
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade e7a99196dc73 -> 3f8a1c2d9b47, audit integrity: approval and event guards
+INFO     alembic.audit_integrity:3f8a1c2d9b47_audit_integrity.py:237 orphaned approvals before: count=0 checksum=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+INFO     alembic.audit_integrity:3f8a1c2d9b47_audit_integrity.py:275 orphaned approvals after: count=0 checksum=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+INFO     alembic.runtime.migration:migration.py:205 Context impl PostgresqlImpl.
+INFO     alembic.runtime.migration:migration.py:208 Will assume transactional DDL.
+INFO     alembic.runtime.migration:migration.py:611 Running downgrade 3f8a1c2d9b47 -> e7a99196dc73, audit integrity: approval and event guards
+-------------------------------- live log call --------------------------------
+INFO     alembic.runtime.migration:migration.py:205 Context impl PostgresqlImpl.
+INFO     alembic.runtime.migration:migration.py:208 Will assume transactional DDL.
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade e7a99196dc73 -> 3f8a1c2d9b47, audit integrity: approval and event guards
+INFO     alembic.audit_integrity:3f8a1c2d9b47_audit_integrity.py:237 orphaned approvals before: count=2 checksum=12b989688b05a46703fa5b76539c048971d35e675992767f596beebc5f92c5b5
+INFO     alembic.audit_integrity:3f8a1c2d9b47_audit_integrity.py:275 orphaned approvals after: count=3 checksum=3a936b8a064a9e1c73befc376b2b0b2438a759aabab2ea4823a232aabaa7c8a8
+PASSED                                                                   [ 25%]
+tests/test_audit_integrity_postgres.py::test_a_changed_orphan_makes_the_migration_roll_back[approved_content] 
+------------------------------- live log setup --------------------------------
+INFO     alembic.runtime.migration:migration.py:205 Context impl PostgresqlImpl.
+INFO     alembic.runtime.migration:migration.py:208 Will assume transactional DDL.
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade  -> 535459160aaf, create candidate profile
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 535459160aaf -> 36c359393ae6, add candidates table
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 36c359393ae6 -> c134a9df1a4f, add cv documents table
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade c134a9df1a4f -> 2208ef3c9bfc, add structured CV extraction data
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 2208ef3c9bfc -> 176891e11823, add CV review and approval fields
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 176891e11823 -> c210329f770f, create job descriptions table
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade c210329f770f -> 906d22f7a46e, create candidate job matches table
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 906d22f7a46e -> ed7b2ba2ea0b, add authentication and organization models
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade ed7b2ba2ea0b -> f720ad4932d9, add organization ownership to job descriptions
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade f720ad4932d9 -> cd23db0ca35b, add candidate organization access
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade cd23db0ca35b -> e945c4aac5f5, add candidate access audit events
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade e945c4aac5f5 -> e4b4d48e2fb4, add job visibility status
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade e4b4d48e2fb4 -> 382d58197f0f, add active CV selection
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 382d58197f0f -> 7c2e9a41d5b3, add processing claim columns
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 7c2e9a41d5b3 -> b5d18e6c3a90, add processing attempts
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade b5d18e6c3a90 -> e6505354ac56, add job applications
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade e6505354ac56 -> e7a99196dc73, add refresh token families
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade e7a99196dc73 -> 3f8a1c2d9b47, audit integrity: approval and event guards
+INFO     alembic.audit_integrity:3f8a1c2d9b47_audit_integrity.py:237 orphaned approvals before: count=0 checksum=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+INFO     alembic.audit_integrity:3f8a1c2d9b47_audit_integrity.py:275 orphaned approvals after: count=0 checksum=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+INFO     alembic.runtime.migration:migration.py:205 Context impl PostgresqlImpl.
+INFO     alembic.runtime.migration:migration.py:208 Will assume transactional DDL.
+INFO     alembic.runtime.migration:migration.py:611 Running downgrade 3f8a1c2d9b47 -> e7a99196dc73, audit integrity: approval and event guards
+-------------------------------- live log call --------------------------------
+INFO     alembic.runtime.migration:migration.py:205 Context impl PostgresqlImpl.
+INFO     alembic.runtime.migration:migration.py:208 Will assume transactional DDL.
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade e7a99196dc73 -> 3f8a1c2d9b47, audit integrity: approval and event guards
+INFO     alembic.audit_integrity:3f8a1c2d9b47_audit_integrity.py:237 orphaned approvals before: count=2 checksum=0ed98cdd3af5c9986ecd8ef4013daf69af148197fa4cb50af59d186a2e47aa0b
+INFO     alembic.audit_integrity:3f8a1c2d9b47_audit_integrity.py:275 orphaned approvals after: count=2 checksum=07c1a242dd04772ad9cfad15754eeef3ebe7d9d2874cbeaa1a6ce4d8a7ed87a2
+PASSED                                                                   [ 37%]
+tests/test_audit_integrity_postgres.py::test_a_changed_orphan_makes_the_migration_roll_back[approved_at] 
+------------------------------- live log setup --------------------------------
+INFO     alembic.runtime.migration:migration.py:205 Context impl PostgresqlImpl.
+INFO     alembic.runtime.migration:migration.py:208 Will assume transactional DDL.
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade  -> 535459160aaf, create candidate profile
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 535459160aaf -> 36c359393ae6, add candidates table
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 36c359393ae6 -> c134a9df1a4f, add cv documents table
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade c134a9df1a4f -> 2208ef3c9bfc, add structured CV extraction data
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 2208ef3c9bfc -> 176891e11823, add CV review and approval fields
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 176891e11823 -> c210329f770f, create job descriptions table
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade c210329f770f -> 906d22f7a46e, create candidate job matches table
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 906d22f7a46e -> ed7b2ba2ea0b, add authentication and organization models
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade ed7b2ba2ea0b -> f720ad4932d9, add organization ownership to job descriptions
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade f720ad4932d9 -> cd23db0ca35b, add candidate organization access
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade cd23db0ca35b -> e945c4aac5f5, add candidate access audit events
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade e945c4aac5f5 -> e4b4d48e2fb4, add job visibility status
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade e4b4d48e2fb4 -> 382d58197f0f, add active CV selection
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 382d58197f0f -> 7c2e9a41d5b3, add processing claim columns
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 7c2e9a41d5b3 -> b5d18e6c3a90, add processing attempts
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade b5d18e6c3a90 -> e6505354ac56, add job applications
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade e6505354ac56 -> e7a99196dc73, add refresh token families
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade e7a99196dc73 -> 3f8a1c2d9b47, audit integrity: approval and event guards
+INFO     alembic.audit_integrity:3f8a1c2d9b47_audit_integrity.py:237 orphaned approvals before: count=0 checksum=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+INFO     alembic.audit_integrity:3f8a1c2d9b47_audit_integrity.py:275 orphaned approvals after: count=0 checksum=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+INFO     alembic.runtime.migration:migration.py:205 Context impl PostgresqlImpl.
+INFO     alembic.runtime.migration:migration.py:208 Will assume transactional DDL.
+INFO     alembic.runtime.migration:migration.py:611 Running downgrade 3f8a1c2d9b47 -> e7a99196dc73, audit integrity: approval and event guards
+-------------------------------- live log call --------------------------------
+INFO     alembic.runtime.migration:migration.py:205 Context impl PostgresqlImpl.
+INFO     alembic.runtime.migration:migration.py:208 Will assume transactional DDL.
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade e7a99196dc73 -> 3f8a1c2d9b47, audit integrity: approval and event guards
+INFO     alembic.audit_integrity:3f8a1c2d9b47_audit_integrity.py:237 orphaned approvals before: count=2 checksum=65d0cd8198d008df73f1a041041d5a3376091c63aa79f161c3fb7c7f25a6eef6
+INFO     alembic.audit_integrity:3f8a1c2d9b47_audit_integrity.py:275 orphaned approvals after: count=2 checksum=c79770d1fb2f08e74ed79457f5d80dadf02966fbcfd985fa6f60dd65fbfad8a5
+PASSED                                                                   [ 50%]
+tests/test_audit_integrity_postgres.py::test_locks_are_held_from_the_baseline_to_the_post_check 
+------------------------------- live log setup --------------------------------
+INFO     alembic.runtime.migration:migration.py:205 Context impl PostgresqlImpl.
+INFO     alembic.runtime.migration:migration.py:208 Will assume transactional DDL.
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade  -> 535459160aaf, create candidate profile
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 535459160aaf -> 36c359393ae6, add candidates table
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 36c359393ae6 -> c134a9df1a4f, add cv documents table
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade c134a9df1a4f -> 2208ef3c9bfc, add structured CV extraction data
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 2208ef3c9bfc -> 176891e11823, add CV review and approval fields
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 176891e11823 -> c210329f770f, create job descriptions table
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade c210329f770f -> 906d22f7a46e, create candidate job matches table
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 906d22f7a46e -> ed7b2ba2ea0b, add authentication and organization models
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade ed7b2ba2ea0b -> f720ad4932d9, add organization ownership to job descriptions
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade f720ad4932d9 -> cd23db0ca35b, add candidate organization access
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade cd23db0ca35b -> e945c4aac5f5, add candidate access audit events
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade e945c4aac5f5 -> e4b4d48e2fb4, add job visibility status
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade e4b4d48e2fb4 -> 382d58197f0f, add active CV selection
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 382d58197f0f -> 7c2e9a41d5b3, add processing claim columns
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 7c2e9a41d5b3 -> b5d18e6c3a90, add processing attempts
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade b5d18e6c3a90 -> e6505354ac56, add job applications
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade e6505354ac56 -> e7a99196dc73, add refresh token families
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade e7a99196dc73 -> 3f8a1c2d9b47, audit integrity: approval and event guards
+INFO     alembic.audit_integrity:3f8a1c2d9b47_audit_integrity.py:237 orphaned approvals before: count=0 checksum=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+INFO     alembic.audit_integrity:3f8a1c2d9b47_audit_integrity.py:275 orphaned approvals after: count=0 checksum=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+INFO     alembic.runtime.migration:migration.py:205 Context impl PostgresqlImpl.
+INFO     alembic.runtime.migration:migration.py:208 Will assume transactional DDL.
+INFO     alembic.runtime.migration:migration.py:611 Running downgrade 3f8a1c2d9b47 -> e7a99196dc73, audit integrity: approval and event guards
+-------------------------------- live log call --------------------------------
+INFO     alembic.runtime.migration:migration.py:205 Context impl PostgresqlImpl.
+INFO     alembic.runtime.migration:migration.py:208 Will assume transactional DDL.
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade e7a99196dc73 -> 3f8a1c2d9b47, audit integrity: approval and event guards
+INFO     alembic.audit_integrity:3f8a1c2d9b47_audit_integrity.py:237 orphaned approvals before: count=2 checksum=c018b1b863e8ed84f79a19db9b0059324f281c3ebd53bba0304d992c9e7ac493
+INFO     alembic.audit_integrity:3f8a1c2d9b47_audit_integrity.py:275 orphaned approvals after: count=2 checksum=c018b1b863e8ed84f79a19db9b0059324f281c3ebd53bba0304d992c9e7ac493
+PASSED                                                                   [ 62%]
+tests/test_audit_integrity_postgres.py::test_the_baseline_is_stable_while_the_migration_runs 
+------------------------------- live log setup --------------------------------
+INFO     alembic.runtime.migration:migration.py:205 Context impl PostgresqlImpl.
+INFO     alembic.runtime.migration:migration.py:208 Will assume transactional DDL.
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade  -> 535459160aaf, create candidate profile
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 535459160aaf -> 36c359393ae6, add candidates table
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 36c359393ae6 -> c134a9df1a4f, add cv documents table
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade c134a9df1a4f -> 2208ef3c9bfc, add structured CV extraction data
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 2208ef3c9bfc -> 176891e11823, add CV review and approval fields
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 176891e11823 -> c210329f770f, create job descriptions table
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade c210329f770f -> 906d22f7a46e, create candidate job matches table
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 906d22f7a46e -> ed7b2ba2ea0b, add authentication and organization models
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade ed7b2ba2ea0b -> f720ad4932d9, add organization ownership to job descriptions
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade f720ad4932d9 -> cd23db0ca35b, add candidate organization access
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade cd23db0ca35b -> e945c4aac5f5, add candidate access audit events
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade e945c4aac5f5 -> e4b4d48e2fb4, add job visibility status
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade e4b4d48e2fb4 -> 382d58197f0f, add active CV selection
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 382d58197f0f -> 7c2e9a41d5b3, add processing claim columns
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 7c2e9a41d5b3 -> b5d18e6c3a90, add processing attempts
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade b5d18e6c3a90 -> e6505354ac56, add job applications
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade e6505354ac56 -> e7a99196dc73, add refresh token families
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade e7a99196dc73 -> 3f8a1c2d9b47, audit integrity: approval and event guards
+INFO     alembic.audit_integrity:3f8a1c2d9b47_audit_integrity.py:237 orphaned approvals before: count=0 checksum=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+INFO     alembic.audit_integrity:3f8a1c2d9b47_audit_integrity.py:275 orphaned approvals after: count=0 checksum=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+INFO     alembic.runtime.migration:migration.py:205 Context impl PostgresqlImpl.
+INFO     alembic.runtime.migration:migration.py:208 Will assume transactional DDL.
+INFO     alembic.runtime.migration:migration.py:611 Running downgrade 3f8a1c2d9b47 -> e7a99196dc73, audit integrity: approval and event guards
+-------------------------------- live log call --------------------------------
+INFO     alembic.runtime.migration:migration.py:205 Context impl PostgresqlImpl.
+INFO     alembic.runtime.migration:migration.py:208 Will assume transactional DDL.
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade e7a99196dc73 -> 3f8a1c2d9b47, audit integrity: approval and event guards
+INFO     alembic.audit_integrity:3f8a1c2d9b47_audit_integrity.py:237 orphaned approvals before: count=2 checksum=35a410dbbfdc9f20669f469159e2d46a8e8e5428f98efc3582abecc870702acb
+INFO     alembic.audit_integrity:3f8a1c2d9b47_audit_integrity.py:275 orphaned approvals after: count=2 checksum=35a410dbbfdc9f20669f469159e2d46a8e8e5428f98efc3582abecc870702acb
+PASSED                                                                   [ 75%]
+tests/test_audit_integrity_postgres.py::test_a_conflicting_lock_makes_the_migration_time_out_and_roll_back 
+------------------------------- live log setup --------------------------------
+INFO     alembic.runtime.migration:migration.py:205 Context impl PostgresqlImpl.
+INFO     alembic.runtime.migration:migration.py:208 Will assume transactional DDL.
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade  -> 535459160aaf, create candidate profile
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 535459160aaf -> 36c359393ae6, add candidates table
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 36c359393ae6 -> c134a9df1a4f, add cv documents table
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade c134a9df1a4f -> 2208ef3c9bfc, add structured CV extraction data
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 2208ef3c9bfc -> 176891e11823, add CV review and approval fields
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 176891e11823 -> c210329f770f, create job descriptions table
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade c210329f770f -> 906d22f7a46e, create candidate job matches table
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 906d22f7a46e -> ed7b2ba2ea0b, add authentication and organization models
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade ed7b2ba2ea0b -> f720ad4932d9, add organization ownership to job descriptions
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade f720ad4932d9 -> cd23db0ca35b, add candidate organization access
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade cd23db0ca35b -> e945c4aac5f5, add candidate access audit events
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade e945c4aac5f5 -> e4b4d48e2fb4, add job visibility status
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade e4b4d48e2fb4 -> 382d58197f0f, add active CV selection
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 382d58197f0f -> 7c2e9a41d5b3, add processing claim columns
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 7c2e9a41d5b3 -> b5d18e6c3a90, add processing attempts
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade b5d18e6c3a90 -> e6505354ac56, add job applications
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade e6505354ac56 -> e7a99196dc73, add refresh token families
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade e7a99196dc73 -> 3f8a1c2d9b47, audit integrity: approval and event guards
+INFO     alembic.audit_integrity:3f8a1c2d9b47_audit_integrity.py:237 orphaned approvals before: count=0 checksum=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+INFO     alembic.audit_integrity:3f8a1c2d9b47_audit_integrity.py:275 orphaned approvals after: count=0 checksum=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+INFO     alembic.runtime.migration:migration.py:205 Context impl PostgresqlImpl.
+INFO     alembic.runtime.migration:migration.py:208 Will assume transactional DDL.
+INFO     alembic.runtime.migration:migration.py:611 Running downgrade 3f8a1c2d9b47 -> e7a99196dc73, audit integrity: approval and event guards
+-------------------------------- live log call --------------------------------
+INFO     alembic.runtime.migration:migration.py:205 Context impl PostgresqlImpl.
+INFO     alembic.runtime.migration:migration.py:208 Will assume transactional DDL.
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade e7a99196dc73 -> 3f8a1c2d9b47, audit integrity: approval and event guards
+PASSED                                                                   [ 87%]
+tests/test_audit_integrity_postgres.py::test_upgrade_downgrade_upgrade_on_a_populated_schema 
+------------------------------- live log setup --------------------------------
+INFO     alembic.runtime.migration:migration.py:205 Context impl PostgresqlImpl.
+INFO     alembic.runtime.migration:migration.py:208 Will assume transactional DDL.
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade  -> 535459160aaf, create candidate profile
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 535459160aaf -> 36c359393ae6, add candidates table
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 36c359393ae6 -> c134a9df1a4f, add cv documents table
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade c134a9df1a4f -> 2208ef3c9bfc, add structured CV extraction data
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 2208ef3c9bfc -> 176891e11823, add CV review and approval fields
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 176891e11823 -> c210329f770f, create job descriptions table
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade c210329f770f -> 906d22f7a46e, create candidate job matches table
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 906d22f7a46e -> ed7b2ba2ea0b, add authentication and organization models
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade ed7b2ba2ea0b -> f720ad4932d9, add organization ownership to job descriptions
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade f720ad4932d9 -> cd23db0ca35b, add candidate organization access
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade cd23db0ca35b -> e945c4aac5f5, add candidate access audit events
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade e945c4aac5f5 -> e4b4d48e2fb4, add job visibility status
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade e4b4d48e2fb4 -> 382d58197f0f, add active CV selection
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 382d58197f0f -> 7c2e9a41d5b3, add processing claim columns
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 7c2e9a41d5b3 -> b5d18e6c3a90, add processing attempts
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade b5d18e6c3a90 -> e6505354ac56, add job applications
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade e6505354ac56 -> e7a99196dc73, add refresh token families
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade e7a99196dc73 -> 3f8a1c2d9b47, audit integrity: approval and event guards
+INFO     alembic.audit_integrity:3f8a1c2d9b47_audit_integrity.py:237 orphaned approvals before: count=0 checksum=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+INFO     alembic.audit_integrity:3f8a1c2d9b47_audit_integrity.py:275 orphaned approvals after: count=0 checksum=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+-------------------------------- live log call --------------------------------
+INFO     alembic.runtime.migration:migration.py:205 Context impl PostgresqlImpl.
+INFO     alembic.runtime.migration:migration.py:208 Will assume transactional DDL.
+INFO     alembic.runtime.migration:migration.py:611 Running downgrade 3f8a1c2d9b47 -> e7a99196dc73, audit integrity: approval and event guards
+INFO     alembic.runtime.migration:migration.py:205 Context impl PostgresqlImpl.
+INFO     alembic.runtime.migration:migration.py:208 Will assume transactional DDL.
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade e7a99196dc73 -> 3f8a1c2d9b47, audit integrity: approval and event guards
+INFO     alembic.audit_integrity:3f8a1c2d9b47_audit_integrity.py:237 orphaned approvals before: count=0 checksum=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+INFO     alembic.audit_integrity:3f8a1c2d9b47_audit_integrity.py:275 orphaned approvals after: count=0 checksum=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+PASSED                                                                   [100%]
+------------------------------ live log teardown ------------------------------
+INFO     alembic.runtime.migration:migration.py:205 Context impl PostgresqlImpl.
+INFO     alembic.runtime.migration:migration.py:208 Will assume transactional DDL.
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade  -> 535459160aaf, create candidate profile
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 535459160aaf -> 36c359393ae6, add candidates table
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 36c359393ae6 -> c134a9df1a4f, add cv documents table
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade c134a9df1a4f -> 2208ef3c9bfc, add structured CV extraction data
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 2208ef3c9bfc -> 176891e11823, add CV review and approval fields
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 176891e11823 -> c210329f770f, create job descriptions table
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade c210329f770f -> 906d22f7a46e, create candidate job matches table
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 906d22f7a46e -> ed7b2ba2ea0b, add authentication and organization models
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade ed7b2ba2ea0b -> f720ad4932d9, add organization ownership to job descriptions
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade f720ad4932d9 -> cd23db0ca35b, add candidate organization access
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade cd23db0ca35b -> e945c4aac5f5, add candidate access audit events
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade e945c4aac5f5 -> e4b4d48e2fb4, add job visibility status
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade e4b4d48e2fb4 -> 382d58197f0f, add active CV selection
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 382d58197f0f -> 7c2e9a41d5b3, add processing claim columns
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade 7c2e9a41d5b3 -> b5d18e6c3a90, add processing attempts
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade b5d18e6c3a90 -> e6505354ac56, add job applications
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade e6505354ac56 -> e7a99196dc73, add refresh token families
+INFO     alembic.runtime.migration:migration.py:611 Running upgrade e7a99196dc73 -> 3f8a1c2d9b47, audit integrity: approval and event guards
+INFO     alembic.audit_integrity:3f8a1c2d9b47_audit_integrity.py:237 orphaned approvals before: count=0 checksum=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+INFO     alembic.audit_integrity:3f8a1c2d9b47_audit_integrity.py:275 orphaned approvals after: count=0 checksum=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+
+
+p38 guard: 1358 destructive statements checked on the live connection (all careeros_rebuild_test @ 127.0.0.1:5436), 0 refused; log: C:\Users\HP\AppData\Local\Temp\claude\s\293950798874\scratchpad\p38-guard.log
+============================= 8 passed in 24.18s ==============================
+effective TEST_DATABASE_URL: postgresql+psycopg://careeros_rebuild:***@127.0.0.1:5436/careeros_rebuild_test
+before: current_database=careeros_rebuild_test, revision=3f8a1c2d9b47
+after: current_database=careeros_rebuild_test, revision=3f8a1c2d9b47 (head=3f8a1c2d9b47: True), schema diff vs models=0
+exit 0

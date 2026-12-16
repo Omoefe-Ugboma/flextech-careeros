@@ -163,7 +163,10 @@ def test_unexpected_failure_is_logged_as_error_with_traceback(log_capture):
 
     assert record["level"] == "ERROR"
     assert record["failure_reason"] == "unexpected_error"
-    assert "Traceback" in record["exception"]
+    # Phase 4.1: frames only (file:line:function), never the message
+    # or a full traceback, which could quote content.
+    assert "exception" not in record
+    assert record["traceback_frames"]
 
 
 # ---------------------------------------------------------------------
@@ -275,7 +278,10 @@ def test_cv_upload_unexpected_ai_error_is_never_reported_as_processed(
     [record] = log_capture.find("AI extraction failed")
     assert record["level"] == "ERROR"
     assert record["failure_reason"] == "unexpected_error"
-    assert "Traceback" in record["exception"]
+    # Phase 4.1: frames only (file:line:function), never the message
+    # or a full traceback, which could quote content.
+    assert "exception" not in record
+    assert record["traceback_frames"]
 
 
 def test_cv_upload_success_is_unchanged(cv_upload, monkeypatch, log_capture):

@@ -1,0 +1,27 @@
+connecting to: postgresql+psycopg://careeros_rebuild:***@127.0.0.1:5436/careeros_rebuild_test
+  ok   client endpoint 127.0.0.1:5436
+  ok   current_database() = careeros_rebuild_test
+  ok   server 172.24.0.2:5432
+  ok   container careeros-rebuild-db (172.24.0.2, publishes 127.0.0.1:5436)
+  ok   not careeros-postgres
+  ok   transaction is read-only
+
+C3a unexpected non-system schemas (expected none):
+    (none)
+
+C2 schema-specific default privileges on public (expected none):
+    (none)
+
+C3b external dependencies on objects in public (expected none):
+    (none)
+
+C3b control: dependencies on objects in public that were examined (count, internal to public):
+    261
+
+C2 control: all default privileges (any schema):
+    0
+
+C1 lock modes documented for the migration (current locks held by this session):
+    (none)
+
+transaction rolled back; connection closed

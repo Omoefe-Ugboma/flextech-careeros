@@ -1,0 +1,62 @@
+"""Stage 5 scratch environment: isolation guard. Import before anything from app."""
+import json, os, secrets, sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+DB_PATH = HERE / "stage5.db"
+DB_URL = "sqlite:///" + DB_PATH.as_posix()
+BACKEND = Path(r"C:\Users\HP\Desktop\Interview\REA\careeros-rebuild\backend")
+FRONT = "http://127.0.0.1:5180"
+
+state = HERE / "scratch-secret.json"  # scratch JWT signing key, never printed
+if not state.exists():
+    state.write_text(json.dumps({"jwt": secrets.token_urlsafe(48)}))
+
+os.environ.update({
+    "DATABASE_URL": DB_URL,
+    "JWT_SECRET_KEY": json.loads(state.read_text())["jwt"],
+    "JWT_ACCESS_TOKEN_EXPIRE_MINUTES": "1",
+    "REFRESH_TOKEN_EXPIRE_DAYS": "7",
+    "REFRESH_REPEAT_WINDOW_SECONDS": "120",
+    "REFRESH_MAX_PENDING": "3",
+    "REFRESH_FAMILY_MAX_DAYS": "30",
+    "REFRESH_LOCK_TIMEOUT_SECONDS": "5",
+    "OPENAI_API_KEY": "",      # blank = unset: no AI calls possible
+    "RESEND_API_KEY": "",      # blank = unset: email delivery disabled
+    "APP_ENV": "development",
+    "COOKIE_SECURE": "false",
+    "CORS_ORIGINS": FRONT,
+    "FRONTEND_URL": FRONT,
+    "LOG_FORMAT": "text",
+    "LOG_LEVEL": "INFO",
+    "PROCESSING_RECOVERY_ENABLED": "false",
+})
+
+# No PostgreSQL driver can be loaded in this process.
+for name in ("psycopg", "psycopg2", "asyncpg", "pg8000"):
+    sys.modules[name] = None
+
+sys.path.insert(0, str(BACKEND))
+
+from sqlalchemy import event  # noqa: E402
+from sqlalchemy.engine import Engine  # noqa: E402
+
+
+class UnexpectedDatabase(SystemExit):
+    pass
+
+
+@event.listens_for(Engine, "do_connect")
+def _only_scratch(dialect, conn_rec, cargs, cparams):
+    target = cargs[0] if cargs else cparams.get("database")
+    if dialect.name != "sqlite" or Path(str(target)).resolve() != DB_PATH:
+        print(f"STOP: unexpected database connection ({dialect.name})", file=sys.stderr, flush=True)
+        os._exit(97)
+
+
+def verify_settings():
+    from app.core.config import settings
+    assert settings.DATABASE_URL == DB_URL, "DATABASE_URL is not the scratch database"
+    assert settings.OPENAI_API_KEY is None and settings.RESEND_API_KEY is None
+    assert settings.APP_ENV == "development"
+    return settings

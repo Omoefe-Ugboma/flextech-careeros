@@ -930,10 +930,22 @@ def test_recovery_setting_defaults(isolated_env):
     assert loaded.PROCESSING_RECOVERY_SHUTDOWN_GRACE_SECONDS == 5
 
 
-@pytest.mark.parametrize("timeout", [100, 132])
-def test_recovery_timeout_must_exceed_ai_deadline(isolated_env, timeout):
+@pytest.mark.parametrize("timeout", [100, 132, 192, 222])
+def test_recovery_timeout_must_exceed_ai_deadline_timeout_and_margin(isolated_env, timeout):
+    # Defaults: 132 s deadline + 60 s per-request timeout + 30 s margin.
     with pytest.raises(ConfigurationError, match="PROCESSING_RECOVERY_TIMEOUT_SECONDS"):
         load_settings(_env_file=None, PROCESSING_RECOVERY_TIMEOUT_SECONDS=timeout, **REQUIRED)
+
+
+def test_recovery_timeout_just_above_the_minimum_is_accepted(isolated_env):
+    loaded = load_settings(_env_file=None, PROCESSING_RECOVERY_TIMEOUT_SECONDS=223, **REQUIRED)
+    assert loaded.PROCESSING_RECOVERY_TIMEOUT_SECONDS == 223
+
+
+def test_generation_retry_setting_is_bounded(isolated_env):
+    assert load_settings(_env_file=None, **REQUIRED).OPENAI_GENERATION_MAX_RETRIES == 0
+    with pytest.raises(ConfigurationError, match="OPENAI_GENERATION_MAX_RETRIES"):
+        load_settings(_env_file=None, OPENAI_GENERATION_MAX_RETRIES=2, **REQUIRED)
 
 
 @pytest.mark.parametrize("name, value", [

@@ -13,6 +13,7 @@ from the ``backend`` directory or from the repository root.
 """
 
 import json
+import re
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -22,6 +23,13 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 ENV_FILE = BACKEND_DIR / ".env"
+
+# Extra headroom required between the longest AI call and crash recovery
+# treating its claim as abandoned (see check_recovery_timeout).
+RECOVERY_TIMEOUT_MARGIN_SECONDS = 30.0
+
+# Phase 4.1: an OpenAI model name as accepted by the settings.
+MODEL_NAME = re.compile(r"[A-Za-z0-9._:-]{1,100}")
 
 DEFAULT_CORS_ORIGINS = [
     "http://localhost:5173",
@@ -42,10 +50,39 @@ class Settings(BaseSettings):
     # For the rebuild this points at careeros_rebuild_dev on port 5436.
     DATABASE_URL: str = Field(repr=False)
 
+    # Optional URL for Alembic only, for the owner/migration role when
+    # it differs from the application's restricted role
+    # (docs/deployment-database-roles.md). Unset: Alembic uses
+    # DATABASE_URL.
+    ALEMBIC_DATABASE_URL: str | None = Field(default=None, repr=False)
+
     # AI. Optional so the application can start without a key; AI
     # features raise ConfigurationError when they are used without it.
     OPENAI_API_KEY: str | None = Field(default=None, repr=False)
     OPENAI_MODEL: str = "gpt-4.1-mini"
+    # Phase 4.1: per-operation models. Unset: OPENAI_MODEL is used.
+    OPENAI_EXTRACTION_MODEL: str | None = None
+    OPENAI_GENERATION_MODEL: str | None = None
+
+    # Phase 4.1 cost bounds (see app/integrations/openai_client.py).
+    # Output cap per call; a response cut short is never saved.
+    OPENAI_EXTRACTION_MAX_OUTPUT_TOKENS: int = Field(default=4000, ge=256, le=16000)
+    OPENAI_GENERATION_MAX_OUTPUT_TOKENS: int = Field(default=3000, ge=256, le=16000)
+    # Input limits, checked before any call (text is never cut).
+    OPENAI_MAX_CV_CHARS: int = Field(default=60000, ge=1000, le=500000)
+    OPENAI_MAX_JOB_CHARS: int = Field(default=30000, ge=1000, le=500000)
+    # Upper bound on input tokens: the UTF-8 byte length of the whole
+    # request (a token always covers at least one byte).
+    OPENAI_MAX_INPUT_TOKENS: int = Field(default=40000, ge=1000, le=1000000)
+    # Provider requests in flight at once in this process. A slot is
+    # released only when the request has really ended.
+    OPENAI_MAX_CONCURRENT_CALLS: int = Field(default=4, ge=1, le=32)
+    OPENAI_SLOT_WAIT_SECONDS: float = Field(default=10.0, gt=0, le=60)
+
+    # Phase 4.1 document parsing limits (app/services/cv/text_extractor.py).
+    CV_MAX_PDF_PAGES: int = Field(default=20, ge=1, le=200)
+    CV_PARSE_TIMEOUT_SECONDS: float = Field(default=20.0, gt=0, le=120)
+    CV_PARSE_MAX_PROCESSES: int = Field(default=2, ge=1, le=8)
 
     # OpenAI time limits. See app/integrations/openai_client.py.
     # Per network operation: waiting for a response / connecting.
@@ -54,6 +91,10 @@ class Settings(BaseSettings):
     # Retries after a failed attempt (timeouts, connection errors,
     # 429 and 5xx only).
     OPENAI_MAX_RETRIES: int = Field(default=1, ge=0, le=5)
+    # Retries for a candidate-requested application generation, which
+    # may be billed per attempt. 0: one provider call per request.
+    # Extraction keeps OPENAI_MAX_RETRIES.
+    OPENAI_GENERATION_MAX_RETRIES: int = Field(default=0, ge=0, le=1)
     # Hard wall-clock limit for one complete AI operation, including
     # every attempt and the wait between them. The default equals the
     # worst case the limits above allow: 2 x (5 + 60) + 2 s backoff.
@@ -68,7 +109,9 @@ class Settings(BaseSettings):
     # See app/services/processing/recovery.py.
     PROCESSING_RECOVERY_ENABLED: bool = True
     # A claim older than this is considered abandoned and may be
-    # reclaimed. Must exceed OPENAI_DEADLINE_SECONDS.
+    # reclaimed. Must exceed OPENAI_DEADLINE_SECONDS +
+    # OPENAI_TIMEOUT_SECONDS + RECOVERY_TIMEOUT_MARGIN_SECONDS (a
+    # minimum for normal cases, not a bound on abandoned AI requests).
     PROCESSING_RECOVERY_TIMEOUT_SECONDS: float = Field(default=600.0, gt=0)
     PROCESSING_RECOVERY_INTERVAL_SECONDS: float = Field(default=60.0, gt=0)
     PROCESSING_RECOVERY_BATCH_SIZE: int = Field(default=10, ge=1, le=100)
@@ -80,6 +123,18 @@ class Settings(BaseSettings):
     JWT_SECRET_KEY: str = Field(repr=False)
     JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
+    # Refresh-token families (Phase 3.7).
+    # W: an active token presented again more than this long after a
+    # still-pending child was issued revokes the session. Must exceed
+    # the browser's 90 s refresh retry deadline.
+    REFRESH_REPEAT_WINDOW_SECONDS: int = Field(default=120, gt=0)
+    # K: at most this many pending children per active token.
+    REFRESH_MAX_PENDING: int = Field(default=3, ge=1, le=10)
+    # Absolute session lifetime, counted from sign-in.
+    REFRESH_FAMILY_MAX_DAYS: int = Field(default=30, gt=0)
+    # How long a refresh waits for its session lock before 503
+    # refresh_busy. Below the browser's 15 s attempt timeout.
+    REFRESH_LOCK_TIMEOUT_SECONDS: float = Field(default=5.0, gt=0, lt=15)
     COOKIE_SECURE: bool = False
 
     # Email. Delivery is disabled while RESEND_API_KEY is blank.
@@ -113,6 +168,37 @@ class Settings(BaseSettings):
             return None
 
         return value
+
+    @field_validator(
+        "OPENAI_MODEL", "OPENAI_EXTRACTION_MODEL", "OPENAI_GENERATION_MODEL",
+        mode="before",
+    )
+    @classmethod
+    def validate_model_name(cls, value, info):
+        """A model name: trimmed, 1-100 of A-Z a-z 0-9 . _ : -.
+
+        The per-operation settings may be absent (None: fall back to
+        OPENAI_MODEL); present but empty or invalid is refused, naming
+        only the setting.
+        """
+        if value is None and info.field_name != "OPENAI_MODEL":
+            return None
+
+        if not isinstance(value, str) or not MODEL_NAME.fullmatch(value.strip()):
+            raise ValueError(
+                f"{info.field_name} must be 1-100 characters from "
+                "A-Z a-z 0-9 . _ : -"
+            )
+
+        return value.strip()
+
+    @property
+    def extraction_model(self) -> str:
+        return self.OPENAI_EXTRACTION_MODEL or self.OPENAI_MODEL
+
+    @property
+    def generation_model(self) -> str:
+        return self.OPENAI_GENERATION_MODEL or self.OPENAI_MODEL
 
     @field_validator("APP_ENV", mode="before")
     @classmethod
@@ -159,13 +245,36 @@ class Settings(BaseSettings):
         return origins
 
     @model_validator(mode="after")
+    def check_refresh_family_lifetime(self):
+        if self.REFRESH_FAMILY_MAX_DAYS < self.REFRESH_TOKEN_EXPIRE_DAYS:
+            raise ValueError(
+                "REFRESH_FAMILY_MAX_DAYS must be at least "
+                "REFRESH_TOKEN_EXPIRE_DAYS"
+            )
+
+        return self
+
+    @model_validator(mode="after")
     def check_recovery_timeout(self):
-        # A healthy AI call may run for up to OPENAI_DEADLINE_SECONDS;
-        # a shorter recovery timeout would reclaim it routinely.
-        if self.PROCESSING_RECOVERY_TIMEOUT_SECONDS <= self.OPENAI_DEADLINE_SECONDS:
+        # A healthy AI call may run for up to OPENAI_DEADLINE_SECONDS,
+        # and a helper thread abandoned at the deadline typically ends
+        # within one more OPENAI_TIMEOUT_SECONDS. A shorter recovery
+        # timeout would treat live work as abandoned. This is NOT a
+        # guarantee: the read timeout applies to each socket read, so
+        # a response that keeps arriving a little at a time can keep
+        # an abandoned request running longer (see
+        # app.integrations.openai_client._run_with_hard_limit).
+        minimum = (
+            self.OPENAI_DEADLINE_SECONDS
+            + self.OPENAI_TIMEOUT_SECONDS
+            + RECOVERY_TIMEOUT_MARGIN_SECONDS
+        )
+
+        if self.PROCESSING_RECOVERY_TIMEOUT_SECONDS <= minimum:
             raise ValueError(
                 "PROCESSING_RECOVERY_TIMEOUT_SECONDS must be greater than "
-                "OPENAI_DEADLINE_SECONDS"
+                "OPENAI_DEADLINE_SECONDS + OPENAI_TIMEOUT_SECONDS + "
+                f"{RECOVERY_TIMEOUT_MARGIN_SECONDS:g}"
             )
 
         return self

@@ -1,0 +1,22 @@
+Data Analyst (12-month contract) - Fictional Retail plc (synthetic posting)
+Location: Bristol, UK
+
+Fictional Retail plc is looking for a data analyst to turn store and supply-chain data into clear reporting for regional managers.
+
+What you will do
+- Build and maintain Power BI dashboards for weekly trading reviews.
+- Write SQL queries against the sales data warehouse.
+- Present findings to non-technical stakeholders.
+
+What we are looking for
+- Strong SQL.
+- Power BI or a similar BI tool.
+- Excel, including pivot tables.
+- 2+ years in an analytics role.
+- A bachelor's or master's degree in a numerate subject.
+
+Desirable
+- Python (pandas).
+- Microsoft Certified: Power BI Data Analyst Associate.
+
+Contract: fixed-term, 12 months, 4 days per week.

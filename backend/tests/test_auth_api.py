@@ -12,6 +12,7 @@ from app.core.database import get_db
 from app.main import app
 from app.models.password_reset_token import PasswordResetToken
 from app.models.refresh_token import RefreshToken
+from app.models.refresh_token_family import RefreshTokenFamily
 from app.models.user import User
 from app.services.auth.email_verification import (
     create_verification_token,
@@ -472,8 +473,17 @@ def test_reset_password_revokes_refresh_tokens_through_api(client, test_db):
     user = test_db.query(User).filter_by(email=email).first()
     assert user is not None
 
+    family = RefreshTokenFamily(
+        user_id=user.id,
+        absolute_expires_at=datetime.now(timezone.utc) + timedelta(days=30),
+    )
+    test_db.add(family)
+    test_db.flush()
+
     refresh_token = RefreshToken(
         user_id=user.id,
+        family_id=family.id,
+        state="active",
         token_hash="test-reset-api-refresh-token-hash",
         expires_at=datetime.now(timezone.utc) + timedelta(days=7),
         is_revoked=False,
@@ -527,7 +537,7 @@ def test_refresh_endpoint_replaces_old_cookie(client, test_db):
     assert new_token != old_token
 
 
-def test_refresh_endpoint_revokes_old_token(client, test_db):
+def test_refresh_endpoint_rotates_old_token_once_new_one_is_used(client, test_db):
     client.post(
         "/api/v1/auth/register",
         json={
@@ -552,12 +562,24 @@ def test_refresh_endpoint_revokes_old_token(client, test_db):
 
     assert response.status_code == 200
 
+    # Phase 3.7: the new token is pending until the browser uses it; the
+    # old one stays active, so a lost response doesn't sign the user out.
     old_record = test_db.query(RefreshToken).filter_by(
         token_hash=hash_refresh_token(old_token)
-    ).first()
+    ).populate_existing().first()
 
     assert old_record is not None
-    assert old_record.is_revoked is True
+    assert (old_record.state, old_record.is_revoked) == ("active", False)
+
+    # Using the new cookie confirms it and rotates the old token.
+    response = client.post("/api/v1/auth/refresh")
+    assert response.status_code == 200
+
+    old_record = test_db.query(RefreshToken).filter_by(
+        token_hash=hash_refresh_token(old_token)
+    ).populate_existing().first()
+
+    assert (old_record.state, old_record.is_revoked) == ("rotated", True)
 
 
 def test_refresh_endpoint_rejects_missing_cookie(client):

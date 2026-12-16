@@ -1,0 +1,44 @@
+connecting to: postgresql+psycopg://careeros_rebuild:***@127.0.0.1:5436/careeros_rebuild_test
+  ok   client endpoint 127.0.0.1:5436
+  ok   current_database() = careeros_rebuild_test
+  ok   server 172.24.0.2:5432
+  ok   container careeros-rebuild-db (172.24.0.2, publishes 127.0.0.1:5436)
+  ok   not careeros-postgres
+  ok   transaction is read-only
+
+installed extensions (name, version, schema, relocatable):
+    plpgsql | 1.0 | pg_catalog | False
+
+available extensions of interest (name, default version, installed version):
+    pg_trgm | 1.6 | None
+    pgcrypto | 1.3 | None
+    plpgsql | 1.0 | 1.0
+    uuid-ossp | 1.1 | None
+    vector | 1.0.0 | None
+
+non-system schemas (name, owner, ACL):
+    public | careeros_rebuild | (default)
+
+database (owner, ACL):
+    careeros_rebuild | (default)
+
+objects in public that belong to an extension (extension, kind, count):
+    plpgsql | pg_language | 1
+    plpgsql | pg_proc | 3
+
+objects in public not created by migrations or extensions (functions, types, sequences outside tables):
+    (none)
+
+role and database-level settings for this database:
+    (none)
+
+default privileges:
+    (none)
+
+current role (name, superuser, createdb):
+    careeros_rebuild | True | True
+
+alembic revision:
+    e7a99196dc73
+
+transaction rolled back; connection closed

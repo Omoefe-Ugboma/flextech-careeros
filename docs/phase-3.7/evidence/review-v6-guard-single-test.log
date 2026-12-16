@@ -1,0 +1,30 @@
+dbname=careeros_rebuild_test host=127.0.0.1 port=5436 current_database()=careeros_rebuild_test :: DROP SCHEMA public CASCADE
+dbname=careeros_rebuild_test host=127.0.0.1 port=5436 current_database()=careeros_rebuild_test :: ALTER TABLE cv_documents ADD COLUMN extracted_data JSONB
+dbname=careeros_rebuild_test host=127.0.0.1 port=5436 current_database()=careeros_rebuild_test :: ALTER TABLE cv_documents ADD COLUMN approved_data JSONB
+dbname=careeros_rebuild_test host=127.0.0.1 port=5436 current_database()=careeros_rebuild_test :: ALTER TABLE cv_documents ADD COLUMN review_status VARCHAR(30) DEFAULT 
+dbname=careeros_rebuild_test host=127.0.0.1 port=5436 current_database()=careeros_rebuild_test :: ALTER TABLE cv_documents ADD COLUMN reviewed_at TIMESTAMP WITH TIME ZO
+dbname=careeros_rebuild_test host=127.0.0.1 port=5436 current_database()=careeros_rebuild_test :: ALTER TABLE candidates ADD COLUMN user_id INTEGER
+dbname=careeros_rebuild_test host=127.0.0.1 port=5436 current_database()=careeros_rebuild_test :: ALTER TABLE candidates ADD CONSTRAINT fk_candidates_user_id_users FORE
+dbname=careeros_rebuild_test host=127.0.0.1 port=5436 current_database()=careeros_rebuild_test :: ALTER TABLE job_descriptions ADD COLUMN organization_id INTEGER
+dbname=careeros_rebuild_test host=127.0.0.1 port=5436 current_database()=careeros_rebuild_test :: ALTER TABLE job_descriptions ADD CONSTRAINT fk_job_descriptions_organi
+dbname=careeros_rebuild_test host=127.0.0.1 port=5436 current_database()=careeros_rebuild_test :: ALTER TABLE job_descriptions ADD COLUMN visibility_status VARCHAR(30) 
+dbname=careeros_rebuild_test host=127.0.0.1 port=5436 current_database()=careeros_rebuild_test :: ALTER TABLE cv_documents ADD COLUMN is_active BOOLEAN DEFAULT 'false' 
+dbname=careeros_rebuild_test host=127.0.0.1 port=5436 current_database()=careeros_rebuild_test :: ALTER TABLE cv_documents ADD COLUMN processing_token VARCHAR(32)
+dbname=careeros_rebuild_test host=127.0.0.1 port=5436 current_database()=careeros_rebuild_test :: ALTER TABLE cv_documents ADD COLUMN processing_started_at TIMESTAMP WI
+dbname=careeros_rebuild_test host=127.0.0.1 port=5436 current_database()=careeros_rebuild_test :: ALTER TABLE job_descriptions ADD COLUMN processing_token VARCHAR(32)
+dbname=careeros_rebuild_test host=127.0.0.1 port=5436 current_database()=careeros_rebuild_test :: ALTER TABLE job_descriptions ADD COLUMN processing_started_at TIMESTAM
+dbname=careeros_rebuild_test host=127.0.0.1 port=5436 current_database()=careeros_rebuild_test :: ALTER TABLE cv_documents ADD COLUMN processing_attempts INTEGER DEFAUL
+dbname=careeros_rebuild_test host=127.0.0.1 port=5436 current_database()=careeros_rebuild_test :: ALTER TABLE job_descriptions ADD COLUMN processing_attempts INTEGER DE
+dbname=careeros_rebuild_test host=127.0.0.1 port=5436 current_database()=careeros_rebuild_test :: ALTER TABLE job_applications ADD CONSTRAINT fk_job_applications_curren
+dbname=careeros_rebuild_test host=127.0.0.1 port=5436 current_database()=careeros_rebuild_test :: ALTER TABLE refresh_tokens ADD COLUMN family_id INTEGER
+dbname=careeros_rebuild_test host=127.0.0.1 port=5436 current_database()=careeros_rebuild_test :: ALTER TABLE refresh_tokens ADD COLUMN parent_id INTEGER
+dbname=careeros_rebuild_test host=127.0.0.1 port=5436 current_database()=careeros_rebuild_test :: ALTER TABLE refresh_tokens ADD COLUMN state VARCHAR(16)
+dbname=careeros_rebuild_test host=127.0.0.1 port=5436 current_database()=careeros_rebuild_test :: ALTER TABLE refresh_tokens ADD COLUMN confirmed_at TIMESTAMP WITH TIME
+dbname=careeros_rebuild_test host=127.0.0.1 port=5436 current_database()=careeros_rebuild_test :: ALTER TABLE refresh_tokens ADD COLUMN rotated_at TIMESTAMP WITH TIME Z
+dbname=careeros_rebuild_test host=127.0.0.1 port=5436 current_database()=careeros_rebuild_test :: ALTER TABLE refresh_tokens ADD COLUMN superseded_at TIMESTAMP WITH TIM
+dbname=careeros_rebuild_test host=127.0.0.1 port=5436 current_database()=careeros_rebuild_test :: ALTER TABLE refresh_tokens ALTER COLUMN family_id SET NOT NULL
+dbname=careeros_rebuild_test host=127.0.0.1 port=5436 current_database()=careeros_rebuild_test :: ALTER TABLE refresh_tokens ALTER COLUMN state SET NOT NULL
+dbname=careeros_rebuild_test host=127.0.0.1 port=5436 current_database()=careeros_rebuild_test :: ALTER TABLE refresh_tokens ADD CONSTRAINT fk_refresh_tokens_family_id 
+dbname=careeros_rebuild_test host=127.0.0.1 port=5436 current_database()=careeros_rebuild_test :: ALTER TABLE refresh_tokens ADD CONSTRAINT fk_refresh_tokens_parent_id 
+dbname=careeros_rebuild_test host=127.0.0.1 port=5436 current_database()=careeros_rebuild_test :: ALTER TABLE refresh_tokens ADD CONSTRAINT ck_refresh_tokens_state CHEC
+dbname=careeros_rebuild_test host=127.0.0.1 port=5436 current_database()=careeros_rebuild_test :: TRUNCATE organizations, users, candidates, email_verification_tokens, 

@@ -26,6 +26,18 @@ def disable_processing_recovery(monkeypatch):
     monkeypatch.setattr(settings, "PROCESSING_RECOVERY_ENABLED", False)
 
 
+@pytest.fixture(autouse=True)
+def fresh_ai_call_slots():
+    # Phase 4.1: an abandoned fake AI call from an earlier test keeps
+    # its concurrency slot until it ends (by design). Each test starts
+    # with a fresh set so that never limits an unrelated test.
+    from app.integrations.openai_client import reset_call_slots
+
+    reset_call_slots()
+    yield
+    reset_call_slots()
+
+
 @pytest.fixture
 def test_db():
     test_engine = create_engine(

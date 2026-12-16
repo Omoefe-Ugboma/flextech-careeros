@@ -37,7 +37,7 @@ from app.core.cancellation import ProcessingCancelledError, check_cancelled
 from app.integrations.openai_client import log_ai_failure
 from app.models.cv_document import CVDocument
 from app.services.cv.ai_extractor import extract_candidate_information
-from app.services.cv.text_extractor import extract_cv_text
+from app.services.cv.text_extractor import DocumentParseError, extract_cv_text
 from app.services.processing.claims import (
     claim,
     log_already_claimed,
@@ -114,7 +114,10 @@ def run_cv_processing(
             extra={
                 "operation": "cv_text_extraction",
                 "failure_reason": (
-                    "no_readable_text"
+                    # Phase 4.1: a fixed code from the bounded parser.
+                    exc.reason
+                    if isinstance(exc, DocumentParseError)
+                    else "no_readable_text"
                     if isinstance(exc, ValueError)
                     and str(exc) == NO_READABLE_TEXT_MESSAGE
                     else "unreadable_document"

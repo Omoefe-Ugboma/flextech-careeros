@@ -1,0 +1,78 @@
+"""Stage 6 scratch pytest plugin: identity checks before every PostgreSQL
+test, every Alembic upgrade/downgrade, and every new database connection.
+Any failure ends the process at once (exit code 97)."""
+import os
+import sys
+
+from alembic import command
+from sqlalchemy import create_engine, event, text
+from sqlalchemy.engine import Engine, make_url
+from sqlalchemy.pool import NullPool
+
+DB, HOST, PORT = "careeros_rebuild_test", "127.0.0.1", 5436
+COUNTS = {"tests": 0, "alembic": 0, "connections": 0}
+
+
+def _stop(msg):
+    sys.stderr.write(f"\nSTOP (stage6 guard): {msg}\n")
+    sys.stderr.flush()
+    os._exit(97)
+
+
+def _check_url():
+    raw = os.environ.get("TEST_DATABASE_URL")
+    if not raw:
+        _stop("TEST_DATABASE_URL is not set")
+    url = make_url(raw)
+    if (url.database, url.host, url.port) != (DB, HOST, PORT) or url.drivername != "postgresql+psycopg":
+        _stop("TEST_DATABASE_URL is not careeros_rebuild_test on 127.0.0.1:5436 via psycopg")
+    return url
+
+
+@event.listens_for(Engine, "do_connect")
+def _every_connection(dialect, conn_rec, cargs, cparams):
+    if dialect.name == "sqlite":
+        return
+    if dialect.name != "postgresql":
+        _stop(f"unexpected dialect {dialect.name}")
+    if (cparams.get("dbname"), cparams.get("host"), int(cparams.get("port") or 0)) != (DB, HOST, PORT):
+        _stop("connection attempt to a database other than careeros_rebuild_test@127.0.0.1:5436")
+    COUNTS["connections"] += 1
+
+
+def _guard_alembic(action):
+    def guarded(config, revision, *args, **kwargs):
+        _check_url()
+        connection = config.attributes.get("connection")
+        if connection is None:
+            _stop("Alembic called without a direct test connection (would fall back to the app URL)")
+        if connection.execute(text("SELECT current_database()")).scalar() != DB:
+            _stop("Alembic connection is not careeros_rebuild_test")
+        COUNTS["alembic"] += 1
+        return action(config, revision, *args, **kwargs)
+    return guarded
+
+
+command.upgrade = _guard_alembic(command.upgrade)
+command.downgrade = _guard_alembic(command.downgrade)
+
+
+def pytest_runtest_setup(item):
+    if item.get_closest_marker("postgres") is None:
+        return
+    url = _check_url()
+    engine = create_engine(url, poolclass=NullPool)
+    try:
+        with engine.connect() as c:
+            if c.execute(text("SELECT current_database()")).scalar() != DB:
+                _stop("server reports a different database")
+    finally:
+        engine.dispose()
+    COUNTS["tests"] += 1
+
+
+def pytest_terminal_summary(terminalreporter):
+    terminalreporter.write_line(
+        f"stage6 guard: {COUNTS['tests']} tests checked, {COUNTS['alembic']} Alembic operations checked, "
+        f"{COUNTS['connections']} PostgreSQL connections checked, 0 refused"
+    )

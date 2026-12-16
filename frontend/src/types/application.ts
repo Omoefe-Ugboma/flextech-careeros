@@ -11,7 +11,10 @@ export type ProcessingStatus =
   | "not_started"
   | "pending"
   | "generated"
-  | "generation_failed";
+  | "generation_failed"
+  // Abandoned, or the result could not be saved: nothing new was saved
+  // and the generation was given back.
+  | "generation_interrupted";
 
 // Field groups of the job that can change after preparation
 // (backend snapshots.JOB_CHANGE_GROUPS).

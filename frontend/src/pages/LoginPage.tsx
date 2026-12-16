@@ -1,14 +1,17 @@
 
 import { useState, type FormEvent } from "react";
 import axios from "axios";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 import { useAuth } from "../context/useAuth";
+import { safeNext } from "../lib/redirect";
+import { SignInUnavailableError } from "../lib/session";
 import "../App.css";
 
 export default function LoginPage() {
-  const { login } = useAuth();
+  const { login, notice } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -22,17 +25,21 @@ export default function LoginPage() {
 
     try {
       await login({ email, password });
-      navigate("/dashboard");
+      // Back to the page the user was on, if it is a safe same-origin path.
+      navigate(safeNext(searchParams.get("next")), { replace: true });
     } catch (err) {
       // 403 means the credentials were correct but the account cannot
       // sign in yet (e.g. email not verified): show the API's reason.
-      // Every other failure keeps the generic message.
+      // A browser that can't coordinate sign-in across tabs gets its own
+      // message. Every other failure keeps the generic message.
       const detail = axios.isAxiosError(err)
         ? err.response?.data?.detail
         : undefined;
 
       setError(
-        axios.isAxiosError(err) &&
+        err instanceof SignInUnavailableError
+          ? err.message
+          : axios.isAxiosError(err) &&
           err.response?.status === 403 &&
           typeof detail === "string"
           ? detail
@@ -52,6 +59,12 @@ export default function LoginPage() {
         </div>
 
         <p>Sign in to access your CareerOS account.</p>
+
+        {notice && (
+          <p role="status" className="auth-notice">
+            {notice}
+          </p>
+        )}
 
         <form onSubmit={handleSubmit}>
           <label htmlFor="email">Email address</label>

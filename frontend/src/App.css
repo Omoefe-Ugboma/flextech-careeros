@@ -118,6 +118,17 @@
   text-align: left;
 }
 
+.auth-card .auth-notice {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid #1e3a8a;
+  border-radius: 7px;
+  background: rgba(30, 58, 138, 0.2);
+  color: #bfdbfe;
+  font-size: 13px;
+  text-align: left;
+}
+
 .auth-card .auth-footer {
   margin: 24px 0 0;
   color: #94a3b8;

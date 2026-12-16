@@ -87,6 +87,13 @@ type LoadFailure = {
 const LEAVE_WITH_CHANGES =
   "You have unsaved changes to this application. Leave this page and lose them?";
 
+// The server never retries an interrupted generation by itself: a new
+// (possibly paid) generation only starts when the candidate asks.
+const INTERRUPTED_MESSAGE =
+  "Generation was interrupted. No new content was saved, your previous " +
+  "content and any approval are unchanged, and this attempt was not " +
+  "counted. You can generate again.";
+
 export default function ApplicationDetailPage() {
   const { applicationId } = useParams();
   const id = Number(applicationId);
@@ -366,7 +373,9 @@ function ApplicationDetail({ applicationId }: { applicationId: number }) {
                 tone: "error",
                 text: "Generation did not complete. Any previous content is unchanged.",
               }
-            : { tone: "info", text: "Generation is still running. Refresh to check." },
+            : result.processing_status === "generation_interrupted"
+              ? { tone: "error", text: INTERRUPTED_MESSAGE }
+              : { tone: "info", text: "Generation is still running. Refresh to check." },
       );
     } catch (err) {
       const error = toApiError(err);
@@ -757,6 +766,18 @@ function ApplicationDetail({ applicationId }: { applicationId: number }) {
             <strong>Content is being generated.</strong> This can take up to
             about 2 minutes. Use Refresh to check whether it has finished.
           </p>
+          {application.current_approval && (
+            <p>
+              Your approval of version {application.current_approval.content_version}{" "}
+              stays valid unless new content is saved.
+            </p>
+          )}
+        </div>
+      )}
+
+      {!isWithdrawn && application.processing_status === "generation_interrupted" && (
+        <div className="application-notice application-notice-warning">
+          <p>{INTERRUPTED_MESSAGE}</p>
         </div>
       )}
 
@@ -865,7 +886,11 @@ function ApplicationDetail({ applicationId }: { applicationId: number }) {
                   <p>It replaces the current cover letter and fit points.</p>
                 )}
                 {application.current_approval && (
-                  <p>Your current approval will be cleared, and you will need to approve again.</p>
+                  <p>
+                    If new content is saved, your current approval will be
+                    cleared and you will need to approve again. If generation
+                    does not complete, your approval stays as it is.
+                  </p>
                 )}
               </div>
               <div className="application-action-buttons">
@@ -984,7 +1009,8 @@ function ApplicationDetail({ applicationId }: { applicationId: number }) {
         ) : (
           content && (
             <>
-              {application.processing_status === "generation_failed" && (
+              {(application.processing_status === "generation_failed" ||
+                application.processing_status === "generation_interrupted") && (
                 <p className="application-muted">
                   The last generation did not complete; this is your previous content.
                 </p>

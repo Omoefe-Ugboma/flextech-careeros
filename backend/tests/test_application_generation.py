@@ -8,6 +8,7 @@ import openai
 import pytest
 from sqlalchemy import select, update
 from sqlalchemy.exc import DBAPIError
+from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.models import JobApplication, JobApplicationApproval, JobDescription
@@ -206,12 +207,14 @@ def test_generate_saves_only_verified_content(client, test_db, job_seeker, appli
     assert application.generation_count == 1
     assert application.processing_attempts == 1
 
-    # Only the request event: no outcome events (decision 4).
-    assert [e.event_type for e in events_for(test_db, application_id)] == [
-        "created", "generation_requested",
+    # The request and its outcome (Phase 3.9): identifiers only.
+    events = events_for(test_db, application_id)
+    assert [e.event_type for e in events] == [
+        "created", "generation_requested", "generation_completed",
     ]
-    requested = events_for(test_db, application_id)[1]
-    assert requested.details == {"generation_number": 1, "content_version": 0}
+    assert events[1].details == {"generation_number": 1, "content_version": 0}
+    assert events[2].details == {"generation_number": 1, "content_version": 1}
+    assert (events[2].previous_status, events[2].new_status) == ("draft", "draft")
     assert len(fake_ai.calls) == 1
 
 
@@ -406,26 +409,48 @@ def test_failed_regeneration_keeps_content_version_and_approvals(
     test_db.commit()
     approval_before = (approval.id, approval.approved_content, approval.content_hash, approval.approved_at)
 
+    seen_while_pending = {}
+
+    def look_while_pending():
+        # The request has committed its claim; the AI call is running.
+        with Session(bind=test_db.get_bind()) as s:
+            pending = s.get(JobApplication, application_id)
+            seen_while_pending.update(
+                processing_status=pending.processing_status,
+                status=pending.status,
+                current_approval_id=pending.current_approval_id,
+            )
+
+    fake_ai.during_call = look_while_pending
     fake_ai.error = RuntimeError("synthetic failure")
     response = generate(client, headers, application_id, 1)
 
+    # The approval stayed valid throughout the pending regeneration ...
+    assert seen_while_pending == {
+        "processing_status": "pending", "status": "approved", "current_approval_id": approval.id,
+    }
+
+    # ... and after it failed: nothing new was saved.
     body = response.json()
     assert body["processing_status"] == "generation_failed"
-    assert body["status"] == "draft"
+    assert body["status"] == "approved"
     assert body["content"] == first["content"]
     assert body["content_version"] == 1
-    assert body["current_approval"] is None
+    assert body["current_approval"]["id"] == approval.id
+    assert body["generations_remaining"] == 3  # an ordinary failure still counts
 
     stored = test_db.get(JobApplicationApproval, approval.id)
     assert (stored.id, stored.approved_content, stored.content_hash, stored.approved_at) == approval_before
 
     events = events_for(test_db, application_id)
     assert [e.event_type for e in events] == [
-        "created", "generation_requested", "approval_invalidated", "generation_requested",
+        "created", "generation_requested", "generation_completed",
+        "generation_requested", "generation_failed",
     ]
-    invalidated = events[2]
-    assert invalidated.details == {"approval_id": approval.id, "reason": "regenerated", "content_version": 1}
-    assert (invalidated.previous_status, invalidated.new_status) == ("approved", "draft")
+    requested, failed = events[3], events[4]
+    assert (requested.previous_status, requested.new_status) == ("approved", "approved")
+    assert failed.details == {"generation_number": 2, "reason": "unexpected_error"}
+    assert (failed.previous_status, failed.new_status) == ("approved", "approved")
 
     history = client.get(f"{ENDPOINT}/{application_id}/history", headers=headers).json()
     assert [a["id"] for a in history["approvals"]] == [approval.id]
@@ -441,10 +466,22 @@ def test_successful_regeneration_after_approval(client, test_db, job_seeker, app
     body = generate(client, headers, application_id, 1).json()
 
     assert body["processing_status"] == "generated"
+    assert body["status"] == "draft"
     assert body["content"] == {"cover_letter": "A new letter.", "fit_points": []}
     assert body["content_version"] == 2
     assert body["current_approval"] is None
     assert test_db.get(JobApplicationApproval, approval.id) is not None
+
+    # The approval is invalidated only together with the saved content.
+    events = events_for(test_db, application_id)
+    assert [e.event_type for e in events][-3:] == [
+        "generation_requested", "approval_invalidated", "generation_completed",
+    ]
+    invalidated, completed = events[-2], events[-1]
+    assert invalidated.details == {"approval_id": approval.id, "reason": "regenerated", "content_version": 1}
+    assert (invalidated.previous_status, invalidated.new_status) == ("approved", "draft")
+    assert completed.details == {"generation_number": 2, "content_version": 2}
+    assert (completed.previous_status, completed.new_status) == ("approved", "draft")
 
 
 # ---------------------------------------------------------------------
@@ -526,13 +563,16 @@ def test_failure_in_checks_logs_no_sensitive_text(client, test_db, application, 
     assert_no_leak(log_capture, response)
 
 
-def test_database_failure_saving_the_result_is_safe(client, test_db, application, fake_ai, log_capture, monkeypatch):
+def failing_database_write(*args, **kwargs):
+    raise DBAPIError("UPDATE job_applications ...", {"content": MARKER}, Exception(MARKER))
+
+
+def test_database_failure_saving_content_finalises_as_interrupted(
+    client, test_db, job_seeker, application, fake_ai, log_capture, monkeypatch
+):
+    user, *_ = job_seeker
     application_id, headers = application
-
-    def failing_write(*args, **kwargs):
-        raise DBAPIError("UPDATE job_applications ...", {"content": MARKER}, Exception(MARKER))
-
-    monkeypatch.setattr(generation, "write_if_owner", failing_write)
+    monkeypatch.setattr(generation, "_save_success", failing_database_write)
 
     response = generate(client, headers, application_id, 0)
 
@@ -541,8 +581,77 @@ def test_database_failure_saving_the_result_is_safe(client, test_db, application
     [record] = log_capture.find("Could not save generated application content")
     assert record["error_type"] == "DBAPIError"
     assert_no_leak(log_capture, response)
-    # The claim stays for recovery to take over once it expires.
-    assert state(test_db, application_id).processing_status == "pending"
+    assert len(fake_ai.calls) == 1
+
+    # The AI answered but nothing was saved: given back, claim released.
+    application_row = state(test_db, application_id)
+    assert application_row.processing_status == "generation_interrupted"
+    assert application_row.processing_token is None
+    assert application_row.generation_count == 0
+    assert application_row.content is None
+    assert application_row.content_version == 0
+    interrupted = events_for(test_db, application_id)[-1]
+    assert interrupted.event_type == "generation_interrupted"
+    assert interrupted.details == {"generation_number": 1, "reason": "save_failed", "refunded": True}
+    assert interrupted.actor_user_id == user.id
+
+
+def test_failed_finalisation_after_save_failure_leaves_the_claim(
+    client, test_db, application, fake_ai, log_capture, monkeypatch
+):
+    application_id, headers = application
+    monkeypatch.setattr(generation, "_save_success", failing_database_write)
+    monkeypatch.setattr(generation, "finalize_interrupted", failing_database_write)
+
+    response = generate(client, headers, application_id, 0)
+
+    assert response.status_code == 500
+    [record] = log_capture.find("Could not finalise interrupted generation")
+    assert record["error_type"] == "DBAPIError"
+    assert_no_leak(log_capture, response)
+    # Still claimed and counted: crash recovery finalises it later.
+    application_row = state(test_db, application_id)
+    assert application_row.processing_status == "pending"
+    assert application_row.generation_count == 1
+
+
+def test_database_failure_recording_an_ai_failure_does_not_refund(
+    client, test_db, application, fake_ai, log_capture, monkeypatch
+):
+    """An ordinary AI failure is never given back by the request path,
+    even when recording it fails (the claim is left for recovery)."""
+
+    application_id, headers = application
+    fake_ai.error = RuntimeError("synthetic failure")
+    monkeypatch.setattr(generation, "_save_failure", failing_database_write)
+
+    response = generate(client, headers, application_id, 0)
+
+    assert response.status_code == 500
+    assert_no_leak(log_capture, response)
+    application_row = state(test_db, application_id)
+    assert application_row.processing_status == "pending"
+    assert application_row.generation_count == 1
+    assert "generation_interrupted" not in [e.event_type for e in events_for(test_db, application_id)]
+
+
+def test_rollback_on_save_failure_keeps_an_approval(
+    client, test_db, job_seeker, application, fake_ai, monkeypatch
+):
+    user, *_ = job_seeker
+    application_id, headers = application
+    generate(client, headers, application_id, 0)
+    approval = add_approval(test_db, state(test_db, application_id), user.id)
+    monkeypatch.setattr(generation, "_save_success", failing_database_write)
+
+    assert generate(client, headers, application_id, 1).status_code == 500
+
+    application_row = state(test_db, application_id)
+    assert application_row.processing_status == "generation_interrupted"
+    assert application_row.status == "approved"
+    assert application_row.current_approval_id == approval.id
+    assert application_row.content_version == 1
+    assert "approval_invalidated" not in [e.event_type for e in events_for(test_db, application_id)]
 
 
 def test_failure_while_claiming_changes_nothing(client, test_db, application, fake_ai, log_capture, monkeypatch):

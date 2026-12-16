@@ -12,12 +12,14 @@ from app.models.candidate_access_audit_event import (
 from app.models.job_application import JobApplication
 from app.models.job_application_approval import JobApplicationApproval
 from app.models.job_application_event import JobApplicationEvent
+from app.models import audit_guards  # noqa: F401  (SQLite audit triggers)
 
 from app.models.user import User
 from app.models.organization import Organization
 from app.models.organization_membership import OrganizationMembership
 from app.models.user_role import UserRole
 from app.models.refresh_token import RefreshToken
+from app.models.refresh_token_family import RefreshTokenFamily
 from app.models.email_verification_token import EmailVerificationToken
 from app.models.password_reset_token import PasswordResetToken
 
@@ -36,6 +38,7 @@ __all__ = [
     "OrganizationMembership",
     "UserRole",
     "RefreshToken",
+    "RefreshTokenFamily",
     "EmailVerificationToken",
     "PasswordResetToken",
 ]

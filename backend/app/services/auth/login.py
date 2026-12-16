@@ -1,11 +1,12 @@
 
+from typing import NamedTuple
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.user import User
 from app.schemas.auth import UserLogin
 from app.services.auth.password import verify_password
-from app.services.auth.token import create_access_token
 
 
 class InvalidCredentialsError(Exception):
@@ -19,12 +20,23 @@ class EmailNotVerifiedError(Exception):
     """Raised when a user attempts to log in before verifying their email."""
 
 
+class AuthenticatedUser(NamedTuple):
+    user: User
+    # The password hash the submitted password was verified against.
+    # start_session() requires the stored hash to still equal it, so a
+    # password reset that commits after this check refuses the sign-in.
+    verified_hash: str
+
+
 def authenticate_user(
     db: Session,
     login_data: UserLogin,
-) -> tuple[User, str]:
+) -> AuthenticatedUser:
     """
-    Authenticate a user and return the user and access token.
+    Check the email and password, and that the account may sign in.
+
+    The slow Argon2 verification runs here, outside any database lock.
+    No session or token is created: start_session() does that.
     """
 
     normalized_email = str(login_data.email).strip().lower()
@@ -36,9 +48,11 @@ def authenticate_user(
     if user is None:
         raise InvalidCredentialsError("Invalid email or password.")
 
+    verified_hash = user.hashed_password
+
     if not verify_password(
         login_data.password,
-        user.hashed_password,
+        verified_hash,
     ):
         raise InvalidCredentialsError("Invalid email or password.")
 
@@ -49,6 +63,5 @@ def authenticate_user(
         raise EmailNotVerifiedError(
             "Please verify your email address before logging in."
         )
-    access_token = create_access_token(user.id)
 
-    return user, access_token
+    return AuthenticatedUser(user, verified_hash)

@@ -61,6 +61,9 @@ PROCESSING_NOT_STARTED = "not_started"
 PROCESSING_PENDING = "pending"
 PROCESSING_GENERATED = "generated"
 PROCESSING_GENERATION_FAILED = "generation_failed"
+# The generation was abandoned or its result could not be saved;
+# nothing new was saved and the generation was given back.
+PROCESSING_GENERATION_INTERRUPTED = "generation_interrupted"
 
 GENERATION_LIMIT = 5
 

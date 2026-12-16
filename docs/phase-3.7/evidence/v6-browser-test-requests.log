@@ -1,0 +1,170 @@
+    0.75  received  GET  /docs                        
+    0.75  done      GET  /docs                        status=200
+    4.17  received  GET  /docs                        
+    4.18  done      GET  /docs                        status=200
+    7.55  received  GET  /docs                        
+    7.55  done      GET  /docs                        status=200
+   10.57  received  POST /auth/register               
+   11.05  done      POST /auth/register               status=201
+   11.06  received  POST /auth/verify-email           
+   11.08  done      POST /auth/verify-email           status=200
+   11.08  received  POST /auth/register               
+   11.24  done      POST /auth/register               status=201
+   11.25  received  POST /auth/verify-email           
+   11.27  done      POST /auth/verify-email           status=200
+   22.89  received  POST /auth/refresh                
+   22.89  done      POST /auth/refresh                status=401 set_cookie=cleared
+   27.40  received  POST /auth/login                  
+   27.68  done      POST /auth/login                  status=200 set_cookie=b2a0b1dc
+   27.70  received  GET  /auth/me                     bearer_sub=1 cookie=b2a0b1dc
+   27.71  done      GET  /auth/me                     status=200 bearer_sub=1 cookie=b2a0b1dc
+   29.74  received  POST /auth/refresh                cookie=b2a0b1dc
+   29.77  done      POST /auth/refresh                status=200 cookie=b2a0b1dc set_cookie=2b782a45
+   29.78  received  GET  /auth/me                     bearer_sub=1 cookie=2b782a45
+   29.79  done      GET  /auth/me                     status=200 bearer_sub=1 cookie=2b782a45
+   29.79  received  GET  /auth/me                     bearer_sub=1 cookie=2b782a45
+   29.79  done      GET  /auth/me                     status=200 bearer_sub=1 cookie=2b782a45
+   35.28  received  GET  /favicon.ico                 
+   35.32  done      GET  /favicon.ico                 status=404
+   46.94  received  POST /auth/refresh                cookie=2b782a45
+   47.05  done      POST /auth/refresh                status=200 cookie=2b782a45 set_cookie=4c8338bd
+   47.11  received  GET  /auth/me                     bearer_sub=1 cookie=4c8338bd
+   47.13  done      GET  /auth/me                     status=200 bearer_sub=1 cookie=4c8338bd
+   47.13  received  GET  /auth/me                     bearer_sub=1 cookie=4c8338bd
+   47.14  done      GET  /auth/me                     status=200 bearer_sub=1 cookie=4c8338bd
+   54.12  control mode /api/v1/auth/refresh delay_before 6.0 
+   59.75  received  POST /auth/refresh                cookie=4c8338bd mode=delay_before
+   59.80  processed POST /auth/refresh                status=200 cookie=4c8338bd set_cookie=c57f802b mode=delay_before
+   65.79  done      POST /auth/refresh                status=200 cookie=4c8338bd set_cookie=c57f802b mode=delay_before
+   65.80  received  GET  /auth/me                     bearer_sub=1 cookie=c57f802b
+   65.82  done      GET  /auth/me                     status=200 bearer_sub=1 cookie=c57f802b
+   65.82  received  POST /auth/login                  bearer_sub=1 cookie=c57f802b
+   65.82  received  GET  /auth/me                     bearer_sub=1 cookie=c57f802b
+   65.84  done      GET  /auth/me                     status=200 bearer_sub=1 cookie=c57f802b
+   65.99  done      POST /auth/login                  status=200 bearer_sub=1 cookie=c57f802b set_cookie=9087466a
+   66.00  received  GET  /auth/me                     bearer_sub=2 cookie=9087466a
+   66.00  done      GET  /auth/me                     status=200 bearer_sub=2 cookie=9087466a
+   66.02  received  POST /auth/refresh                cookie=9087466a
+   66.06  done      POST /auth/refresh                status=200 cookie=9087466a set_cookie=2ccb0f4d
+   66.06  received  GET  /auth/me                     bearer_sub=2 cookie=2ccb0f4d
+   66.08  done      GET  /auth/me                     status=200 bearer_sub=2 cookie=2ccb0f4d
+   75.47  received  GET  /favicon.ico                 
+   75.47  done      GET  /favicon.ico                 status=404
+   86.05  received  POST /auth/refresh                cookie=2ccb0f4d
+   86.14  done      POST /auth/refresh                status=200 cookie=2ccb0f4d set_cookie=586b902f
+   86.19  received  GET  /auth/me                     bearer_sub=2 cookie=586b902f
+   86.20  done      GET  /auth/me                     status=200 bearer_sub=2 cookie=586b902f
+   86.21  received  GET  /auth/me                     bearer_sub=2 cookie=586b902f
+   86.22  done      GET  /auth/me                     status=200 bearer_sub=2 cookie=586b902f
+   95.42  control mode /api/v1/auth/login delay_before 4.0 
+  100.10  received  POST /auth/login                  bearer_sub=2 cookie=586b902f mode=delay_before
+  100.30  processed POST /auth/login                  status=200 bearer_sub=2 cookie=586b902f set_cookie=21e13e55 mode=delay_before
+  104.30  done      POST /auth/login                  status=200 bearer_sub=2 cookie=586b902f set_cookie=21e13e55 mode=delay_before
+  104.31  received  GET  /auth/me                     bearer_sub=1 cookie=21e13e55
+  104.32  done      GET  /auth/me                     status=200 bearer_sub=1 cookie=21e13e55
+  104.34  received  POST /auth/refresh                cookie=21e13e55
+  104.42  done      POST /auth/refresh                status=200 cookie=21e13e55 set_cookie=ea6eb321
+  104.44  received  GET  /auth/me                     bearer_sub=1 cookie=ea6eb321
+  104.45  done      GET  /auth/me                     status=200 bearer_sub=1 cookie=ea6eb321
+  104.45  received  GET  /auth/me                     bearer_sub=1 cookie=ea6eb321
+  104.47  done      GET  /auth/me                     status=200 bearer_sub=1 cookie=ea6eb321
+  104.47  received  GET  /auth/me                     bearer_sub=1 cookie=ea6eb321
+  104.48  done      GET  /auth/me                     status=200 bearer_sub=1 cookie=ea6eb321
+  108.85  received  GET  /favicon.ico                 
+  108.85  done      GET  /favicon.ico                 status=404
+  129.22  control mode /clock-sync normal 0.0 
+  136.04  received  POST /auth/refresh                cookie=ea6eb321
+  136.13  done      POST /auth/refresh                status=200 cookie=ea6eb321 set_cookie=53edc746
+  136.15  received  GET  /auth/me                     bearer_sub=1 cookie=53edc746
+  136.17  done      GET  /auth/me                     status=200 bearer_sub=1 cookie=53edc746
+  136.17  received  GET  /auth/me                     bearer_sub=1 cookie=53edc746
+  136.18  done      GET  /auth/me                     status=200 bearer_sub=1 cookie=53edc746
+  185.47  control mode /api/v1/auth/me delay_before 5.0 
+  191.33  received  POST /auth/login                  bearer_sub=1 cookie=53edc746
+  191.49  done      POST /auth/login                  status=200 bearer_sub=1 cookie=53edc746 set_cookie=0b228264
+  191.50  received  GET  /auth/me                     bearer_sub=2 cookie=0b228264 mode=delay_before
+  191.51  processed GET  /auth/me                     status=200 bearer_sub=2 cookie=0b228264 mode=delay_before
+  196.52  done      GET  /auth/me                     status=200 bearer_sub=2 cookie=0b228264 mode=delay_before
+  196.54  received  POST /auth/refresh                cookie=0b228264
+  196.57  done      POST /auth/refresh                status=200 cookie=0b228264 set_cookie=9d4b7db1
+  196.58  received  GET  /auth/me                     bearer_sub=2 cookie=9d4b7db1
+  196.59  done      GET  /auth/me                     status=200 bearer_sub=2 cookie=9d4b7db1
+  196.59  received  GET  /auth/me                     bearer_sub=2 cookie=9d4b7db1
+  196.60  done      GET  /auth/me                     status=200 bearer_sub=2 cookie=9d4b7db1
+  196.60  received  GET  /auth/me                     bearer_sub=2 cookie=9d4b7db1
+  196.61  done      GET  /auth/me                     status=200 bearer_sub=2 cookie=9d4b7db1
+  201.31  received  GET  /favicon.ico                 
+  201.32  done      GET  /favicon.ico                 status=404
+  209.24  received  POST /auth/refresh                cookie=9d4b7db1
+  209.27  done      POST /auth/refresh                status=200 cookie=9d4b7db1 set_cookie=88fc6dc9
+  209.28  received  GET  /auth/me                     bearer_sub=2 cookie=88fc6dc9
+  209.29  done      GET  /auth/me                     status=200 bearer_sub=2 cookie=88fc6dc9
+  209.29  received  GET  /auth/me                     bearer_sub=2 cookie=88fc6dc9
+  209.30  done      GET  /auth/me                     status=200 bearer_sub=2 cookie=88fc6dc9
+  220.29  received  POST /auth/login                  bearer_sub=2 cookie=88fc6dc9
+  220.50  done      POST /auth/login                  status=200 bearer_sub=2 cookie=88fc6dc9 set_cookie=2d909bb2
+  220.50  received  GET  /auth/me                     bearer_sub=1 cookie=2d909bb2
+  220.51  done      GET  /auth/me                     status=200 bearer_sub=1 cookie=2d909bb2
+  220.52  received  POST /auth/refresh                cookie=2d909bb2
+  220.55  done      POST /auth/refresh                status=200 cookie=2d909bb2 set_cookie=c6c5c270
+  220.55  received  GET  /auth/me                     bearer_sub=1 cookie=c6c5c270
+  220.56  done      GET  /auth/me                     status=200 bearer_sub=1 cookie=c6c5c270
+  227.61  received  GET  /candidates/me               bearer_sub=1
+  227.62  done      GET  /candidates/me               status=404 bearer_sub=1
+  227.63  received  GET  /candidates/me               bearer_sub=1
+  227.64  done      GET  /candidates/me               status=404 bearer_sub=1
+  229.62  received  GET  /favicon.ico                 
+  229.63  done      GET  /favicon.ico                 status=404
+  237.26  received  POST /auth/refresh                cookie=c6c5c270
+  237.35  done      POST /auth/refresh                status=200 cookie=c6c5c270 set_cookie=3320184b
+  237.35  received  GET  /auth/me                     bearer_sub=1 cookie=3320184b
+  237.36  done      GET  /auth/me                     status=200 bearer_sub=1 cookie=3320184b
+  237.36  received  GET  /auth/me                     bearer_sub=1 cookie=3320184b
+  237.37  done      GET  /auth/me                     status=200 bearer_sub=1 cookie=3320184b
+  244.98  control mode /api/v1/auth/me fail500 0.0 
+  251.32  received  POST /auth/login                  bearer_sub=1 cookie=3320184b
+  251.70  done      POST /auth/login                  status=200 bearer_sub=1 cookie=3320184b set_cookie=b20fbb40
+  251.70  received  GET  /auth/me                     bearer_sub=2 cookie=b20fbb40 mode=fail500
+  251.70  done      GET  /auth/me                     status=500 bearer_sub=2 cookie=b20fbb40 mode=fail500
+  251.73  received  POST /auth/logout                 cookie=b20fbb40
+  251.76  done      POST /auth/logout                 status=204 cookie=b20fbb40 set_cookie=cleared
+  254.49  received  GET  /favicon.ico                 
+  254.50  done      GET  /favicon.ico                 status=404
+  269.82  received  POST /auth/login                  
+  270.01  done      POST /auth/login                  status=200 set_cookie=ee22ac44
+  270.03  received  GET  /auth/me                     bearer_sub=1 cookie=ee22ac44
+  270.03  done      GET  /auth/me                     status=200 bearer_sub=1 cookie=ee22ac44
+  270.05  received  POST /auth/refresh                cookie=ee22ac44
+  270.08  done      POST /auth/refresh                status=200 cookie=ee22ac44 set_cookie=b5335674
+  270.09  received  GET  /auth/me                     bearer_sub=1 cookie=b5335674
+  270.09  done      GET  /auth/me                     status=200 bearer_sub=1 cookie=b5335674
+  272.48  received  POST /auth/refresh                cookie=b5335674
+  272.53  done      POST /auth/refresh                status=200 cookie=b5335674 set_cookie=1db867cd
+  272.54  received  GET  /auth/me                     bearer_sub=1 cookie=1db867cd
+  272.55  done      GET  /auth/me                     status=200 bearer_sub=1 cookie=1db867cd
+  272.55  received  GET  /auth/me                     bearer_sub=1 cookie=1db867cd
+  272.56  done      GET  /auth/me                     status=200 bearer_sub=1 cookie=1db867cd
+  281.64  received  POST /auth/logout                 cookie=1db867cd
+  281.68  done      POST /auth/logout                 status=204 cookie=1db867cd set_cookie=cleared
+  283.76  received  GET  /favicon.ico                 
+  283.77  done      GET  /favicon.ico                 status=404
+  296.91  received  POST /auth/login                  
+  297.06  done      POST /auth/login                  status=200 set_cookie=3ce531de
+  297.07  received  GET  /auth/me                     bearer_sub=1 cookie=3ce531de
+  297.08  done      GET  /auth/me                     status=200 bearer_sub=1 cookie=3ce531de
+  297.10  received  POST /auth/refresh                cookie=3ce531de
+  297.12  done      POST /auth/refresh                status=200 cookie=3ce531de set_cookie=3540b0cc
+  297.13  received  GET  /auth/me                     bearer_sub=1 cookie=3540b0cc
+  297.14  done      GET  /auth/me                     status=200 bearer_sub=1 cookie=3540b0cc
+  299.39  received  POST /auth/refresh                cookie=3540b0cc
+  299.48  done      POST /auth/refresh                status=200 cookie=3540b0cc set_cookie=65259450
+  299.48  received  GET  /auth/me                     bearer_sub=1 cookie=65259450
+  299.49  done      GET  /auth/me                     status=200 bearer_sub=1 cookie=65259450
+  299.50  received  GET  /auth/me                     bearer_sub=1 cookie=65259450
+  299.50  done      GET  /auth/me                     status=200 bearer_sub=1 cookie=65259450
+  302.48  control revoke    4
+  307.74  received  POST /auth/refresh                cookie=65259450
+  307.76  done      POST /auth/refresh                status=401 cookie=65259450 set_cookie=cleared
+  311.03  received  GET  /favicon.ico                 
+  311.03  done      GET  /favicon.ico                 status=404
+last t: 311.03

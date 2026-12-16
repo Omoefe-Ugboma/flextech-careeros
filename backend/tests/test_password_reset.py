@@ -1,9 +1,11 @@
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from sqlalchemy import select
 
 from app.models.password_reset_token import PasswordResetToken
 from app.models.refresh_token import RefreshToken
+from app.models.refresh_token_family import RefreshTokenFamily
 from app.models.user import User
 from app.services.auth.password import hash_password, verify_password
 from app.services.auth.password_reset import (
@@ -173,11 +175,23 @@ def test_password_reset_updates_user_password(test_db):
     ) is False
 
 
+def _new_family(db, user_id):
+    family = RefreshTokenFamily(
+        user_id=user_id,
+        absolute_expires_at=datetime.now(timezone.utc) + timedelta(days=30),
+    )
+    db.add(family)
+    db.flush()
+    return family
+
+
 def test_password_reset_revokes_all_active_refresh_tokens(test_db):
     user = create_test_user(test_db)
 
     active_token_one = RefreshToken(
         user_id=user.id,
+        family_id=_new_family(test_db, user.id).id,
+        state="active",
         token_hash="test-refresh-token-hash-one",
         expires_at=datetime.now(timezone.utc) + timedelta(days=7),
         is_revoked=False,
@@ -185,6 +199,8 @@ def test_password_reset_revokes_all_active_refresh_tokens(test_db):
 
     active_token_two = RefreshToken(
         user_id=user.id,
+        family_id=_new_family(test_db, user.id).id,
+        state="active",
         token_hash="test-refresh-token-hash-two",
         expires_at=datetime.now(timezone.utc) + timedelta(days=7),
         is_revoked=False,
@@ -289,3 +305,67 @@ def test_inactive_user_cannot_reset_password(test_db):
 
 
 
+# ---------------------------------------------------------------------
+# A reset token used by another request while this one waited
+# ---------------------------------------------------------------------
+# Deterministic on SQLite: the competing reset runs (and commits) in a
+# second session at the point where this request would wait for the
+# user lock. The real concurrent version is in
+# test_refresh_families_postgres.py.
+
+def test_reset_rejects_a_token_used_while_it_waited(test_db, monkeypatch):
+    import app.services.auth.password_reset as password_reset_service
+    from sqlalchemy.orm import Session
+
+    user = create_test_user(test_db)
+    raw_token = create_password_reset_token(test_db, user.id)
+    test_db.commit()
+
+    real_hash_password = password_reset_service.hash_password
+    competing = {"done": False}
+
+    def hash_then_let_the_other_request_finish(password):
+        # Runs after this request's token lookup, before its user lock.
+        if not competing["done"]:
+            competing["done"] = True
+            with Session(bind=test_db.get_bind()) as other:
+                reset_user_password(other, raw_token, "FirstNewPassword789")
+        return real_hash_password(password)
+
+    monkeypatch.setattr(
+        password_reset_service, "hash_password", hash_then_let_the_other_request_finish
+    )
+
+    with Session(bind=test_db.get_bind()) as waiting:
+        with pytest.raises(InvalidPasswordResetTokenError):
+            reset_user_password(waiting, raw_token, "SecondNewPassword789")
+
+    test_db.expire_all()
+    stored = test_db.get(User, user.id)
+    assert verify_password("FirstNewPassword789", stored.hashed_password)
+    assert not verify_password("SecondNewPassword789", stored.hashed_password)
+
+
+def test_validation_rereads_a_token_already_loaded_in_the_session(test_db):
+    from sqlalchemy.orm import Session
+
+    user = create_test_user(test_db)
+    raw_token = create_password_reset_token(test_db, user.id)
+    test_db.commit()
+
+    with Session(bind=test_db.get_bind()) as waiting:
+        # The waiting request already holds the token object, unused.
+        loaded = waiting.scalar(
+            select(PasswordResetToken).where(
+                PasswordResetToken.token_hash == hash_password_reset_token(raw_token)
+            )
+        )
+        assert loaded.used_at is None
+
+        # Another request uses the token and commits.
+        with Session(bind=test_db.get_bind()) as other:
+            reset_user_password(other, raw_token, "FirstNewPassword789")
+
+        with pytest.raises(InvalidPasswordResetTokenError):
+            validate_password_reset_token(waiting, raw_token)
+        assert loaded.used_at is not None  # refreshed by the locked read

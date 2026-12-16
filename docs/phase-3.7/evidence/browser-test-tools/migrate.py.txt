@@ -1,0 +1,24 @@
+import guard
+from pathlib import Path
+print("Scratch database path:", guard.DB_PATH)
+print("Database URL:        ", guard.DB_URL)
+print("Exists before setup:", guard.DB_PATH.exists())
+assert not guard.DB_PATH.exists(), "refusing: database file already exists"
+guard.verify_settings()
+print("Settings verified: scratch SQLite, AI key unset, email key unset, APP_ENV=development")
+import os
+os.chdir(guard.BACKEND)
+from app.core.database import Base, engine
+import app.models  # noqa: F401  registers every table
+assert engine.url.drivername == "sqlite" and Path(engine.url.database).resolve() == guard.DB_PATH
+Base.metadata.create_all(engine)
+from alembic.config import Config
+from alembic import command
+cfg = Config(str(guard.BACKEND / "alembic.ini"))
+command.stamp(cfg, "head")
+from sqlalchemy import text
+with engine.connect() as c:
+    print("Revision:", c.execute(text("select version_num from alembic_version")).scalar())
+    print("database_list:", [tuple(r) for r in c.execute(text("pragma database_list"))])
+    print("Tables:", len(c.execute(text("select name from sqlite_master where type='table'")).all()))
+    print("refresh_token_families columns:", [r[1] for r in c.execute(text("pragma table_info(refresh_token_families)"))])

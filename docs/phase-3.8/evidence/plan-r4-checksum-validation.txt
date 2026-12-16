@@ -1,0 +1,18 @@
+database=careeros_rebuild_test read_only=on
+  ok   change to id changes the checksum
+  ok   change to application_id changes the checksum
+  ok   change to actor_user_id changes the checksum
+  ok   change to application_id_snapshot changes the checksum
+  ok   change to actor_user_id_snapshot changes the checksum
+  ok   change to content_version changes the checksum
+  ok   change to approved_content changes the checksum
+  ok   change to content_hash changes the checksum
+  ok   change to approved_at changes the checksum
+  ok   same JSON with keys in another order (identical JSONB value) gives the same checksum
+  ok   different row sets give different checksums
+  ok   moving characters between adjacent text fields changes the checksum
+  ok   NULL is distinct from any value
+  ok   no rows gives sha256 of empty input
+  ok   real orphan query runs on the test schema (count=0)
+15/15 passed
+transaction rolled back; connection closed

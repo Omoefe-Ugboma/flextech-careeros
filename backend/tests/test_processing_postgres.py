@@ -8,8 +8,10 @@ session (and connection) for every concurrent operation.
 Opt-in: they run only when TEST_DATABASE_URL is set, e.g. to the
 dedicated ``careeros_rebuild_test`` database in the rebuild container.
 Safety checks refuse anything that is not a PostgreSQL database whose
-name ends in ``_test`` and differs from the development database. The
-schema is dropped and rebuilt with the Alembic migrations on every run.
+name ends in ``_test`` and differs from the development database. Before
+every test, schema public is dropped and rebuilt with the Alembic
+migrations, behind fail-closed prerequisite checks (tests/pg_cleanup.py);
+nothing is truncated, because the audit tables refuse TRUNCATE.
 
 Only synthetic test data is used.
 """
@@ -22,6 +24,7 @@ from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
+from alembic.script import ScriptDirectory
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, inspect, select, text
 from sqlalchemy.engine import make_url
@@ -43,6 +46,8 @@ from app.services.auth.token import create_access_token
 from app.services.cv import processing as cv_processing
 from app.services.job_description import processing as job_processing
 from app.services.processing import claims
+
+import pg_cleanup
 
 
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
@@ -101,20 +106,63 @@ def columns(engine, table):
     return {column["name"] for column in inspect(engine).get_columns(table)}
 
 
-@pytest.fixture(scope="module")
-def pg_engine():
+def migration_head() -> str:
+    return ScriptDirectory.from_config(alembic_config(None)).get_current_head()
+
+
+# Prerequisites recorded before the first rebuild of the test session
+# (Phase 3.8 §4): extensions, owner and privileges of schema public,
+# settings, default privileges. Kept per database name.
+_BASELINES: dict[str, pg_cleanup.Inventory] = {}
+
+
+def rebuild_test_schema(engine) -> None:
+    """
+    Drop and rebuild schema public with the migrations (fail-closed).
+
+    The audit tables refuse TRUNCATE, so tests start from a freshly
+    migrated schema instead of emptied tables. Identity checks run
+    before every rebuild; any refusal stops the run before anything is
+    dropped. See tests/pg_cleanup.py.
+    """
+
     database = assert_safe_test_database(TEST_DATABASE_URL)
-    engine = create_engine(TEST_DATABASE_URL, pool_size=10, max_overflow=5)
 
     with engine.begin() as connection:
         actual = connection.execute(text("SELECT current_database()")).scalar()
         if actual != database:
             pytest.exit("Connected to an unexpected database.", returncode=2)
 
-        connection.execute(text("DROP SCHEMA public CASCADE"))
-        connection.execute(text("CREATE SCHEMA public"))
+        if database not in _BASELINES:
+            baseline = pg_cleanup.read_inventory(connection)
+            refusals = pg_cleanup.check_prerequisites(baseline)
+            if refusals:
+                pytest.exit(
+                    "PostgreSQL clean-up refused before dropping anything: " + "; ".join(refusals),
+                    returncode=2,
+                )
+            _BASELINES[database] = baseline
 
-    run_alembic(engine, command.upgrade, "head")
+        try:
+            pg_cleanup.rebuild_public(
+                connection,
+                expected_database=database,
+                baseline=_BASELINES[database],
+                upgrade=lambda c: command.upgrade(alembic_config(c), "head"),
+                head=migration_head(),
+            )
+        except pg_cleanup.CleanupRefused as error:
+            pytest.exit(str(error), returncode=2)
+
+
+@pytest.fixture(scope="module")
+def pg_engine():
+    assert_safe_test_database(TEST_DATABASE_URL)
+    engine = create_engine(TEST_DATABASE_URL, pool_size=10, max_overflow=5)
+
+    # Tests that use only pg_engine still need a migrated schema; it is
+    # built by the same checked rebuild as every test's clean-up.
+    rebuild_test_schema(engine)
 
     yield engine
 
@@ -123,12 +171,9 @@ def pg_engine():
 
 @pytest.fixture
 def pg(pg_engine):
-    """Empty tables before each test; returns a session factory."""
+    """Rebuild a fresh, migrated schema before each test; returns a session factory."""
 
-    tables = ", ".join(table.name for table in Base.metadata.sorted_tables)
-
-    with pg_engine.begin() as connection:
-        connection.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
+    rebuild_test_schema(pg_engine)
 
     return sessionmaker(bind=pg_engine, autoflush=False)
 

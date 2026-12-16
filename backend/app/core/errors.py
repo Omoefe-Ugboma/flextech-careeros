@@ -71,6 +71,7 @@ class AppError(Exception):
     status_code: int = 400
     code: str = "bad_request"
     message: str = "The request could not be processed."
+    headers: dict[str, str] | None = None
 
     def __init__(
         self,
@@ -78,6 +79,7 @@ class AppError(Exception):
         *,
         status_code: int | None = None,
         code: str | None = None,
+        headers: dict[str, str] | None = None,
     ) -> None:
         if message is not None:
             self.message = message
@@ -85,6 +87,8 @@ class AppError(Exception):
             self.status_code = status_code
         if code is not None:
             self.code = code
+        if headers is not None:
+            self.headers = headers
 
         super().__init__(self.message)
 
@@ -191,7 +195,9 @@ async def app_error_handler(request: Request, exc: AppError) -> Response:
         },
     )
 
-    return _error_response(request, exc.status_code, exc.code, exc.message)
+    return _error_response(
+        request, exc.status_code, exc.code, exc.message, headers=exc.headers
+    )
 
 
 async def configuration_error_handler(

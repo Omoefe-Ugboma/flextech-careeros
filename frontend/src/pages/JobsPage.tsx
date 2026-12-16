@@ -38,6 +38,22 @@ function activeApplicationsByJob(
   return byJob;
 }
 
+// A 404 for the candidate profile or its CVs means the user hasn't
+// created a profile yet: a normal state for a new account, not a failure.
+async function dataOrIfNotFound<T>(
+  request: Promise<{ data: T }>,
+  notFound: T,
+): Promise<T> {
+  try {
+    return (await request).data;
+  } catch (err) {
+    if (axios.isAxiosError(err) && err.response?.status === 404) {
+      return notFound;
+    }
+    throw err;
+  }
+}
+
 export default function JobsPage() {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [candidate, setCandidate] = useState<Candidate | null>(null);
@@ -72,23 +88,29 @@ export default function JobsPage() {
 
     const [
       jobsResponse,
-      candidateResponse,
-      cvsResponse,
+      currentCandidate,
+      cvs,
       matchesResponse,
     ] = await Promise.all([
       api.get<Job[]>("/api/v1/jobs"),
-      api.get<Candidate>("/api/v1/candidates/me"),
-      api.get<CVDocument[]>("/api/v1/candidates/me/cvs"),
+      dataOrIfNotFound<Candidate | null>(
+        api.get<Candidate>("/api/v1/candidates/me"),
+        null,
+      ),
+      dataOrIfNotFound<CVDocument[]>(
+        api.get<CVDocument[]>("/api/v1/candidates/me/cvs"),
+        [],
+      ),
       api.get<CandidateJobMatchResponse[]>(
         "/api/v1/candidate-job-matches",
       ),
     ]);
 
     setJobs(jobsResponse.data);
-    setCandidate(candidateResponse.data);
+    setCandidate(currentCandidate);
 
     const selectedCV =
-      cvsResponse.data.find(
+      cvs.find(
         (document) =>
           document.is_active &&
           document.review_status === "approved",
@@ -268,6 +290,14 @@ export default function JobsPage() {
               <span className="jobs-cv-ready">
                 Active and approved
               </span>
+            </>
+          ) : !isLoading && !error && !candidate ? (
+            <>
+              <p>
+                Create your candidate profile first, then upload and
+                approve a CV to match with jobs.
+              </p>
+              <Link to="/profile">Go to My Profile</Link>
             </>
           ) : (
             <>

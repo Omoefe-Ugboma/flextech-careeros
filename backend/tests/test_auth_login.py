@@ -3,6 +3,7 @@ import pytest
 
 from app.models.user import User
 from app.schemas.auth import UserLogin
+from app.services.auth.refresh import start_session
 from app.services.auth.login import (
     authenticate_user,
     InvalidCredentialsError,
@@ -44,14 +45,17 @@ def test_successful_login_returns_user_and_access_token(test_db):
         password="StrongPassword123",
     )
 
-    authenticated_user, token = authenticate_user(
+    authenticated_user, verified_hash = authenticate_user(
         test_db,
         login_data,
     )
 
     assert authenticated_user.id == user.id
     assert authenticated_user.email == user.email
+    assert verified_hash == user.hashed_password
 
+    # The access token is issued by start_session (Phase 3.7).
+    token, _ = start_session(test_db, user.id, verified_hash)
     payload = decode_access_token(token)
 
     assert payload["sub"] == str(user.id)

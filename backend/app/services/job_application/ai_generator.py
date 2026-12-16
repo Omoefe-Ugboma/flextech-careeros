@@ -24,7 +24,8 @@ from typing import Any
 from app.core.config import settings
 from app.integrations.openai_client import (
     InvalidAIResponseError,
-    call_with_deadline,
+    call_with_deadline,  # noqa: F401  (kept for importers)
+    parse_structured,
     get_openai_client,
 )
 from app.schemas.application_generation import ApplicationGenerationOutput
@@ -145,20 +146,17 @@ def generate_application_content(
     client = get_openai_client()
     messages = build_messages(cv_input, job_input)
 
-    # One attempt; call_with_deadline handles retries and the overall
-    # deadline, and passes the timeout for this attempt.
-    def parse(timeout):
-        return client.responses.parse(
-            model=settings.OPENAI_MODEL,
-            input=messages,
-            text_format=ApplicationGenerationOutput,
-            timeout=timeout,
-        )
-
-    response = call_with_deadline(parse, operation="application_generation")
-    result = response.output_parsed
-
-    if result is None:
-        raise InvalidAIResponseError("AI could not prepare application content.")
-
-    return result
+    # parse_structured (Phase 4.1): input limit, store=False, output cap,
+    # allowlisted usage logging. Every attempt may be billed, so a
+    # candidate's generation is not retried unless
+    # OPENAI_GENERATION_MAX_RETRIES allows it (default 0).
+    return parse_structured(
+        client,
+        operation="application_generation",
+        model=settings.generation_model,
+        messages=messages,
+        text_format=ApplicationGenerationOutput,
+        max_output_tokens=settings.OPENAI_GENERATION_MAX_OUTPUT_TOKENS,
+        empty_message="AI could not prepare application content.",
+        max_retries=settings.OPENAI_GENERATION_MAX_RETRIES,
+    )

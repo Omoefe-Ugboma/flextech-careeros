@@ -6,9 +6,9 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.models.password_reset_token import PasswordResetToken
-from app.models.refresh_token import RefreshToken
 from app.models.user import User
 from app.services.auth.password import hash_password
+from app.services.auth.refresh import revoke_user_sessions
 
 PASSWORD_RESET_TOKEN_EXPIRE_MINUTES = 30
 
@@ -62,10 +62,16 @@ def validate_password_reset_token(
 
     token_hash = hash_password_reset_token(raw_token)
 
+    # populate_existing: if the token object is already in this
+    # session (loaded before the caller waited for a lock), overwrite it
+    # with the row as committed now. Without it SQLAlchemy returns the
+    # cached object unchanged, so a token another request used while
+    # this one waited would still look unused.
     token_record = db.scalar(
         select(PasswordResetToken)
         .where(PasswordResetToken.token_hash == token_hash)
         .with_for_update()
+        .execution_options(populate_existing=True)
     )
 
     if token_record is None:
@@ -96,32 +102,47 @@ def reset_user_password(
     new_password: str,
 ) -> None:
     """
-    Reset a user's password and revoke all active refresh tokens.
+    Reset a user's password and revoke all of the user's sessions.
 
-    All database changes are committed atomically.
+    The new password, the used reset token, the other reset tokens and
+    every session revocation are committed together, or not at all.
     """
 
     try:
-        # Read the token first without acquiring a row lock.
-        # We only need its user_id to determine which user to lock.
+        # Read the token's user_id first, without a lock, to know which
+        # user to lock. A column, not the ORM object: a token object
+        # loaded now would be stale after the lock wait below.
         token_hash = hash_password_reset_token(raw_token)
 
-        token_record = db.scalar(
-            select(PasswordResetToken).where(
+        token_user_id = db.scalar(
+            select(PasswordResetToken.user_id).where(
                 PasswordResetToken.token_hash == token_hash
             )
         )
 
-        if token_record is None:
+        if token_user_id is None:
             raise InvalidPasswordResetTokenError(
                 "Invalid password reset token."
             )
 
-        # Lock the user row first.
+        # Hash the new password (slow, Argon2) before taking any lock, so
+        # a sign-in waiting on the user row never waits for the hash.
+        new_password_hash = hash_password(new_password)
+
+        # Lock the user row first. FOR NO KEY UPDATE (PostgreSQL), not
+        # FOR UPDATE: it still serialises with a sign-in's FOR SHARE,
+        # another reset and a user deletion, but not with the KEY SHARE
+        # lock a foreign-key check takes. A refresh that holds its family
+        # lock inserts a token referencing users.id; with FOR UPDATE here
+        # that insert would wait for this reset while this reset waits for
+        # the family lock: a deadlock.
+        # populate_existing: use the row as committed after the wait,
+        # even if the caller's session already held this user.
         user = db.scalar(
             select(User)
-            .where(User.id == token_record.user_id)
-            .with_for_update()
+            .where(User.id == token_user_id)
+            .with_for_update(key_share=True)
+            .execution_options(populate_existing=True)
         )
 
         if user is None or not user.is_active:
@@ -129,8 +150,9 @@ def reset_user_password(
                 "Invalid password reset token."
             )
 
-        # Now lock and validate the reset token.
-        # This checks whether it has expired or already been used.
+        # Now lock and validate the reset token, re-read under the lock.
+        # This checks whether it has expired or already been used,
+        # including by a request that finished while this one waited.
         token_record = validate_password_reset_token(
             db,
             raw_token,
@@ -142,7 +164,7 @@ def reset_user_password(
             )
         
         # Update the password using the existing Argon2 service.
-        user.hashed_password = hash_password(new_password)
+        user.hashed_password = new_password_hash
 
         # Mark the reset token as used.
         now = datetime.now(timezone.utc)
@@ -159,14 +181,11 @@ def reset_user_password(
             .values(used_at=now)
         )
 
-        # Revoke every active refresh token belonging to this user.
-        db.query(RefreshToken).filter(
-            RefreshToken.user_id == user.id,
-            RefreshToken.is_revoked.is_(False),
-        ).update(
-            {RefreshToken.is_revoked: True},
-            synchronize_session=False,
-        )
+        # Revoke every session (family) of this user, with its tokens.
+        # The families are locked after the user row (lock order: user,
+        # then families), so a sign-in that committed before this point
+        # has its family revoked too.
+        revoke_user_sessions(db, user.id, "password_reset")
 
         db.commit()
 

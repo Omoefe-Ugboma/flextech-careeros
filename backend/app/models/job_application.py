@@ -25,9 +25,25 @@ class JobApplication(Base):
     Two separate lifecycles, as on CV documents:
 
     * ``status`` (candidate): draft, approved, withdrawn (final).
-    * ``processing_status`` (AI generation): not_started, pending,
-      generated, generation_failed. The claim columns below belong to
-      it and follow app.services.processing.claims.
+    * ``processing_status`` (AI generation; see
+      app.services.job_application.generation):
+
+      - not_started: never generated.
+      - pending: a candidate-requested generation is running (claimed).
+        Approve, edit and withdraw are refused; status and the current
+        approval are left unchanged until a result is saved.
+      - generated: new content was saved (status becomes draft and any
+        current approval is cleared in the same transaction).
+      - generation_failed: the AI call or the content checks failed;
+        nothing new was saved and the generation stays counted.
+      - generation_interrupted: the generation was abandoned (found by
+        crash recovery, which never calls the AI again) or its result
+        could not be saved; nothing new was saved, content and approval
+        are unchanged, and the generation was given back (generation_count
+        reduced by one, exactly once).
+
+      The claim columns below belong to it and follow
+      app.services.processing.claims.
     """
 
     __tablename__ = "job_applications"
@@ -73,7 +89,8 @@ class JobApplication(Base):
 
     job_description_id: Mapped[int] = mapped_column(
         Integer,
-        ForeignKey("job_descriptions.id", ondelete="CASCADE"),
+        # RESTRICT (Phase 3.8): a job with applications can't be deleted.
+        ForeignKey("job_descriptions.id", ondelete="RESTRICT"),
         nullable=False,
         index=True,
     )
@@ -111,8 +128,10 @@ class JobApplication(Base):
         nullable=False,
     )
 
-    # Generations the candidate has started (the limit is enforced
-    # when generation is requested).
+    # Generations counted against the candidate's limit (enforced when
+    # generation is requested). An interrupted generation is given back,
+    # so this is an allowance count, not a unique attempt identifier:
+    # the generation_number recorded on events can repeat after a refund.
     generation_count: Mapped[int] = mapped_column(
         Integer,
         default=0,

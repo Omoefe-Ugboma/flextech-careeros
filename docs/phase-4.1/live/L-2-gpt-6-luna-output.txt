@@ -1,0 +1,21 @@
+database: scratch SQLite l2-luna-live.sqlite3 (verified)
+model: gpt-6-luna, max_output_tokens: 16000
+
+CV 1: cv1-bsc-computer-science.docx
+  HTTP 201, processing_status=processed, provider calls=1, request bytes=5731, model=gpt-6-luna, max_output_tokens=16000, store=False
+  education: qualification='BSc (Hons) Computer Science', field_of_study='Computer Science', institution='University of Northfield'
+  name='Alex Synthetic', skills=6, jobs=2, certifications=0
+
+CV 2: cv2-degree-no-subject.docx
+  HTTP 201, processing_status=processed, provider calls=1, request bytes=5622, model=gpt-6-luna, max_output_tokens=16000, store=False
+  education: qualification="Bachelor's degree", field_of_study=None, institution='University of Southvale'
+  name='Jordan Placeholder', skills=4, jobs=1, certifications=0
+
+CV 3: cv3-ordinary.docx
+  HTTP 201, processing_status=processed, provider calls=1, request bytes=5778, model=gpt-6-luna, max_output_tokens=16000, store=False
+  education: qualification='MSc Data Science', field_of_study='Data Science', institution='University of Eastbrook'
+  education: qualification='BA Economics', field_of_study='Economics', institution='University of Westmoor'
+  name='Sam Example', skills=5, jobs=2, certifications=1
+
+total provider calls: 3 (limit 3)
+exit 0

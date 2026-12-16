@@ -30,24 +30,29 @@ commit and re-checks its WHERE clause against the new row version.
 
 A record whose old owner is still alive (it was only slow) loses its
 claim: its later writes carry the old token, match nothing, and are
-discarded as stale. Recovery is therefore at-least-once: work may be
-repeated (and an AI call paid for twice), but results never overwrite
-newer ones.
+discarded as stale. Recovery of CV and job extraction is therefore
+at-least-once: work may be repeated (and an AI call paid for twice),
+but results never overwrite newer ones. Application generation is
+never repeated (see below).
 
 Recovery resumes at the stage the record stopped in:
 
     CV  uploaded        -> text extraction, then AI   (final: failed)
     CV  text_extracted  -> AI, using the stored text  (final: extraction_failed)
     job pending         -> AI                         (final: extraction_failed)
-    application pending -> AI, using the stored snapshots
-                                                      (final: generation_failed)
+    application pending -> NO AI call: finalised at once as
+                           generation_interrupted, the generation given
+                           back (app.services.job_application.generation
+                           .finalize_interrupted)
 
 Records that finished (processed, failed, extraction_failed) have no
 claim and are never touched. Recovery changes processing columns only:
-never review status, approved data, ownership or consent. A recovered
-application generation never changes generation_count (only candidate
-requests count), and giving one up never changes its content,
-content_version or approval history.
+never review status, approved data, ownership or consent. An
+interrupted application generation is a paid call the candidate asked
+for, so it is never re-run automatically: it is finalised (the
+generation given back, exactly once, and an event recorded) and the
+candidate decides whether to generate again. Its content,
+content_version, status and approval are never changed.
 """
 
 import logging
@@ -69,7 +74,10 @@ from app.models.cv_document import CVDocument
 from app.models.job_application import JobApplication
 from app.models.job_description import JobDescription
 from app.services.cv.processing import run_cv_ai_extraction, run_cv_processing
-from app.services.job_application.generation import run_application_generation
+from app.services.job_application.generation import (
+    INTERRUPTED_ABANDONED,
+    finalize_interrupted,
+)
 from app.services.job_description.processing import (
     run_job_description_extraction,
 )
@@ -89,7 +97,12 @@ class Stage:
     operation: str
     # Columns the resumed work needs, read by the reclaim statement.
     inputs: tuple
-    resume: Callable[[Session, int, str, Any], None]
+    resume: Callable[[Session, int, str, Any], None] | None
+    # When set, an abandoned record is finalised by this function
+    # instead of being reclaimed and resumed (no work is repeated).
+    # It receives the as-read WHERE conditions and returns whether it
+    # finalised the record.
+    finalize_abandoned: Callable[[Session, int, list], bool] | None = None
 
 
 def _resume_cv_uploaded(db: Session, record_id: int, token: str, row) -> None:
@@ -119,14 +132,9 @@ def _resume_job_pending(db: Session, record_id: int, token: str, row) -> None:
     )
 
 
-def _resume_application_pending(db: Session, record_id: int, token: str, row) -> None:
-    run_application_generation(
-        db,
-        record_id,
-        token,
-        row.cv_snapshot,
-        row.job_snapshot,
-        candidate_id=row.candidate_id,
+def _finalize_application_pending(db: Session, record_id: int, guard: list) -> bool:
+    return finalize_interrupted(
+        db, record_id, reason=INTERRUPTED_ABANDONED, guard=guard
     )
 
 
@@ -158,14 +166,11 @@ STAGES = (
     Stage(
         model=JobApplication,
         status="pending",
-        final_status="generation_failed",
+        final_status="generation_interrupted",
         operation="application_generation",
-        inputs=(
-            JobApplication.cv_snapshot,
-            JobApplication.job_snapshot,
-            JobApplication.candidate_id,
-        ),
-        resume=_resume_application_pending,
+        inputs=(),
+        resume=None,
+        finalize_abandoned=_finalize_application_pending,
     ),
 )
 
@@ -360,6 +365,19 @@ def recover_record(
 
     context = _log_context(candidate, utc_now())
     check_cancelled()
+
+    if candidate.stage.finalize_abandoned is not None:
+        # Never repeated: finalised as found (no attempt limit applies).
+        if not candidate.stage.finalize_abandoned(
+            db, candidate.record_id, _exactly_as_read(candidate, cutoff)
+        ):
+            return "skipped"
+
+        logger.warning(
+            "Processing abandoned, finalised without retry",
+            extra={**context, "final_status": candidate.stage.final_status},
+        )
+        return "finalized"
 
     if candidate.attempts >= max_attempts:
         # The last allowed attempt was abandoned: no further attempt.

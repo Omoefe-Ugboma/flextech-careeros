@@ -1,0 +1,11 @@
+"""Prints the scratch server's request records since a time mark, one line each."""
+import json, sys, urllib.request
+since = float(sys.argv[1]) if len(sys.argv) > 1 else -1
+events = json.loads(urllib.request.urlopen(f"http://127.0.0.1:8765/__scratch/events?since={since}").read())
+for e in events:
+    if "control" in e:
+        print(f'{e["t"]:8.2f}  control {e["control"]} {e.get("target","")} {e.get("name","")} {e.get("seconds","")} {e.get("families","")}')
+        continue
+    extra = " ".join(f"{k}={e[k]}" for k in ("status", "bearer_sub", "cookie", "set_cookie", "mode") if e.get(k) is not None)
+    print(f'{e["t"]:8.2f}  {e.get("phase",""):9} {e["method"]:4} {e["path"].replace("/api/v1",""):28} {extra}')
+print("last t:", events[-1]["t"] if events else since)

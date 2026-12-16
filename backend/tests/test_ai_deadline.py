@@ -309,3 +309,80 @@ def test_deadline_failure_is_logged_with_the_deadline(log_capture):
     assert record["failure_reason"] == "deadline_exceeded"
     assert record["level"] == "WARNING"
     assert record["deadline_seconds"] == 132.0
+
+
+# ---------------------------------------------------------------------
+# Retry limits per operation (Phase 3.9): a candidate's generation is
+# not retried by default; extraction keeps OPENAI_MAX_RETRIES.
+# ---------------------------------------------------------------------
+
+class CountingClient:
+    """A stand-in OpenAI client whose every call fails retryably."""
+
+    def __init__(self):
+        self.calls = 0
+        outer = self
+
+        class Responses:
+            def parse(self, **kwargs):
+                outer.calls += 1
+                raise timeout_error()
+
+        self.responses = Responses()
+
+
+def test_generation_retry_default_is_zero():
+    assert settings.OPENAI_GENERATION_MAX_RETRIES == 0
+
+
+def test_explicit_retry_limit_overrides_the_default(clock):
+    call = ScriptedCall(timeout_error(), "never reached")
+
+    with pytest.raises(openai.APITimeoutError):
+        call_with_deadline(call, operation="test", max_retries=0)
+
+    assert call.attempts == 1
+    assert clock.sleeps == []
+
+
+def test_candidate_generation_makes_one_provider_call_by_default(clock, monkeypatch):
+    from app.services.job_application import ai_generator
+
+    client = CountingClient()
+    monkeypatch.setattr(ai_generator, "get_openai_client", lambda: client)
+
+    with pytest.raises(openai.APITimeoutError):
+        ai_generator.generate_application_content({"cv": {}}, {"job_title": "Synthetic"})
+
+    assert client.calls == 1
+
+
+def test_candidate_generation_retry_can_be_enabled_explicitly(clock, monkeypatch):
+    from app.services.job_application import ai_generator
+
+    client = CountingClient()
+    monkeypatch.setattr(ai_generator, "get_openai_client", lambda: client)
+    monkeypatch.setattr(settings, "OPENAI_GENERATION_MAX_RETRIES", 1)
+
+    with pytest.raises(openai.APITimeoutError):
+        ai_generator.generate_application_content({"cv": {}}, {"job_title": "Synthetic"})
+
+    assert client.calls == 2
+
+
+@pytest.mark.parametrize("module, function, argument", [
+    ("app.services.cv.ai_extractor", "extract_candidate_information", "Synthetic CV text."),
+    ("app.services.job_description.ai_extractor", "extract_job_requirements", "Synthetic job."),
+])
+def test_extraction_keeps_its_retry(clock, monkeypatch, module, function, argument):
+    import importlib
+
+    extractor = importlib.import_module(module)
+    client = CountingClient()
+    monkeypatch.setattr(extractor, "get_openai_client", lambda: client)
+    assert settings.OPENAI_MAX_RETRIES == 1
+
+    with pytest.raises(openai.APITimeoutError):
+        getattr(extractor, function)(argument)
+
+    assert client.calls == 2
