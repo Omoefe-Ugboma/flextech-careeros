@@ -1,0 +1,73 @@
+.employer-page {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 24px 16px 48px;
+  text-align: left;
+}
+
+.employer-nav {
+  margin-bottom: 8px;
+}
+
+.employer-card {
+  border: 1px solid #d0d5dd;
+  border-radius: 8px;
+  padding: 16px 20px;
+  margin: 16px 0;
+}
+
+.employer-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 14px;
+  font-weight: 600;
+}
+
+.employer-field input,
+.employer-field select,
+.employer-field textarea {
+  font: inherit;
+  font-weight: 400;
+  padding: 8px;
+}
+
+.employer-hint,
+.employer-meta {
+  color: #555e6b;
+  font-size: 0.9rem;
+  font-weight: 400;
+}
+
+.employer-field-error,
+.employer-error {
+  color: #b42318;
+  font-weight: 400;
+}
+
+.employer-message {
+  color: #067647;
+}
+
+.employer-jobs {
+  list-style: none;
+  padding: 0;
+}
+
+.employer-extracted {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+}
+
+.employer-extracted dt {
+  font-weight: 600;
+}
+
+.employer-extracted dd {
+  margin: 0;
+}
+
+.employer-page button + button {
+  margin-left: 8px;
+}

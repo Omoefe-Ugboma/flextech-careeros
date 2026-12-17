@@ -22,6 +22,7 @@ from app.api.candidate_access import router as candidate_access_router
 from app.api.jobs import router as jobs_router
 from app.api.admin import router as admin_router
 from app.api.job_applications import router as job_applications_router
+from app.api.workspace import router as workspace_router
 from app.services.processing.recovery import RecoveryWorker
 
 
@@ -92,6 +93,7 @@ app.include_router(candidate_access_router)
 app.include_router(jobs_router)
 app.include_router(admin_router)
 app.include_router(job_applications_router)
+app.include_router(workspace_router)
 
 @app.get("/")
 def root():

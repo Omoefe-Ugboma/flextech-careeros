@@ -1,0 +1,163 @@
+{
+  "_note": "Synthetic demo data only. Fictional people and companies; example.com addresses; 555 phone numbers.",
+  "candidate_cv": {
+    "certifications": [],
+    "education": [
+      {
+        "end_date": "2019",
+        "field_of_study": "Computer Science",
+        "institution": "University of Northfield",
+        "qualification": "BSc (Hons) Computer Science",
+        "start_date": "2016"
+      }
+    ],
+    "email": "alex.synthetic@example.com",
+    "full_name": "Alex Synthetic",
+    "location": "Manchester, UK",
+    "phone": "+44 20 5555 0101",
+    "professional_headline": null,
+    "professional_summary": "Backend developer with five years of Python experience building REST APIs.",
+    "projects": [],
+    "skills": [
+      "Python",
+      "FastAPI",
+      "Django",
+      "PostgreSQL",
+      "Docker",
+      "Git"
+    ],
+    "work_experience": [
+      {
+        "company": "Example Widgets Ltd",
+        "end_date": "present",
+        "job_title": "Software Engineer",
+        "location": null,
+        "responsibilities": [
+          "Built FastAPI services and PostgreSQL schemas."
+        ],
+        "start_date": "2021"
+      },
+      {
+        "company": "Sample Systems Ltd",
+        "end_date": "2021",
+        "job_title": "Junior Developer",
+        "location": null,
+        "responsibilities": [
+          "Maintained Django applications."
+        ],
+        "start_date": "2019"
+      }
+    ]
+  },
+  "cv_original_filename": "alex-synthetic-cv.docx",
+  "jobs": [
+    {
+      "company_name": "Demo Widgets Ltd",
+      "extracted_data": {
+        "employment_type": "Full-time, permanent",
+        "experience_requirement": "at least 3 years of professional backend development",
+        "preferred_skills": [
+          "Docker",
+          "Experience with AWS"
+        ],
+        "qualifications": [
+          "BSc in Computer Science or a related subject, or equivalent experience."
+        ],
+        "required_skills": [
+          "Python",
+          "FastAPI or Django",
+          "PostgreSQL",
+          "Git"
+        ],
+        "responsibilities": [
+          "Design and maintain REST APIs that power the order management platform, working closely with product and frontend teams.",
+          "Build and maintain FastAPI services and PostgreSQL schemas.",
+          "Write automated tests and review pull requests.",
+          "Monitor production services and improve their reliability."
+        ]
+      },
+      "job_title": "Backend Python Engineer",
+      "location": "Manchester, UK (hybrid)",
+      "original_description": "Backend Python Engineer - Example Widgets Ltd (synthetic posting)\nLocation: Manchester, UK (hybrid, 2 days in office)\nEmployment type: Full-time, permanent\n\nAbout the role\nYou will design and maintain REST APIs that power our order management platform, working closely with product and frontend teams.\n\nResponsibilities\n- Build and maintain FastAPI services and PostgreSQL schemas.\n- Write automated tests and review pull requests.\n- Monitor production services and improve their reliability.\n\nRequired skills\n- Python\n- FastAPI or Django\n- PostgreSQL\n- Git\n\nNice to have\n- Docker\n- Experience with AWS\n\nExperience: at least 3 years of professional backend development.\nQualifications: BSc in Computer Science or a related subject, or equivalent experience.\n"
+    },
+    {
+      "company_name": "Demo Widgets Ltd",
+      "extracted_data": {
+        "employment_type": "Fixed-term, 12 months, 4 days per week.",
+        "experience_requirement": "2+ years in an analytics role.",
+        "preferred_skills": [
+          "Python (pandas).",
+          "Microsoft Certified: Power BI Data Analyst Associate."
+        ],
+        "qualifications": [
+          "A bachelor's or master's degree in a numerate subject."
+        ],
+        "required_skills": [
+          "Strong SQL.",
+          "Power BI or a similar BI tool.",
+          "Excel, including pivot tables."
+        ],
+        "responsibilities": [
+          "Build and maintain Power BI dashboards for weekly trading reviews.",
+          "Write SQL queries against the sales data warehouse.",
+          "Present findings to non-technical stakeholders."
+        ]
+      },
+      "job_title": "Data Analyst",
+      "location": "Leeds, UK (remote)",
+      "original_description": "Data Analyst (12-month contract) - Fictional Retail plc (synthetic posting)\nLocation: Bristol, UK\n\nFictional Retail plc is looking for a data analyst to turn store and supply-chain data into clear reporting for regional managers.\n\nWhat you will do\n- Build and maintain Power BI dashboards for weekly trading reviews.\n- Write SQL queries against the sales data warehouse.\n- Present findings to non-technical stakeholders.\n\nWhat we are looking for\n- Strong SQL.\n- Power BI or a similar BI tool.\n- Excel, including pivot tables.\n- 2+ years in an analytics role.\n- A bachelor's or master's degree in a numerate subject.\n\nDesirable\n- Python (pandas).\n- Microsoft Certified: Power BI Data Analyst Associate.\n\nContract: fixed-term, 12 months, 4 days per week.\n"
+    },
+    {
+      "job_title": "Junior Full-Stack Developer",
+      "location": "London, UK (hybrid)",
+      "original_description": "Junior Full-Stack Developer - Demo Widgets Ltd (synthetic posting)\nJoin a small product team building internal tools with React and Python.\n\nRequired skills\n- JavaScript or TypeScript\n- React\n- Strong Python.\n- Git\n\nNice to have\n- Docker\n- Experience with PostgreSQL\n\nExperience: at least 1 year of software development, including placements.\nQualifications: A degree in a numerate subject, or equivalent experience.\n",
+      "extracted_data": {
+        "employment_type": "Full-time, permanent",
+        "experience_requirement": "at least 1 year of software development, including placements",
+        "preferred_skills": [
+          "Docker",
+          "Experience with PostgreSQL"
+        ],
+        "qualifications": [
+          "A degree in a numerate subject, or equivalent experience."
+        ],
+        "required_skills": [
+          "JavaScript or TypeScript",
+          "React",
+          "Strong Python.",
+          "Git"
+        ],
+        "responsibilities": [
+          "Build internal tools with React and Python.",
+          "Write tests and take part in code review."
+        ]
+      }
+    },
+    {
+      "job_title": "Platform Engineer",
+      "location": "Manchester, UK (on-site)",
+      "original_description": "Platform Engineer - Demo Widgets Ltd (synthetic posting)\nRun and improve the platform our services are deployed on.\n\nRequired skills\n- Docker\n- Kubernetes (k8s)\n- 3+ years of Linux administration\n- CI/CD\n\nNice to have\n- AWS or Google Cloud\n- Python\n\nExperience: at least 3 years in an infrastructure or DevOps role.\nQualifications: Relevant degree or equivalent experience.\n",
+      "extracted_data": {
+        "employment_type": "Full-time, permanent",
+        "experience_requirement": "at least 3 years in an infrastructure or DevOps role",
+        "preferred_skills": [
+          "AWS or Google Cloud",
+          "Python"
+        ],
+        "qualifications": [
+          "Relevant degree or equivalent experience."
+        ],
+        "required_skills": [
+          "Docker",
+          "Kubernetes (k8s)",
+          "3+ years of Linux administration",
+          "CI/CD"
+        ],
+        "responsibilities": [
+          "Operate container platforms.",
+          "Automate build and release pipelines."
+        ]
+      }
+    }
+  ]
+}

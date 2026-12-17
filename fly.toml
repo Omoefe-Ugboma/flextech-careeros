@@ -1,0 +1,64 @@
+# Fly.io configuration for the CareerOS demo (synthetic data only until
+# P-0 is signed off). Secrets are never written here: set them with
+# `fly secrets set` (see docs/deployment/fly-neon-guide.md).
+#
+# Change `app` to the name you create with `fly apps create`.
+app = "careeros-demo"
+primary_region = "lhr"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[deploy]
+  # Runs on a temporary machine before each release. Uses
+  # ALEMBIC_DATABASE_URL (owner role) when set, else DATABASE_URL.
+  release_command = "alembic upgrade head"
+  strategy = "immediate"
+
+[env]
+  APP_ENV = "production"
+  COOKIE_SECURE = "true"
+  # Approved production configuration (docs/phase-4.1/production-configuration.md).
+  OPENAI_MODEL = "gpt-6-luna"
+  OPENAI_EXTRACTION_MODEL = "gpt-6-luna"
+  OPENAI_GENERATION_MODEL = "gpt-6-luna"
+  OPENAI_EXTRACTION_MAX_OUTPUT_TOKENS = "6000"
+  OPENAI_GENERATION_MAX_OUTPUT_TOKENS = "4000"
+  OPENAI_MAX_INPUT_TOKENS = "40000"
+  OPENAI_MAX_CV_CHARS = "32000"
+  OPENAI_MAX_JOB_CHARS = "30000"
+  OPENAI_MAX_RETRIES = "1"
+  OPENAI_GENERATION_MAX_RETRIES = "0"
+  # Demo only: create the synthetic demo accounts and jobs at start-up
+  # (idempotent; needs the DEMO_PASSWORD secret). Remove for real use.
+  DEMO_SEED = "true"
+  # One small machine: keep AI concurrency modest.
+  OPENAI_MAX_CONCURRENT_CALLS = "2"
+  # Set both to your public address (https://<app>.fly.dev or your domain).
+  FRONTEND_URL = "https://careeros-demo.fly.dev"
+  CORS_ORIGINS = "https://careeros-demo.fly.dev"
+
+[[mounts]]
+  source = "careeros_storage"
+  destination = "/app/backend/storage"
+  initial_size = "1gb"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Stop when idle to stay inside the free monthly allowance; the first
+  # request after idling takes a few seconds to start the machine.
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    grace_period = "20s"
+    interval = "30s"
+    timeout = "5s"
+    method = "GET"
+    path = "/health"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

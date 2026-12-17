@@ -1,47 +1,56 @@
-SKILL_ALIASES = {
-    # Database aliases
-    "postgres": "postgresql",
-    "postgresql": "postgresql",
+"""Skill comparison for job matching.
 
-    # React aliases
-    "reactjs": "react",
-    "react.js": "react",
-    "react js": "react",
+F-1 (Phase 4.2): keys come from app.services.matching.skill_normalisation,
+so qualifiers, punctuation and stated alternatives no longer block a match
+("Strong SQL." is met by "SQL"). The original skill text is never changed.
+"""
 
-    # Git aliases
-    "git/github": "git",
-    "git and github": "git",
-    "git & github": "git",
-}
+from app.services.matching.skill_normalisation import (
+    SKILL_ALIASES,  # noqa: F401  (re-exported for existing imports)
+    normalise_skill,
+)
+
 
 def normalize_skill(skill: str) -> str:
-    if not isinstance(skill, str):
-        return ""
-    normalized = skill.strip().lower()
+    """The canonical matching key for one skill ("" if none)."""
+    return normalise_skill(skill).canonical
 
-    return SKILL_ALIASES.get(normalized, normalized)
+
+def _skill_keys(skill) -> frozenset[str]:
+    return normalise_skill(skill).keys
+
 
 def compare_skills(
     candidate_skills: list[str],
     required_skills: list[str],
 ) -> dict:
-    normalized_candidate = {
-        normalize_skill(skill)
-        for skill in candidate_skills
-        if normalize_skill(skill)
+    candidate_keys: set[str] = set()
+    candidate_canonical: set[str] = set()
+    for skill in candidate_skills:
+        normalised = normalise_skill(skill)
+        if normalised.canonical:
+            candidate_canonical.add(normalised.canonical)
+            candidate_keys |= normalised.keys
+
+    matched: set[str] = set()
+    missing: set[str] = set()
+    used: set[str] = set()
+    for skill in required_skills:
+        normalised = normalise_skill(skill)
+        if not normalised.canonical:
+            continue
+        hits = normalised.keys & candidate_keys
+        if hits:
+            matched.add(normalised.canonical)
+            used |= hits
+        else:
+            missing.add(normalised.canonical)
+    missing -= matched
+
+    extra = {
+        skill for skill in candidate_canonical
+        if skill not in used and skill not in matched
     }
-
-    normalized_required = {
-        normalize_skill(skill)
-        for skill in required_skills
-        if normalize_skill(skill)
-    }
-
-    matched = normalized_candidate & normalized_required
-
-    missing = normalized_required - normalized_candidate
-
-    extra = normalized_candidate - normalized_required
 
     return {
         "matched_skills": sorted(matched),
@@ -86,31 +95,46 @@ def collect_skill_evidence(
     evidence = {}
 
     for skill in approved_cv.get("skills", []):
-        normalized_skill = normalize_skill(skill)
-
-        if not normalized_skill:
-            continue
-
-        evidence.setdefault(normalized_skill, []).append({
-            "source": "cv_skill",
-            "details": "Listed in candidate skills",
-        })
+        for key in sorted(_skill_keys(skill)):
+            evidence.setdefault(key, []).append({
+                "source": "cv_skill",
+                "details": "Listed in candidate skills",
+            })
 
     for project in approved_cv.get("projects", []):
         project_name = project.get("name")
 
         for technology in project.get("technologies", []):
-            normalized_skill = normalize_skill(technology)
-
-            if not normalized_skill:
-                continue
-
-            evidence.setdefault(normalized_skill, []).append({
-                "source": "project",
-                "details": project_name,
-            })
+            for key in sorted(_skill_keys(technology)):
+                evidence.setdefault(key, []).append({
+                    "source": "project",
+                    "details": project_name,
+                })
 
     return evidence
+
+def _evidence_for(
+    evidence: dict,
+    matched_skills: list[str],
+    job_skills: list[str],
+) -> dict:
+    """Evidence for each matched skill, found through any of its keys."""
+    keys_by_canonical: dict[str, set[str]] = {}
+    for skill in job_skills:
+        normalised = normalise_skill(skill)
+        if normalised.canonical:
+            keys_by_canonical.setdefault(normalised.canonical, set()).update(normalised.keys)
+
+    result = {}
+    for skill in matched_skills:
+        items = []
+        for key in sorted(keys_by_canonical.get(skill, {skill})):
+            for item in evidence.get(key, []):
+                if item not in items:
+                    items.append(item)
+        result[skill] = items
+    return result
+
 
 def build_skill_match_result(
     approved_cv: dict,
@@ -131,10 +155,9 @@ def build_skill_match_result(
         required_skills,
     )
 
-    matched_evidence = {
-        skill: evidence[skill]
-        for skill in comparison["matched_skills"]
-    }
+    matched_evidence = _evidence_for(
+        evidence, comparison["matched_skills"], required_skills,
+    )
 
     return {
         **comparison,
@@ -162,10 +185,9 @@ def build_preferred_skill_result(
         preferred_skills,
     )
 
-    matched_evidence = {
-        skill: evidence[skill]
-        for skill in comparison["matched_skills"]
-    }
+    matched_evidence = _evidence_for(
+        evidence, comparison["matched_skills"], preferred_skills,
+    )
 
     return {
         "matched_preferred_skills": comparison["matched_skills"],

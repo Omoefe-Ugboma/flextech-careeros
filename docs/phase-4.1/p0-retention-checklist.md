@@ -1,8 +1,12 @@
 # P-0: retention readiness checklist
 
-- **Status:** checklist **approved by the project owner on 2026-12-16**; P-0 itself is **open** until section G is signed off.
+- **Status:** checklist **approved by the project owner on 2026-12-16**. It was later updated the same day from a re-read of the official documentation (dashboard location, prompt caching, data residency, sub-processor list), and **the update was approved by the project owner on 2026-12-16**. P-0 itself is **open** until section G is signed off.
 - **Gate:** **no real candidate data may be processed until every "Required" item below is ticked and section G is signed off.** Synthetic test data only until then.
-- **Source:** OpenAI, "Data controls in the OpenAI platform", https://developers.openai.com/api/docs/guides/your-data, read 2026-12-16. Re-read it at sign-off, because provider terms change.
+- **Sources (official OpenAI documentation), re-read 2026-12-16:**
+  - "Data controls in the OpenAI platform", https://developers.openai.com/api/docs/guides/your-data
+  - "Data residency", https://developers.openai.com/api/docs/guides/data-residency. Only about half of this page could be read reliably; confirm residency details with OpenAI.
+  - Sub-processor list, https://openai.com/policies/sub-processor-list/
+  - Re-read them at sign-off, because provider terms change.
 - **Approved:** as Decision 3 in `phase-4.1-production-readiness.md`.
 
 ## A. Responses API application state (what `store` controls)
@@ -12,7 +16,10 @@
 - [x] CareerOS sends `store=false` on every call. This is enforced in `parse_structured` and covered by tests; it was seen on all 13 live calls.
 - [x] L-6: the project owner saw **no stored responses** in the dashboard.
 - [x] CareerOS doesn't use background mode, conversations, threads, files, vector stores or containers.
-- [ ] **Required:** for the **production** project and key, confirm in the dashboard (project → data controls) that no logging or retention setting overrides per-call storage.
+- [ ] **Required:** for the **production** project and key, confirm in the dashboard that no logging or retention setting overrides per-call storage. The documentation places these under Settings → Organization → Data controls:
+  - the "Data Retention" tab, set per organisation or project (default, ZDR, MAM or none; the ZDR and MAM options appear only after approval);
+  - the "API call logging" setting.
+- [ ] **Required:** confirm with OpenAI whether **prompt caching** keeps any content beyond the request. The documentation lists caching as a separate retention exception and points to its own guide, which has not been reviewed. CareerOS does not configure caching itself.
 
 ## B. Abuse-monitoring retention (not controlled by `store`)
 
@@ -44,7 +51,7 @@
 
 ## E. Organisational and contractual requirements
 
-- [ ] **E1 Required:** a Data Processing Addendum with OpenAI, with OpenAI on the sub-processor list. The DPA is part of OpenAI's business terms, not the data-controls page.
+- [ ] **E1 Required:** a Data Processing Addendum with OpenAI, with OpenAI recorded as a processor. Neither documentation page links the DPA; obtain it through OpenAI's business terms or sales. Review OpenAI's own sub-processor list.
 - [ ] **E2 Required:** confirm the organisation has **not opted in** to sharing API data for training. API data is not used for training by default.
 - [ ] **E3 Required:** a lawful basis, and a DPIA for AI processing of CVs. CVs can contain special-category data, such as health or religion.
 - [ ] **E4 Required:** a candidate privacy notice covering:
@@ -52,7 +59,13 @@
   - OpenAI as processor;
   - the retention from B (and C or D);
   - the candidate's rights.
-- [ ] **E5 Decide:** data residency. OpenAI publishes a separate data-residency guide, not yet reviewed; read it if UK or EU residency is required.
+- [ ] **E5 Decide:** data residency. According to the data-residency guide:
+  - **Europe** (EEA and Switzerland, `eu.api.openai.com`) offers regional storage **and** processing.
+  - **The UK** (`gb.api.openai.com`) offers **storage only, not processing**. The UK is not part of the Europe region.
+  - Residency is chosen **when a project is created and cannot be changed later**. Eligibility needs contact with OpenAI sales.
+  - `/v1/responses` is listed for EU storage and processing.
+  - Eligible models released on or after 5 March 2026 cost **10% more** under residency.
+  - **CareerOS impact:** the app has no setting for a regional endpoint today. Using one would need a small reviewed code change, plus a new project and key.
 - [ ] **E6 Decide:** who in the organisation may see API usage and logs in the OpenAI dashboard. Give that access to as few people as possible.
 - [x] **E7:** spending limit and alert (S-0) in place.
 
@@ -78,3 +91,24 @@
 | E4 privacy notice | | | |
 | F own retention | | | |
 | **P-0 resolved** | | | |
+
+## H. Progress tracker
+
+Updated as evidence arrives. An item is **Done** only when its evidence exists. Drafts don't count.
+
+| # | Item | Section | Status | Working document / evidence |
+|---|---|---|---|---|
+| 1 | Abuse-monitoring decision (B1, B2a ZDR or B2b MAM) | B | **Draft brief ready**, not decided | `p0/B-abuse-monitoring-decision.md` |
+| 2 | Data Processing Addendum with OpenAI | E1 | **Review checklist ready**, no DPA yet | `p0/E1-dpa-review.md` |
+| 3 | Candidate privacy notice | E4 | **Working draft ready**, not reviewed | `p0/E4-privacy-notice-draft.md` |
+| 4 | Production project dashboard: retention and API-call logging settings | A | Outstanding | |
+| 5 | Prompt caching retention confirmed with OpenAI | A | Outstanding | |
+| 6 | Structured outputs covered under ZDR (only if B2a) | C | Outstanding / not applicable until B is decided | |
+| 7 | No training opt-in confirmed | E2 | Outstanding | |
+| 8 | DPIA and lawful basis (including special-category data) | E3 | Outstanding | |
+| 9 | Data residency decision (none, EU, UK storage only) | E5 | Outstanding | |
+| 10 | Dashboard access decided | E6 | Outstanding | |
+| 11 | CareerOS retention periods and end-to-end deletion | F | Outstanding. **Known gaps:** no periods defined for CVs and applications; audit events kept indefinitely; erasure needs a manual candidate deletion (`docs/data-retention.md`) | |
+| 12 | Section G sign-off | G | Outstanding: **P-0 is not complete** | |
+
+Already done: `store=false` on every call; L-6 (no stored responses); no ineligible features used; logs hold metadata only; spending limit and alert (S-0).
