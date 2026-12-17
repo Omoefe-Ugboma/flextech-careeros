@@ -45,6 +45,11 @@ def test_seeds_once_and_never_prints_the_password(monkeypatch, tmp_path, test_db
     test_db.expire_all()
     assert count(test_db, User) == 2
     assert count(test_db, Candidate) == 1
+    profile = test_db.query(Candidate).one()
+    assert profile.full_name == "Alex Synthetic"
+    assert profile.location == "Manchester, UK"
+    assert profile.professional_headline == "Backend Python Engineer"
+    assert profile.professional_summary
     assert count(test_db, CVDocument) == 1
     jobs = test_db.scalars(select(JobDescription)).all()
     assert len(jobs) == 4

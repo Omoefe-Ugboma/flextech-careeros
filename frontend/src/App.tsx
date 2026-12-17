@@ -35,40 +35,42 @@ function DashboardPage() {
   const showEmployer = workspaceFailed || (workspace !== null && isEmployer(workspace));
 
   return (
-    <main>
+    <main className="dashboard">
       <h1>CareerOS Dashboard</h1>
 
-      <p>Welcome, {user?.email}</p>
+      <p className="dashboard-welcome">Welcome, {user?.email}</p>
 
-      <nav aria-label="Dashboard navigation">
+      <nav aria-label="Dashboard navigation" className="dashboard-links">
         {workspace === null && !workspaceFailed && <p>Loading...</p>}
         {showSeeker && (
           <>
-            <p>
-              <Link to="/profile">My Profile</Link>
-            </p>
-
-            <p>
-              <Link to="/cv">My CVs</Link>
-            </p>
-
-            <p>
-              <Link to="/jobs">Discover Jobs</Link>
-            </p>
-
-            <p>
-              <Link to="/applications">My Applications</Link>
-            </p>
+            <Link to="/profile">
+              <strong>My Profile</strong>
+              <span>Your details, skills and experience</span>
+            </Link>
+            <Link to="/cv">
+              <strong>My CVs</strong>
+              <span>Upload, review and approve your CV</span>
+            </Link>
+            <Link to="/jobs">
+              <strong>Discover Jobs</strong>
+              <span>See how your CV matches each job</span>
+            </Link>
+            <Link to="/applications">
+              <strong>My Applications</strong>
+              <span>Draft, edit and approve applications</span>
+            </Link>
           </>
         )}
         {showEmployer && (
-          <p>
-            <Link to="/employer/jobs">Post and manage jobs</Link>
-          </p>
+          <Link to="/employer/jobs">
+            <strong>Post and manage jobs</strong>
+            <span>Post a job, check its requirements, publish it</span>
+          </Link>
         )}
       </nav>
 
-      <button type="button" onClick={() => void logout()}>
+      <button type="button" className="dashboard-signout" onClick={() => void logout()}>
         Sign out
       </button>
     </main>

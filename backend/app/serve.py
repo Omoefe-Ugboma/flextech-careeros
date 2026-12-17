@@ -61,5 +61,9 @@ if FRONTEND_DIR is not None:
                     else "no-cache"
                 )
                 return FileResponse(candidate, headers={"Cache-Control": cache})
+            # A missing build file (an old bundle after a deploy) is a 404,
+            # never the HTML shell served as JavaScript or CSS.
+            if path.startswith("assets/"):
+                raise HTTPException(status_code=404, detail="Not found.")
         # Client-side routes (/jobs, /applications/3, ...) get the app shell.
         return FileResponse(INDEX, headers={"Cache-Control": "no-cache"})

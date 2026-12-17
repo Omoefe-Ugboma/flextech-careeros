@@ -55,3 +55,60 @@ input:focus-visible {
   text-align: center;
   font-size: 0.9rem;
 }
+
+.dashboard {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 40px 16px 48px;
+  text-align: left;
+}
+
+.dashboard h1 {
+  margin: 0 0 4px;
+}
+
+.dashboard-welcome {
+  margin: 0 0 24px;
+  color: #94a3b8;
+}
+
+.dashboard-links {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 14px;
+  margin-bottom: 28px;
+}
+
+.dashboard-links a {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 18px 20px;
+  border: 1px solid #1e293b;
+  border-radius: 12px;
+  background: #111827;
+  color: #f8fafc;
+  text-decoration: none;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.dashboard-links a:hover,
+.dashboard-links a:focus-visible {
+  border-color: #2563eb;
+  transform: translateY(-1px);
+}
+
+.dashboard-links a span {
+  color: #94a3b8;
+  font-size: 14px;
+}
+
+.dashboard-signout {
+  padding: 10px 16px;
+  border: 1px solid #475569;
+  border-radius: 7px;
+  background: transparent;
+  color: #f8fafc;
+  font-weight: 600;
+  cursor: pointer;
+}

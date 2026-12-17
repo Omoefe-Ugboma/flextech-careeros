@@ -25,6 +25,7 @@ CHECKS = textwrap.dedent('''
         "/", "/jobs", "/applications/3", "/assets/app.js", "/favicon.svg",
         "/health", "/api/v1/does-not-exist", "/api/v1/jobs", "/openapi.json",
         "/../secret.txt", "/%2e%2e/secret.txt", "/assets/../../secret.txt",
+        "/assets/missing-old-bundle.js",
     ]}))
 ''')
 
@@ -56,6 +57,8 @@ def test_frontend_and_api_share_one_origin(tmp_path):
         assert r[path][3] == "no-cache"
     assert r["/assets/app.js"][0] == 200 and "immutable" in r["/assets/app.js"][3]
     assert r["/favicon.svg"][0] == 200
+    # A missing bundle is a 404, not the HTML shell served as JavaScript.
+    assert r["/assets/missing-old-bundle.js"][0] == 404
     assert r["/health"][:2] == [200, "application/json"]
     assert r["/openapi.json"][0] == 200 and "application/json" in r["/openapi.json"][1]
     # Unknown API paths stay JSON 404s; protected API paths still need sign-in.

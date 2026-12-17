@@ -96,7 +96,12 @@ def main(argv: list[str]) -> int:
         candidate = db.scalar(select(Candidate).where(Candidate.user_id == seeker.id))
         if candidate is None:
             cv = data["candidate_cv"]
-            candidate = Candidate(user_id=seeker.id, full_name=cv["full_name"], email=CANDIDATE_EMAIL)
+            candidate = Candidate(
+                user_id=seeker.id, full_name=cv["full_name"], email=CANDIDATE_EMAIL,
+                phone=cv.get("phone"), location=cv.get("location"),
+                professional_headline=data.get("candidate_headline"),
+                professional_summary=cv.get("professional_summary"),
+            )
             db.add(candidate)
             db.flush()
             stored = f"demo-{uuid.uuid4().hex}.docx"
