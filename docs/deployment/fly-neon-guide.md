@@ -97,7 +97,7 @@ Then set the secrets. Paste the values yourself; they're stored encrypted by Fly
 fly secrets set --stage --app careeros-demo DATABASE_URL="<owner pooled string>" ALEMBIC_DATABASE_URL="<owner direct string>" JWT_SECRET_KEY="<generated key>" OPENAI_API_KEY="<your key>" DEMO_PASSWORD="<12+ character demo password>"
 ```
 
-- **Shell history:** `--stage` stores the secrets without restarting anything. To keep secrets out of your PowerShell history, use `fly secrets import` and type `NAME=value` lines on standard input instead.
+- **Shell history:** `--stage` stores the secrets without restarting anything. A value typed into the command above stays in your PowerShell history. To avoid that, set each secret with the hidden-input command in the release runbook ("Entering a secret value safely"); it also refuses an empty value. Don't use `Read-Host -MaskInput` on Windows PowerShell 5.1: it doesn't exist there, and the secret ends up empty.
 - **No AI key:** the demo still works for browsing, matching and the employer screen, but CV extraction and generation are unavailable.
 
 ## 5. Deploy
@@ -133,7 +133,7 @@ curl.exe https://careeros-demo.fly.dev/health
    fly secrets set --app careeros-demo DATABASE_URL="<careeros_app string>"
    ```
 
-   Setting a secret restarts the machine. Migrations keep using `ALEMBIC_DATABASE_URL`, the owner role.
+   Or enter it hidden, with the runbook's "Entering a secret value safely" command (`NAME` = `DATABASE_URL`). Setting a secret restarts the machine. Migrations keep using `ALEMBIC_DATABASE_URL`, the owner role.
 
 ## 7. Demo data (automatic)
 

@@ -27,6 +27,26 @@ This complements [fly-neon-guide.md](fly-neon-guide.md), which has the account s
 | `OPENAI_API_KEY` | AI features | Optional. Without it, AI requests are refused with a clear "not available" message and nothing is counted. |
 | `RESEND_API_KEY` | email delivery | Optional. Without it, registration says plainly that no email was sent. |
 
+### Entering a secret value safely (Windows PowerShell 5.1)
+
+Windows PowerShell 5.1, the version built into Windows, has no `Read-Host -MaskInput` (that is PowerShell 7 only). There it fails before you can type, and a command built on it then stores an **empty** secret, which Fly still lists as "Deployed". Use `-AsSecureString` instead. This command:
+- hides what you type;
+- keeps the value out of your shell history and off any command line;
+- trims surrounding whitespace;
+- refuses to store an empty value.
+
+Change `NAME` and the prompt; add `--stage` to store without restarting the app:
+
+```powershell
+$s = Read-Host -AsSecureString "Value for NAME"; $v = (New-Object System.Management.Automation.PSCredential "x", $s).GetNetworkCredential().Password.Trim(); if ($v) { "NAME=$v" | fly secrets import --app careeros-demo } else { "Nothing entered: secret left unchanged" }; Remove-Variable s, v
+```
+
+Fly cannot show a secret's value. To confirm the app received a non-empty one without revealing it, run this check. It prints the length only; `0` means empty or missing. The `--%` token makes PowerShell 5.1 pass the nested quotes to `fly` unchanged; without it the command fails.
+
+```powershell
+fly --% ssh console --app careeros-demo -C "python -c \"import os; print(len(os.environ.get('NAME', '')))\""
+```
+
 ### Plain settings in `fly.toml`
 
 Neon shows both connection strings under Connect, with a "Connection pooling" toggle. Copy them as given (`postgresql://...?sslmode=require&channel_binding=require`): the app converts the prefix to its psycopg driver itself, and turns off automatic prepared statements on pooled hosts.
@@ -120,13 +140,13 @@ Follow guide sections 3 to 6, then run section 5 below.
 1. Run the automated smoke check from the repository. It is read-only apart from one sign-in and sign-out, makes no AI call and sends no email. It signs in as the seeded demo candidate (`DEMO_PASSWORD`):
 
    ```powershell
-   $env:DEMO_PASSWORD = Read-Host -MaskInput "Demo password"; backend\.venv\Scripts\python.exe -m scripts.smoke_check https://careeros-demo.fly.dev; Remove-Item Env:DEMO_PASSWORD
+   $s = Read-Host -AsSecureString "Demo password"; $env:DEMO_PASSWORD = (New-Object System.Management.Automation.PSCredential "x", $s).GetNetworkCredential().Password; backend\.venv\Scripts\python.exe -m scripts.smoke_check https://careeros-demo.fly.dev; Remove-Item Env:DEMO_PASSWORD; Remove-Variable s
    ```
 
    Or, once a dedicated verified test account with synthetic data exists, as that account (both variables are needed; the address and password are never printed):
 
    ```powershell
-   $env:SMOKE_EMAIL = Read-Host "Test account email"; $env:SMOKE_PASSWORD = Read-Host -MaskInput "Test account password"; backend\.venv\Scripts\python.exe -m scripts.smoke_check https://careeros-demo.fly.dev; Remove-Item Env:SMOKE_EMAIL, Env:SMOKE_PASSWORD
+   $env:SMOKE_EMAIL = Read-Host "Test account email"; $s = Read-Host -AsSecureString "Test account password"; $env:SMOKE_PASSWORD = (New-Object System.Management.Automation.PSCredential "x", $s).GetNetworkCredential().Password; backend\.venv\Scripts\python.exe -m scripts.smoke_check https://careeros-demo.fly.dev; Remove-Item Env:SMOKE_EMAIL, Env:SMOKE_PASSWORD; Remove-Variable s
    ```
 
    It checks:
