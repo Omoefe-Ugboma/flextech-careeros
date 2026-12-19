@@ -14,6 +14,12 @@ as_app() {
 if [ "$(id -u)" = "0" ]; then
     mkdir -p /app/backend/storage/cvs
     chown -R careeros:careeros /app/backend/storage
+    # setpriv changes the user but not HOME, which stays /root (mode 700).
+    # libpq looks for optional client certificates under $HOME/.postgresql
+    # and fails on "Permission denied" (only "not found" is ignored), so
+    # every TLS database connection broke. Give the app user its own home.
+    HOME="$(getent passwd careeros | cut -d: -f6)"
+    export HOME
 fi
 
 # Demo deployments only: create the synthetic demo data if missing. The

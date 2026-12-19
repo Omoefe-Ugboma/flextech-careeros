@@ -60,7 +60,11 @@ Add a card in the Fly dashboard to get the $5 monthly allowance. Fly's pages dis
 
 1. Sign up at https://neon.com (free plan, no card).
 2. Create a project with Postgres 16, in the region closest to London.
-3. **Owner connection string:** in Connection details, copy the string for the default role (`neondb_owner`). Change the start from `postgresql://` to `postgresql+psycopg://` and keep `?sslmode=require`. This becomes **`ALEMBIC_DATABASE_URL`**.
+3. **Owner connection strings:** under Connect, for the default role (`neondb_owner`), copy **two** strings and keep them exactly as Neon shows them:
+   - with **Connection pooling off** (the host has no `-pooler`): this becomes **`ALEMBIC_DATABASE_URL`**, for migrations;
+   - with pooling **on** (the host contains `-pooler`): this becomes **`DATABASE_URL`** for the first deploy.
+
+   The app converts the `postgresql://` prefix itself.
 4. **App role:** under Roles, create a role named **`careeros_app`**. Neon shows its password once; keep it in your password manager.
 
 ## 3. Create the Fly app and volume (you)
@@ -90,7 +94,7 @@ Then set the secrets. Paste the values yourself; they're stored encrypted by Fly
 **First deploy:** `DATABASE_URL` uses the owner string too. The app role has no privileges until the tables exist (step 6).
 
 ```powershell
-fly secrets set --stage --app careeros-demo DATABASE_URL="<owner string>" ALEMBIC_DATABASE_URL="<owner string>" JWT_SECRET_KEY="<generated key>" OPENAI_API_KEY="<your key>" DEMO_PASSWORD="<12+ character demo password>"
+fly secrets set --stage --app careeros-demo DATABASE_URL="<owner pooled string>" ALEMBIC_DATABASE_URL="<owner direct string>" JWT_SECRET_KEY="<generated key>" OPENAI_API_KEY="<your key>" DEMO_PASSWORD="<12+ character demo password>"
 ```
 
 - **Shell history:** `--stage` stores the secrets without restarting anything. To keep secrets out of your PowerShell history, use `fly secrets import` and type `NAME=value` lines on standard input instead.
@@ -104,7 +108,7 @@ fly deploy --app careeros-demo
 
 What happens:
 1. Fly builds the image on its own builder; Docker isn't needed on your PC.
-2. It runs `alembic upgrade head` as the release step, which creates the tables in Neon.
+2. It runs the release step (`python -m scripts.release_migrate`). It creates the tables in Neon only if `MIGRATION_APPROVED_REVISION` is set to this image's head revision; otherwise it stops the release with an explanation and changes nothing. See the release runbook, section 3.
 3. It starts the machine.
 
 Check:
@@ -122,7 +126,7 @@ curl.exe https://careeros-demo.fly.dev/health
 ## 6. Switch the app to the restricted role (you)
 
 1. In the Neon SQL editor, connected as `neondb_owner`, run `deploy/neon-app-role.sql`. The final query should show only `INSERT, SELECT` on `job_application_approvals` and `job_application_events`.
-2. Build the **app** connection string: the same host and database, with user `careeros_app` and its password, the `postgresql+psycopg://` prefix and `?sslmode=require`.
+2. Build the **app** connection string: the **pooled** (`-pooler`) host and database, with user `careeros_app` and its password, and `?sslmode=require`.
 3. Point the app at it:
 
    ```powershell

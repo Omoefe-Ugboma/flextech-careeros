@@ -19,14 +19,17 @@ This complements [fly-neon-guide.md](fly-neon-guide.md), which has the account s
 
 | Name | Needed for | Notes |
 |---|---|---|
-| `DATABASE_URL` | the app | Restricted `careeros_app` role after the first deploy (guide step 6) |
-| `ALEMBIC_DATABASE_URL` | the release step (migrations) | Owner role (`neondb_owner`) |
+| `DATABASE_URL` | the app | Neon **pooled** host (`...-pooler...`). The owner role on the first deploy, then the restricted `careeros_app` role (guide step 6). |
+| `ALEMBIC_DATABASE_URL` | the release step (migrations) | Neon **direct** host (no `-pooler`), owner role (`neondb_owner`). The release step refuses a pooled host. |
+| `MIGRATION_APPROVED_REVISION` | approving a migration | Set to the exact head revision **only after** the section 3 checks. Without it, a deploy that needs a migration is refused and nothing changes. |
 | `JWT_SECRET_KEY` | sign-in tokens | 32+ random bytes; changing it signs everyone out |
 | `DEMO_PASSWORD` | synthetic demo accounts | 12+ characters |
 | `OPENAI_API_KEY` | AI features | Optional. Without it, AI requests are refused with a clear "not available" message and nothing is counted. |
 | `RESEND_API_KEY` | email delivery | Optional. Without it, registration says plainly that no email was sent. |
 
 ### Plain settings in `fly.toml`
+
+Neon shows both connection strings under Connect, with a "Connection pooling" toggle. Copy them as given (`postgresql://...?sslmode=require&channel_binding=require`): the app converts the prefix to its psycopg driver itself, and turns off automatic prepared statements on pooled hosts.
 
 `APP_ENV=production`, `COOKIE_SECURE=true`, `FRONTEND_URL` and `CORS_ORIGINS` (both the public HTTPS address), AI model and limit settings, and `DEMO_SEED`.
 
@@ -55,7 +58,12 @@ Optional per-user AI limits over a rolling 24 hours, shown here with their defau
 
 ## 3. Migration safety: before any deploy that changes the schema
 
-`fly.toml` runs `alembic upgrade head` as the **release step of every deploy**. Deploying is therefore a production migration whenever the image contains a new revision. Follow these steps every time:
+`fly.toml` runs `python -m scripts.release_migrate` as the release step of every deploy:
+- **Database current:** it does nothing.
+- **Database behind:** it migrates **only** when `MIGRATION_APPROVED_REVISION` names exactly this image's head revision.
+- **Otherwise:** it refuses, the release is aborted and the running version stays.
+
+Follow these steps before setting the approval:
 
 1. **Confirm the target.** In the Neon console, check that the branch and database in `ALEMBIC_DATABASE_URL` are the production ones.
 2. **Verify the chain.** Run these locally, with no database connection needed:
@@ -89,7 +97,17 @@ Optional per-user AI limits over a rolling 24 hours, shown here with their defau
    - upgrade of a populated historical schema;
    - downgrade, then re-upgrade;
    - `alembic check` reported no drift.
-5. **Approve, then deploy.** Only the project owner approves a production migration.
+5. **Approve, then deploy.** Only the project owner approves a production migration. The approval is this secret, staged so nothing restarts:
+
+   ```powershell
+   fly secrets set --stage --app careeros-demo MIGRATION_APPROVED_REVISION=9d3e5b7a1c20
+   ```
+
+   An approval names one revision, so it can never let a later migration through. You may leave it set, or remove it once the release succeeds:
+
+   ```powershell
+   fly secrets unset --stage --app careeros-demo MIGRATION_APPROVED_REVISION
+   ```
 
 For the **first** deploy, the Neon database is empty, so there is nothing to back up. Steps 1, 2 and 5 still apply.
 
@@ -99,10 +117,16 @@ Follow guide sections 3 to 6, then run section 5 below.
 
 ## 5. Post-deployment verification
 
-1. Run the automated smoke check from the repository. It is read-only apart from one demo sign-in and sign-out, makes no AI call and sends no email:
+1. Run the automated smoke check from the repository. It is read-only apart from one sign-in and sign-out, makes no AI call and sends no email. It signs in as the seeded demo candidate (`DEMO_PASSWORD`):
 
    ```powershell
    $env:DEMO_PASSWORD = Read-Host -MaskInput "Demo password"; backend\.venv\Scripts\python.exe -m scripts.smoke_check https://careeros-demo.fly.dev; Remove-Item Env:DEMO_PASSWORD
+   ```
+
+   Or, once a dedicated verified test account with synthetic data exists, as that account (both variables are needed; the address and password are never printed):
+
+   ```powershell
+   $env:SMOKE_EMAIL = Read-Host "Test account email"; $env:SMOKE_PASSWORD = Read-Host -MaskInput "Test account password"; backend\.venv\Scripts\python.exe -m scripts.smoke_check https://careeros-demo.fly.dev; Remove-Item Env:SMOKE_EMAIL, Env:SMOKE_PASSWORD
    ```
 
    It checks:
@@ -110,9 +134,11 @@ Follow guide sections 3 to 6, then run section 5 below.
    - HSTS and the other security headers;
    - that the frontend loads and `/docs` is not published;
    - anonymous refusal;
-   - demo sign-in, the dashboard, jobs, CVs and applications;
-   - that demo jobs are labelled synthetic;
+   - sign-in, the cookie flags, the dashboard, jobs, CVs and applications;
+   - that every listed job has a known source label, and, for the demo candidate, that the seeded synthetic jobs are there;
    - sign-out.
+
+   Checks that cannot apply are reported as SKIPPED with the reason, never as passed: no published jobs, or no candidate profile yet on a fresh test account. For the demo candidate both of those are failures, because the seed creates them. Setting only one of `SMOKE_EMAIL` / `SMOKE_PASSWORD` is a failure.
 2. Manual checks in a browser:
    - registration of a test address you own;
    - the email arrives (only if `RESEND_API_KEY` and a verified sender are set);

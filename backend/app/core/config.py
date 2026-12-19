@@ -50,6 +50,32 @@ class AIConfigurationError(ConfigurationError):
     definite refusal, code ai_not_configured: nothing was started."""
 
 
+# Whitespace, raw or percent-encoded, at either end of a query value.
+_EDGE_WHITESPACE = re.compile(r"^(?:\s|%(?:20|09|0[aAdD]))+|(?:\s|%(?:20|09|0[aAdD]))+$")
+
+
+def trim_url_whitespace(url: str) -> str:
+    """Remove whitespace a copied connection string can pick up: around
+    the whole URL, and around each query parameter's value (libpq refuses
+    ``channel_binding=require `` rather than reading it as ``require``).
+
+    Only surrounding whitespace goes. The scheme, credentials, host and
+    path are untouched; every parameter is kept, in order, with its own
+    encoding; and a value that is wrong for another reason stays wrong,
+    so libpq still rejects it.
+    """
+    url = url.strip()
+    base, separator, query = url.partition("?")
+    if not separator:
+        return url
+    query, hash_sign, fragment = query.partition("#")
+    parts = []
+    for part in query.split("&"):
+        name, equals, value = part.partition("=")
+        parts.append(name.strip() + equals + _EDGE_WHITESPACE.sub("", value) if equals else part.strip())
+    return base + "?" + "&".join(parts) + hash_sign + fragment
+
+
 class Settings(BaseSettings):
     # Database. Required: there is no safe default connection string.
     # For the rebuild this points at careeros_rebuild_dev on port 5436.
@@ -171,6 +197,19 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
     )
+
+    @field_validator("DATABASE_URL", "ALEMBIC_DATABASE_URL", mode="before")
+    @classmethod
+    def use_the_installed_postgres_driver(cls, value):
+        """Hosted providers (Neon, Fly) hand out ``postgresql://`` or
+        ``postgres://`` URLs, which SQLAlchemy maps to psycopg2; this
+        project installs psycopg 3. Other URLs are left unchanged."""
+        if isinstance(value, str):
+            value = trim_url_whitespace(value)
+            for prefix in ("postgresql://", "postgres://"):
+                if value.startswith(prefix):
+                    return "postgresql+psycopg://" + value[len(prefix):]
+        return value
 
     @field_validator("OPENAI_API_KEY", "RESEND_API_KEY", mode="before")
     @classmethod

@@ -4,15 +4,22 @@
 #
 # Change `app` to the name you create with `fly apps create`.
 app = "careeros-demo"
+# London: next to the Neon database (AWS eu-west-2, London).
 primary_region = "lhr"
 
 [build]
   dockerfile = "Dockerfile"
 
 [deploy]
-  # Runs on a temporary machine before each release. Uses
-  # ALEMBIC_DATABASE_URL (owner role) when set, else DATABASE_URL.
-  release_command = "alembic upgrade head"
+  # Runs on a temporary machine before each release; a failure aborts the
+  # release and the running version stays. It never migrates on its own:
+  # with the database behind this image, it migrates only when the secret
+  # MIGRATION_APPROVED_REVISION names exactly this image's head revision
+  # (the owner's approval, after the backup in the release runbook), and
+  # only over ALEMBIC_DATABASE_URL: the owner role on Neon's DIRECT
+  # (non "-pooler") host. See backend/scripts/release_migrate.py.
+  release_command = "python -m scripts.release_migrate"
+  # One machine with one volume: replace it, never run two at once.
   strategy = "immediate"
 
 [env]
