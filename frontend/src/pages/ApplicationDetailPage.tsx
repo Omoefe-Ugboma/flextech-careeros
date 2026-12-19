@@ -7,6 +7,7 @@ import ApplicationEditor, {
   OutdatedDraftNotice,
 } from "../components/applications/ApplicationEditor";
 import ApplicationHistory from "../components/applications/ApplicationHistory";
+import ApplicationTracking from "../components/applications/ApplicationTracking";
 import {
   draftIsDirty,
   draftMatchesContent,
@@ -25,6 +26,7 @@ import {
   generateApplication,
   getApplication,
   messageFor,
+  outcomeIsUnknown,
   parseContent,
   requestIdOf,
   toApiError,
@@ -108,22 +110,16 @@ export default function ApplicationDetailPage() {
 
 function NotFound() {
   return (
-    <main className="application-detail">
+    <div className="application-detail">
       <h1 className="application-detail-title">Application not found</h1>
       <p className="application-detail-intro">
         This application could not be found.{" "}
         <Link to="/applications">Back to my applications</Link>
       </p>
-    </main>
+    </div>
   );
 }
 
-// The outcome is "unknown" unless the server answered with a client
-// error (4xx), which means it refused and nothing changed. 408 (Request
-// Timeout) is the exception: the request may still have been processed.
-function outcomeIsUnknown(error: ApiError): boolean {
-  return error.kind !== "http" || error.status === 408 || error.status >= 500;
-}
 
 function isHttp(error: ApiError, status: number, code?: string): boolean {
   return (
@@ -666,7 +662,7 @@ function ApplicationDetail({ applicationId }: { applicationId: number }) {
       return <NotFound />;
     }
     return (
-      <main className="application-detail">
+      <div className="application-detail">
         <BackLinks />
         <div className="application-notice application-notice-error" role="alert">
           <p>{loadFailure.message}</p>
@@ -683,15 +679,15 @@ function ApplicationDetail({ applicationId }: { applicationId: number }) {
             Try again
           </button>
         </div>
-      </main>
+      </div>
     );
   }
 
   if (!application) {
     return (
-      <main className="application-detail">
+      <div className="application-detail">
         <p className="application-detail-intro">Loading application...</p>
-      </main>
+      </div>
     );
   }
 
@@ -704,7 +700,7 @@ function ApplicationDetail({ applicationId }: { applicationId: number }) {
   const approvalBlocked = approvalBlockedReason(application);
 
   return (
-    <main className="application-detail" aria-busy={busy !== null}>
+    <div className="application-detail" aria-busy={busy !== null}>
       <BackLinks onNavigate={guardLeave} />
 
       <header className="application-detail-header">
@@ -1041,13 +1037,15 @@ function ApplicationDetail({ applicationId }: { applicationId: number }) {
         />
       )}
 
+      <ApplicationTracking applicationId={applicationId} status={application.status} />
+
       <ApplicationHistory
         // A new history (closed, not loaded) whenever the application changes.
         key={application.updated_at}
         applicationId={applicationId}
         currentApprovalId={application.current_approval?.id ?? null}
       />
-    </main>
+    </div>
   );
 }
 

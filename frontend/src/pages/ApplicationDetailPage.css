@@ -1,13 +1,11 @@
 .application-detail {
-  width: min(900px, calc(100% - 32px));
-  margin: 32px auto;
-  color: #1e293b;
+  max-width: 960px;
+  color: var(--text);
 }
 
-/* Text on the dark page background. */
 .application-back,
 .application-detail-intro {
-  color: #cbd5e1;
+  color: var(--text-secondary);
 }
 
 .application-back {
@@ -17,7 +15,7 @@
 
 .application-back a,
 .application-detail-intro a {
-  color: #93c5fd;
+  color: var(--accent);
 }
 
 .application-detail-header {
@@ -26,8 +24,8 @@
 
 .application-detail-title {
   margin: 0 0 8px;
-  font-size: 28px;
-  color: #f8fafc;
+  font-size: var(--text-2xl, 1.5rem);
+  color: var(--text);
   overflow-wrap: anywhere;
 }
 

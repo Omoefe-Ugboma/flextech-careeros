@@ -8,6 +8,7 @@ from app.core.config import settings
 from app.core.errors import register_exception_handlers
 from app.core.logging_config import configure_logging
 from app.core.request_context import REQUEST_ID_HEADER, RequestContextMiddleware
+from app.core.security_headers import SecurityHeadersMiddleware
 
 # Configure logging before anything else logs.
 configure_logging(settings.LOG_LEVEL, settings.LOG_FORMAT)
@@ -23,6 +24,9 @@ from app.api.jobs import router as jobs_router
 from app.api.admin import router as admin_router
 from app.api.job_applications import router as job_applications_router
 from app.api.workspace import router as workspace_router
+from app.api.career import router as career_router
+from app.api.application_tracking import router as application_tracking_router
+from app.api.interview_preparations import router as interview_preparations_router
 from app.services.processing.recovery import RecoveryWorker
 
 
@@ -56,6 +60,11 @@ app = FastAPI(
     description="AI-powered job application and career intelligence platform",
     version="0.1.0",
     lifespan=lifespan,
+    # The interactive docs and schema are for development only: a public
+    # deployment does not publish its API map (or load the docs' CDN).
+    docs_url=None if settings.APP_ENV == "production" else "/docs",
+    redoc_url=None if settings.APP_ENV == "production" else "/redoc",
+    openapi_url=None if settings.APP_ENV == "production" else "/openapi.json",
 )
 
 
@@ -83,6 +92,10 @@ app.add_middleware(
     expose_headers=[REQUEST_ID_HEADER],
 )
 
+# Outermost: every response, including CORS preflights and the last-
+# resort 500, carries the security headers.
+app.add_middleware(SecurityHeadersMiddleware, https=settings.COOKIE_SECURE)
+
 
 # Register existing API routers.
 app.include_router(candidates_router)
@@ -93,6 +106,9 @@ app.include_router(candidate_access_router)
 app.include_router(jobs_router)
 app.include_router(admin_router)
 app.include_router(job_applications_router)
+app.include_router(application_tracking_router)
+app.include_router(interview_preparations_router)
+app.include_router(career_router)
 app.include_router(workspace_router)
 
 @app.get("/")

@@ -1,93 +1,57 @@
-import { BrowserRouter, Navigate, Route, Routes, Link, useLocation } from "react-router-dom";
- 
+import { lazy, Suspense } from "react";
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
+
+import AppShell from "./components/layout/AppShell";
+import { PageSkeleton } from "./components/ui/primitives";
 import { useAuth } from "./context/useAuth";
 import { loginPathFor } from "./lib/redirect";
+import DashboardPage from "./pages/DashboardPage";
+import ForgotPasswordPage from "./pages/ForgotPasswordPage";
 import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/RegisterPage";
+import ResetPasswordPage from "./pages/ResetPasswordPage";
 import VerifyEmailPage from "./pages/VerifyEmailPage";
-import ProfilePage from "./pages/ProfilePage";
-import CVPage from "./pages/CVPage";
-import JobsPage from "./pages/JobsPage";
-import ApplicationsPage from "./pages/ApplicationsPage";
-import ApplicationDetailPage from "./pages/ApplicationDetailPage";
-import EmployerJobsPage from "./pages/EmployerJobsPage";
-import { useEffect, useState } from "react";
-import { getWorkspace, isEmployer, isJobSeeker, type Workspace } from "./lib/employerJobs";
 
-function DashboardPage() {
-  const { user, logout } = useAuth();
-  // Which links to show. If the workspace cannot be loaded, show all:
-  // every page still checks access on the server.
-  const [workspace, setWorkspace] = useState<Workspace | null>(null);
-  const [workspaceFailed, setWorkspaceFailed] = useState(false);
+// Signed-in pages other than the dashboard load when first opened.
+const AnalyticsPage = lazy(() => import("./pages/AnalyticsPage"));
+const ApplicationDetailPage = lazy(() => import("./pages/ApplicationDetailPage"));
+const ApplicationsPage = lazy(() => import("./pages/ApplicationsPage"));
+const CVPage = lazy(() => import("./pages/CVPage"));
+const EmployerJobsPage = lazy(() => import("./pages/EmployerJobsPage"));
+const InterviewDetailPage = lazy(() => import("./pages/InterviewDetailPage"));
+const InterviewsPage = lazy(() => import("./pages/InterviewsPage"));
+const JobDetailPage = lazy(() => import("./pages/JobDetailPage"));
+const JobsPage = lazy(() => import("./pages/JobsPage"));
+const NotificationsPage = lazy(() => import("./pages/NotificationsPage"));
+const ProfilePage = lazy(() => import("./pages/ProfilePage"));
+const SettingsPage = lazy(() => import("./pages/SettingsPage"));
+const SkillGapPage = lazy(() => import("./pages/SkillGapPage"));
 
-  useEffect(() => {
-    const controller = new AbortController();
-    getWorkspace(controller.signal)
-      .then(setWorkspace)
-      .catch(() => {
-        if (!controller.signal.aborted) setWorkspaceFailed(true);
-      });
-    return () => controller.abort();
-  }, []);
-
-  const showSeeker = workspaceFailed || (workspace !== null && isJobSeeker(workspace));
-  const showEmployer = workspaceFailed || (workspace !== null && isEmployer(workspace));
-
-  return (
-    <main className="dashboard">
-      <h1>CareerOS Dashboard</h1>
-
-      <p className="dashboard-welcome">Welcome, {user?.email}</p>
-
-      <nav aria-label="Dashboard navigation" className="dashboard-links">
-        {workspace === null && !workspaceFailed && <p>Loading...</p>}
-        {showSeeker && (
-          <>
-            <Link to="/profile">
-              <strong>My Profile</strong>
-              <span>Your details, skills and experience</span>
-            </Link>
-            <Link to="/cv">
-              <strong>My CVs</strong>
-              <span>Upload, review and approve your CV</span>
-            </Link>
-            <Link to="/jobs">
-              <strong>Discover Jobs</strong>
-              <span>See how your CV matches each job</span>
-            </Link>
-            <Link to="/applications">
-              <strong>My Applications</strong>
-              <span>Draft, edit and approve applications</span>
-            </Link>
-          </>
-        )}
-        {showEmployer && (
-          <Link to="/employer/jobs">
-            <strong>Post and manage jobs</strong>
-            <span>Post a job, check its requirements, publish it</span>
-          </Link>
-        )}
-      </nav>
-
-      <button type="button" className="dashboard-signout" onClick={() => void logout()}>
-        Sign out
-      </button>
-    </main>
-  );
-}
-
-
-function ProtectedRoute({ children }: { children: React.ReactNode }) {
+// Signed-in pages share the application shell. Signed out: go to the
+// login page and come back here afterwards.
+function ProtectedLayout() {
   const { user, isLoading } = useAuth();
   const location = useLocation();
 
   if (isLoading) {
-    return <p>Loading your account...</p>;
+    return (
+      <div className="content">
+        <PageSkeleton />
+      </div>
+    );
   }
 
-  // Signed out: go to the login page, and come back here afterwards.
-  return user ? <>{children}</> : <Navigate to={loginPathFor(location)} replace />;
+  if (!user) {
+    return <Navigate to={loginPathFor(location)} replace />;
+  }
+
+  return (
+    <AppShell>
+      <Suspense fallback={<PageSkeleton />}>
+        <Outlet />
+      </Suspense>
+    </AppShell>
+  );
 }
 
 // Shown on every page of a demo build (VITE_DEMO_MODE=true, set in the
@@ -109,73 +73,30 @@ export default function App() {
       <DemoBanner />
       <Routes>
         <Route path="/login" element={<LoginPage />} />
-
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/verify-email" element={<VerifyEmailPage />} />
-        <Route
-          path="/dashboard"
-          element={
-            <ProtectedRoute>
-              <DashboardPage />
-            </ProtectedRoute>
-          }
-        />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
 
-        <Route
-            path="/profile"
-            element={
-              <ProtectedRoute>
-                <ProfilePage />
-              </ProtectedRoute>
-            }
-          />
-         
+        <Route element={<ProtectedLayout />}>
+          <Route path="/dashboard" element={<DashboardPage />} />
+          <Route path="/profile" element={<ProfilePage />} />
+          <Route path="/cv" element={<CVPage />} />
+          <Route path="/jobs" element={<JobsPage />} />
+          <Route path="/jobs/:jobId" element={<JobDetailPage />} />
+          <Route path="/skills" element={<SkillGapPage />} />
+          <Route path="/applications" element={<ApplicationsPage />} />
+          <Route path="/applications/:applicationId" element={<ApplicationDetailPage />} />
+          <Route path="/interviews" element={<InterviewsPage />} />
+          <Route path="/interviews/:preparationId" element={<InterviewDetailPage />} />
+          <Route path="/analytics" element={<AnalyticsPage />} />
+          <Route path="/notifications" element={<NotificationsPage />} />
+          <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/employer/jobs" element={<EmployerJobsPage />} />
+        </Route>
 
-          <Route
-            path="/cv"
-            element={
-              <ProtectedRoute>
-                <CVPage />
-              </ProtectedRoute>
-            }
-          />
-            <Route
-                path="/jobs"
-                element={
-                  <ProtectedRoute>
-                    <JobsPage />
-                  </ProtectedRoute>
-                }
-            />
-
-        <Route
-          path="/applications"
-          element={
-            <ProtectedRoute>
-              <ApplicationsPage />
-            </ProtectedRoute>
-          }
-        />
-
-        <Route
-          path="/applications/:applicationId"
-          element={
-            <ProtectedRoute>
-              <ApplicationDetailPage />
-            </ProtectedRoute>
-          }
-        />
-
-        <Route
-          path="/employer/jobs"
-          element={
-            <ProtectedRoute>
-              <EmployerJobsPage />
-            </ProtectedRoute>
-          }
-        />
-
-        <Route path="*" element={<Navigate to="/login" replace />} />
+        <Route path="/" element={<Navigate to="/dashboard" replace />} />
+        <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>
     </BrowserRouter>
   );

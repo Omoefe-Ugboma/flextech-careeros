@@ -20,6 +20,7 @@ from app.schemas.job_description import (
 from app.services.job_description.processing import (
     run_job_description_extraction,
 )
+from app.services import ai_usage
 from app.services.processing.claims import new_claim_values
 
 logger = logging.getLogger(__name__)
@@ -55,12 +56,16 @@ def create_job_description(
             detail="Organization not found.",
         )
 
+    # The user's rolling 24-hour AI limit; commits with the job below.
+    ai_usage.reserve(db, current_user.id, "job_description_extraction")
+
     # Always use the verified organization's name.
     claim_values = new_claim_values()
 
     # Do not trust a company name supplied by the client.
     job_description = JobDescription(
         organization_id=organization.id,
+        source="employer",
         job_title=job_data.job_title,
         company_name=organization.name,
         location=job_data.location,

@@ -1,220 +1,117 @@
 import { useState, type FormEvent } from "react";
-import axios from "axios";
 import { Link } from "react-router-dom";
 
+import AuthLayout from "../components/layout/AuthLayout";
+import { Alert, Button } from "../components/ui/primitives";
 import api from "../lib/api";
-import type { ApiMessage, User } from "../types/auth";
-import "../App.css";
+import { errorMessage, resendVerification } from "../lib/careerApi";
 
-function getErrorMessage(error: unknown, fallback: string): string {
-  if (axios.isAxiosError<{ detail?: string }>(error)) {
-    const detail = error.response?.data?.detail;
-
-    if (typeof detail === "string") {
-      return detail;
-    }
-  }
-
-  return fallback;
+interface RegistrationResponse {
+  id: number;
+  email: string;
+  verification_email_sent?: boolean;
 }
 
 export default function RegisterPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isRegistered, setIsRegistered] = useState(false);
-
+  const [registered, setRegistered] = useState<RegistrationResponse | null>(null);
   const [isResending, setIsResending] = useState(false);
   const [resendMessage, setResendMessage] = useState("");
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-
     setError("");
-    setResendMessage("");
 
     if (password !== confirmPassword) {
       setError("Your passwords do not match.");
       return;
     }
-
     if (password.length < 12 || password.length > 128) {
       setError("Your password must contain between 12 and 128 characters.");
       return;
     }
 
     setIsSubmitting(true);
-
     try {
-      await api.post<User>("/api/v1/auth/register", {
+      const response = await api.post<RegistrationResponse>("/api/v1/auth/register", {
         email: email.trim().toLowerCase(),
         password,
       });
-
-      setIsRegistered(true);
+      setRegistered(response.data);
     } catch (err) {
-      setError(
-        getErrorMessage(
-          err,
-          "Unable to create your account. Please try again.",
-        ),
-      );
+      setError(errorMessage(err, "Unable to create your account. Please try again."));
     } finally {
       setIsSubmitting(false);
     }
   }
 
-  async function handleResendVerification() {
+  async function handleResend() {
     setIsResending(true);
     setError("");
-    setResendMessage("");
-
     try {
-      const response = await api.post<ApiMessage>(
-        "/api/v1/auth/resend-verification",
-        { email: email.trim().toLowerCase() },
-      );
-
-      setResendMessage(response.data.message);
+      setResendMessage(await resendVerification(email.trim().toLowerCase()));
     } catch (err) {
-      setError(
-        getErrorMessage(
-          err,
-          "Unable to process your request. Please try again later.",
-        ),
-      );
+      setError(errorMessage(err, "Unable to process your request. Please try again later."));
     } finally {
       setIsResending(false);
     }
   }
 
-  return (
-    <main className="auth-page">
-      <section className="auth-card">
-        <div className="auth-brand">
-          <div className="auth-logo">F</div>
-
-          <h1>
-            {isRegistered
-              ? "Account created"
-              : "Create your CareerOS account"}
-          </h1>
+  if (registered) {
+    const sent = registered.verification_email_sent === true;
+    return (
+      <AuthLayout title="Account created" subtitle={<>Your account for <strong>{registered.email}</strong> has been created.</>}>
+        <div className="stack">
+          {sent ? (
+            <Alert tone="success" title="Check your inbox">
+              We sent a verification link to {registered.email}. Open it to activate your account, then sign in.
+            </Alert>
+          ) : (
+            <Alert tone="warning" title="No verification email was sent">
+              Email delivery is not available on this CareerOS server right now, so the verification link could not be emailed. Ask your administrator to enable email delivery or to issue a verification link for you.
+            </Alert>
+          )}
+          {error && <Alert tone="error">{error}</Alert>}
+          {resendMessage && <Alert>{resendMessage}</Alert>}
+          <Button variant="secondary" loading={isResending} onClick={() => void handleResend()}>
+            Resend verification email
+          </Button>
+          <p className="auth-switch">
+            Already verified? <Link to="/login">Sign in</Link>
+          </p>
         </div>
+      </AuthLayout>
+    );
+  }
 
-        {isRegistered ? (
-          <div className="registration-success">
-            <p>
-              Your account has been created successfully.
-              Please check your email for verification instructions
-              before signing in.
-            </p>
-
-            <p>
-              If you do not receive a verification email, you can
-              request another one below.
-            </p>
-
-            {error && (
-              <p role="alert" className="auth-error">
-                {error}
-              </p>
-            )}
-
-            {resendMessage && (
-              <p role="status" className="auth-success-message">
-                {resendMessage}
-              </p>
-            )}
-
-            <button
-              type="button"
-              onClick={() => void handleResendVerification()}
-              disabled={isResending}
-            >
-              {isResending
-                ? "Sending request..."
-                : "Resend verification email"}
-            </button>
-
-            <p className="auth-footer">
-              Already verified? <Link to="/login">Sign in</Link>
-            </p>
-          </div>
-        ) : (
-          <>
-            <p>
-              Create your account to start using FlexTech CareerOS.
-            </p>
-
-            <form onSubmit={handleSubmit}>
-              <label htmlFor="register-email">Email address</label>
-
-              <input
-                id="register-email"
-                type="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                autoComplete="email"
-                placeholder="you@example.com"
-                maxLength={254}
-                required
-              />
-
-              <label htmlFor="register-password">Password</label>
-
-              <input
-                id="register-password"
-                type="password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                autoComplete="new-password"
-                placeholder="At least 12 characters"
-                minLength={12}
-                maxLength={128}
-                required
-              />
-
-              <label htmlFor="confirm-password">
-                Confirm password
-              </label>
-
-              <input
-                id="confirm-password"
-                type="password"
-                value={confirmPassword}
-                onChange={(event) =>
-                  setConfirmPassword(event.target.value)
-                }
-                autoComplete="new-password"
-                placeholder="Enter your password again"
-                minLength={12}
-                maxLength={128}
-                required
-              />
-
-              {error && (
-                <p role="alert" className="auth-error">
-                  {error}
-                </p>
-              )}
-
-              <button type="submit" disabled={isSubmitting}>
-                {isSubmitting
-                  ? "Creating account..."
-                  : "Create account"}
-              </button>
-            </form>
-
-            <p className="auth-footer">
-              Already have an account?{" "}
-              <Link to="/login">Sign in</Link>
-            </p>
-          </>
-        )}
-      </section>
-    </main>
+  return (
+    <AuthLayout title="Create your account" subtitle="Start building your evidence-based career profile.">
+      <form onSubmit={handleSubmit}>
+        <div className="field">
+          <label className="field-label" htmlFor="register-email">Email address</label>
+          <input id="register-email" className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" placeholder="you@example.com" maxLength={254} required />
+        </div>
+        <div className="field">
+          <label className="field-label" htmlFor="register-password">Password</label>
+          <input id="register-password" className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" placeholder="At least 12 characters" minLength={12} maxLength={128} required />
+          <span className="field-hint">12 to 128 characters. A passphrase of several words works well.</span>
+        </div>
+        <div className="field">
+          <label className="field-label" htmlFor="confirm-password">Confirm password</label>
+          <input id="confirm-password" className="input" type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} autoComplete="new-password" placeholder="Enter your password again" minLength={12} maxLength={128} required />
+        </div>
+        {error && <Alert tone="error">{error}</Alert>}
+        <Button type="submit" size="lg" loading={isSubmitting} className="btn-block">
+          {isSubmitting ? "Creating account…" : "Create account"}
+        </Button>
+      </form>
+      <p className="auth-switch">
+        Already have an account? <Link to="/login">Sign in</Link>
+      </p>
+    </AuthLayout>
   );
 }

@@ -1,26 +1,34 @@
-
 import { useState, type FormEvent } from "react";
 import axios from "axios";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
+import AuthLayout from "../components/layout/AuthLayout";
+import { Alert, Button } from "../components/ui/primitives";
 import { useAuth } from "../context/useAuth";
+import { errorMessage, resendVerification } from "../lib/careerApi";
 import { safeNext } from "../lib/redirect";
 import { SignInUnavailableError } from "../lib/session";
-import "../App.css";
 
 export default function LoginPage() {
   const { login, notice } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const routeNotice = (useLocation().state as { notice?: string } | null)?.notice ?? null;
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // Set when sign-in is refused because the email is not verified.
+  const [needsVerification, setNeedsVerification] = useState(false);
+  const [resendState, setResendState] = useState<"idle" | "sending" | "done">("idle");
+  const [resendMessage, setResendMessage] = useState("");
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
+    setNeedsVerification(false);
+    setResendState("idle");
     setIsSubmitting(true);
 
     try {
@@ -30,81 +38,73 @@ export default function LoginPage() {
     } catch (err) {
       // 403 means the credentials were correct but the account cannot
       // sign in yet (e.g. email not verified): show the API's reason.
-      // A browser that can't coordinate sign-in across tabs gets its own
-      // message. Every other failure keeps the generic message.
-      const detail = axios.isAxiosError(err)
-        ? err.response?.data?.detail
-        : undefined;
+      const detail = axios.isAxiosError(err) ? err.response?.data?.detail : undefined;
+      const forbidden = axios.isAxiosError(err) && err.response?.status === 403 && typeof detail === "string";
 
-      setError(
-        err instanceof SignInUnavailableError
-          ? err.message
-          : axios.isAxiosError(err) &&
-          err.response?.status === 403 &&
-          typeof detail === "string"
-          ? detail
-          : "Unable to log in. Check your credentials and try again.",
-      );
+      if (err instanceof SignInUnavailableError) setError(err.message);
+      else if (forbidden) {
+        setError(detail);
+        setNeedsVerification(/verif/i.test(detail));
+      } else setError("Unable to sign in. Check your email and password and try again.");
     } finally {
       setIsSubmitting(false);
     }
   }
 
+  async function handleResend() {
+    setResendState("sending");
+    try {
+      setResendMessage(await resendVerification(email.trim().toLowerCase()));
+      setResendState("done");
+    } catch (err) {
+      setResendMessage(errorMessage(err, "Could not request a new verification email. Please try again later."));
+      setResendState("done");
+    }
+  }
+
   return (
-    <main className="auth-page">
-      <section className="auth-card">
-        <div className="auth-brand">
-          <div className="auth-logo">F</div>
-          <h1>Welcome to CareerOS</h1>
+    <AuthLayout title="Sign in" subtitle="Welcome back. Sign in to your CareerOS workspace.">
+      {notice && <Alert tone="warning">{notice}</Alert>}
+      {!notice && routeNotice && <Alert tone="success">{routeNotice}</Alert>}
+
+      <form onSubmit={handleSubmit} noValidate={false} style={{ marginTop: notice || routeNotice ? 16 : 0 }}>
+        <div className="field">
+          <label className="field-label" htmlFor="email">Email address</label>
+          <input id="email" className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" placeholder="you@example.com" required />
+        </div>
+        <div className="field">
+          <div className="row-between">
+            <label className="field-label" htmlFor="password">Password</label>
+            <Link to="/forgot-password" className="text-sm">Forgot password?</Link>
+          </div>
+          <input id="password" className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" placeholder="Your password" required />
         </div>
 
-        <p>Sign in to access your CareerOS account.</p>
-
-        {notice && (
-          <p role="status" className="auth-notice">
-            {notice}
-          </p>
+        {error && (
+          <Alert tone="error">
+            {error}
+            {needsVerification && (
+              <div style={{ marginTop: 8 }}>
+                {resendState === "done" ? (
+                  <span>{resendMessage} If no email arrives, email delivery may not be configured on this server: contact your administrator.</span>
+                ) : (
+                  <Button variant="secondary" size="sm" loading={resendState === "sending"} onClick={() => void handleResend()}>
+                    Resend verification email
+                  </Button>
+                )}
+              </div>
+            )}
+          </Alert>
         )}
 
-        <form onSubmit={handleSubmit}>
-          <label htmlFor="email">Email address</label>
-          <input
-            id="email"
-            type="email"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            autoComplete="email"
-            placeholder="you@example.com"
-            required
-          />
+        <Button type="submit" size="lg" loading={isSubmitting} className="btn-block">
+          {isSubmitting ? "Signing in…" : "Sign in"}
+        </Button>
+      </form>
 
-          <label htmlFor="password">Password</label>
-          <input
-            id="password"
-            type="password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            autoComplete="current-password"
-            placeholder="Enter your password"
-            required
-          />
-
-          {error && (
-            <p role="alert" className="auth-error">
-              {error}
-            </p>
-          )}
-
-          <button type="submit" disabled={isSubmitting}>
-            {isSubmitting ? "Signing in..." : "Sign in"}
-          </button>
-        </form>
-
-        <p className="auth-footer">
-          Don't have an account?{" "}
-          <Link to="/register">Create an account</Link>
-        </p>
-      </section>
-    </main>
+      <p className="auth-switch">
+        New to CareerOS? <Link to="/register">Create an account</Link>
+      </p>
+    </AuthLayout>
   );
 }

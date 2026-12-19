@@ -18,7 +18,7 @@ from app.services.auth.email_verification import (
     create_verification_token,
     hash_verification_token,
 )
-from app.services.auth.password import verify_password
+from app.services.auth.password import hash_password, verify_password
 from app.services.auth.password_reset import (
     create_password_reset_token,
     hash_password_reset_token,
@@ -121,6 +121,57 @@ def test_register_endpoint(client):
     assert data["email"] == "apiuser@example.com"
     assert "hashed_password" not in data
     assert "password" not in data
+
+
+def test_register_reports_when_verification_email_was_sent(
+    client,
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        "app.api.auth.send_verification_email",
+        lambda **kwargs: None,
+    )
+
+    response = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "emailsent@example.com",
+            "password": "StrongPassword123",
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.json()["verification_email_sent"] is True
+
+
+def test_register_never_claims_an_undelivered_email_was_sent(
+    client,
+    test_db,
+    monkeypatch,
+):
+    def failing_send(**kwargs):
+        raise EmailDeliveryError("Simulated provider failure")
+
+    monkeypatch.setattr(
+        "app.api.auth.send_verification_email",
+        failing_send,
+    )
+
+    response = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "emailnotsent@example.com",
+            "password": "StrongPassword123",
+        },
+    )
+
+    # The account still exists (the user can resend later), but the
+    # response says honestly that no email went out.
+    assert response.status_code == 201
+    assert response.json()["verification_email_sent"] is False
+    assert test_db.query(User).filter_by(
+        email="emailnotsent@example.com"
+    ).count() == 1
 
 
 def test_duplicate_registration_is_rejected(client):
@@ -1723,3 +1774,45 @@ def test_unexpected_password_reset_failure_still_logs_a_traceback(
     assert record.levelno == _logging.ERROR
     assert record.exc_info is not None
     assert not [r for r in caplog.records if r.getMessage() == "Email delivery failed"]
+
+
+def test_forgot_password_is_throttled_per_account_without_revealing_it(client, test_db, monkeypatch):
+    """At most one reset email a minute and five an hour per account; a
+    throttled request gets exactly the same answer as any other."""
+    from datetime import datetime, timedelta, timezone
+
+    from app.api import auth as auth_api
+    from app.models.password_reset_token import PasswordResetToken
+
+    sent = []
+    monkeypatch.setattr(auth_api, "send_password_reset_email", lambda **kwargs: sent.append(kwargs["recipient"]))
+    user = User(email="throttle@example.com", hashed_password=hash_password("Password123!"), is_active=True, is_verified=True)
+    test_db.add(user)
+    test_db.commit()
+
+    unknown = client.post("/api/v1/auth/forgot-password", json={"email": "nobody@example.com"})
+    first = client.post("/api/v1/auth/forgot-password", json={"email": "throttle@example.com"})
+    second = client.post("/api/v1/auth/forgot-password", json={"email": "throttle@example.com"})
+
+    assert first.status_code == second.status_code == unknown.status_code == 200
+    assert first.json() == second.json() == unknown.json()
+    assert sent == ["throttle@example.com"]  # the immediate repeat sent nothing
+
+    # Older requests: after the cooldown another is allowed, up to five an hour.
+    tokens = test_db.query(PasswordResetToken).filter_by(user_id=user.id).all()
+    now = datetime.now(timezone.utc)
+    tokens[0].created_at = now - timedelta(minutes=50)
+    for minutes in (40, 30, 20):
+        test_db.add(PasswordResetToken(user_id=user.id, token_hash=f"old-{minutes}".ljust(64, "0"),
+                                       expires_at=now, created_at=now - timedelta(minutes=minutes)))
+    test_db.commit()
+
+    assert client.post("/api/v1/auth/forgot-password", json={"email": "throttle@example.com"}).status_code == 200
+    assert len(sent) == 2  # the fifth this hour
+    test_db.query(PasswordResetToken).filter_by(user_id=user.id).update(
+        {PasswordResetToken.created_at: PasswordResetToken.created_at - timedelta(minutes=2)}
+    )
+    test_db.commit()
+    sixth = client.post("/api/v1/auth/forgot-password", json={"email": "throttle@example.com"})
+    assert sixth.json() == unknown.json()
+    assert len(sent) == 2  # over five an hour: nothing sent

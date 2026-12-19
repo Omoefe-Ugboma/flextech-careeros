@@ -12,6 +12,39 @@ from app.services.auth.refresh import revoke_user_sessions
 
 PASSWORD_RESET_TOKEN_EXPIRE_MINUTES = 30
 
+# Reset emails per account: at most one a minute and five an hour, so
+# the forgot-password form cannot be used to flood someone's inbox (or
+# the email provider's quota). Requests over the limit get the same
+# generic answer as any other, so they reveal nothing.
+PASSWORD_RESET_REQUEST_COOLDOWN_SECONDS = 60
+PASSWORD_RESET_MAX_REQUESTS_PER_HOUR = 5
+
+
+def reset_request_allowed(db: Session, user_id: int) -> bool:
+    """Whether another reset email may be sent to this user now.
+
+    Locks the user row (FOR NO KEY UPDATE, the lock order of
+    reset_user_password), so simultaneous requests are counted one
+    after another. The caller commits or rolls back.
+    """
+
+    db.execute(select(User.id).where(User.id == user_id).with_for_update(key_share=True))
+    now = datetime.now(timezone.utc)
+    recent = []
+    for created_at in db.scalars(
+        select(PasswordResetToken.created_at)
+        .where(PasswordResetToken.user_id == user_id)
+        .order_by(PasswordResetToken.created_at.desc())
+        .limit(PASSWORD_RESET_MAX_REQUESTS_PER_HOUR)
+    ):
+        if created_at.tzinfo is None:  # SQLite: stored as UTC
+            created_at = created_at.replace(tzinfo=timezone.utc)
+        recent.append(created_at)
+    if recent and (now - recent[0]).total_seconds() < PASSWORD_RESET_REQUEST_COOLDOWN_SECONDS:
+        return False
+    in_last_hour = [c for c in recent if (now - c).total_seconds() < 3600]
+    return len(in_last_hour) < PASSWORD_RESET_MAX_REQUESTS_PER_HOUR
+
 
 class InvalidPasswordResetTokenError(Exception):
     """Raised when a password reset token is invalid or expired."""
@@ -187,6 +220,55 @@ def reset_user_password(
         # has its family revoked too.
         revoke_user_sessions(db, user.id, "password_reset")
 
+        db.commit()
+
+    except Exception:
+        db.rollback()
+        raise
+
+
+class CurrentPasswordIncorrectError(Exception):
+    """The current password given for a password change is wrong."""
+
+
+def change_user_password(
+    db: Session,
+    user_id: int,
+    current_password: str,
+    new_password: str,
+) -> None:
+    """
+    Change a signed-in user's password after checking the current one,
+    and revoke all of the user's sessions (every device signs in again).
+
+    The user row is locked first, FOR NO KEY UPDATE: the same exclusive
+    row lock as reset_user_password, so a concurrent change or reset of
+    this user waits until this one commits or rolls back. The current
+    password is then checked against that freshly read, locked row
+    (populate_existing: never a User cached earlier in the session), so
+    a password that another request has just replaced is refused. The
+    lock order is unchanged: the user row, then the session families.
+    Revocations are recorded with the existing "password_reset" reason
+    (the allowed reasons are a database check).
+    """
+
+    from app.services.auth.password import verify_password
+
+    try:
+        user = db.scalar(
+            select(User)
+            .where(User.id == user_id)
+            .with_for_update(key_share=True)
+            .execution_options(populate_existing=True)
+        )
+        if user is None or not user.is_active:
+            raise CurrentPasswordIncorrectError()
+
+        if not verify_password(current_password, user.hashed_password):
+            raise CurrentPasswordIncorrectError()
+
+        user.hashed_password = hash_password(new_password)
+        revoke_user_sessions(db, user.id, "password_reset")
         db.commit()
 
     except Exception:

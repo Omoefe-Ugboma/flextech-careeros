@@ -148,6 +148,7 @@ def main(argv: list[str]) -> int:
                 original_description=job["original_description"],
                 extracted_data=job["extracted_data"],
                 processing_status="processed", visibility_status="published",
+                source="synthetic",
             ))
             created.append(f"published job {job['job_title']}")
         db.commit()

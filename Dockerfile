@@ -39,4 +39,8 @@ RUN useradd --create-home --uid 10001 careeros \
 
 EXPOSE 8080
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
-CMD ["uvicorn", "app.serve:app", "--host", "0.0.0.0", "--port", "8080", "--proxy-headers", "--forwarded-allow-ips", "*"]
+# --no-access-log: Uvicorn's access log writes full URLs, query strings
+# included, and reset and verification links carry their token there.
+# The app's own request log (app.request) records method, path and
+# status without the query string.
+CMD ["uvicorn", "app.serve:app", "--host", "0.0.0.0", "--port", "8080", "--proxy-headers", "--forwarded-allow-ips", "*", "--no-access-log"]

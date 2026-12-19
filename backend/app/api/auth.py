@@ -24,6 +24,8 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.models.user import User
 from app.schemas.auth import (
+    RegistrationResponse,
+    ChangePasswordRequest,
     UserRegister,
     UserLogin,
     UserResponse,
@@ -66,7 +68,10 @@ from app.services.auth.email_verification import (
     VerificationResendCooldownError,
 )
 from app.services.auth.password_reset import (
+    CurrentPasswordIncorrectError,
+    change_user_password,
     create_password_reset_token,
+    reset_request_allowed,
     reset_user_password,
     InvalidPasswordResetTokenError,
 )
@@ -136,7 +141,7 @@ class RefreshBusyError(AppError):
 
 @router.post(
     "/register",
-    response_model=UserResponse,
+    response_model=RegistrationResponse,
     status_code=status.HTTP_201_CREATED,
 )
 def register(
@@ -149,12 +154,14 @@ def register(
             user_data,
         )
 
+        sent = False
         try:
             send_verification_email(
                 recipient=user.email,
                 recipient_name=user.email.split("@")[0],
                 verification_token=verification_token,
             )
+            sent = True
         except EmailDeliveryError as exc:
             log_email_delivery_failure(
                 logger,
@@ -163,7 +170,10 @@ def register(
                 user_id=user.id,
             )
 
-        return user
+        return RegistrationResponse(
+            **UserResponse.model_validate(user).model_dump(),
+            verification_email_sent=sent,
+        )
 
     except EmailAlreadyRegisteredError:
         raise HTTPException(
@@ -280,6 +290,13 @@ def resend_user_verification(
     }
 
 
+# The same answer whether or not the account exists, and whether or
+# not an email was sent (unknown, inactive or throttled).
+FORGOT_PASSWORD_RESPONSE = {
+    "message": "If an account exists with that email, password reset instructions will be sent."
+}
+
+
 @router.post(
     "/forgot-password",
     status_code=status.HTTP_200_OK,
@@ -296,6 +313,11 @@ def forgot_password(
 
     if user is not None and user.is_active:
         try:
+            if not reset_request_allowed(db, user.id):
+                db.rollback()
+                logger.info("Password reset request throttled", extra={"user_id": user.id})
+                return dict(FORGOT_PASSWORD_RESPONSE)
+
             reset_token = create_password_reset_token(
                 db,
                 user.id,
@@ -324,12 +346,7 @@ def forgot_password(
                 user.id,
             )
 
-    return {
-        "message": (
-            "If an account exists with that email, "
-            "password reset instructions will be sent."
-        )
-    }
+    return dict(FORGOT_PASSWORD_RESPONSE)
 
 
 @router.post(
@@ -492,4 +509,41 @@ def logout(
 
     response.status_code = status.HTTP_204_NO_CONTENT
 
+    return response
+
+
+@router.post(
+    "/change-password",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def change_password(
+    request_data: ChangePasswordRequest,
+    response: Response,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Change the password and end every session, this one included:
+    the refresh cookie is cleared and the user signs in again."""
+
+    if request_data.new_password == request_data.current_password:
+        raise HTTPException(
+            status_code=422,
+            detail="Choose a new password that differs from the current one.",
+        )
+
+    try:
+        change_user_password(
+            db,
+            current_user.id,
+            request_data.current_password,
+            request_data.new_password,
+        )
+    except CurrentPasswordIncorrectError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Your current password is incorrect.",
+        )
+
+    _clear_refresh_cookie(response)
+    response.status_code = status.HTTP_204_NO_CONTENT
     return response

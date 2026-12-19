@@ -25,8 +25,20 @@ from app.schemas.candidate import (
 )
 from app.schemas.cv_document import CVDocumentRead
 from app.schemas.cv_extraction import CVExtraction
-from app.services.cv.file_service import save_cv_file
+from app.services.cv.file_service import CV_STORAGE_DIR, save_cv_file
+from app.models import JobApplication
+from app.schemas.profile_details import ProfileCompleteness, ProfileDetails, ProfileDetailsRead
+from app.services.career.profile import (
+    calculate_completeness,
+    find_candidate,
+    load_details,
+    require_candidate,
+    save_details,
+)
+from fastapi.responses import FileResponse
 from app.services.cv.processing import run_cv_processing
+from app.services import ai_usage
+from app.services.ai_usage import AIUsageLimitReached
 from app.services.processing.claims import new_claim_values
 
 from app.api.dependencies.auth import get_current_user
@@ -216,6 +228,15 @@ def upload_candidate_cv(
         )
 
     file_details = save_cv_file(file)
+
+    # The user's rolling 24-hour AI limit. A file that failed validation
+    # above is not counted; the reservation commits with the CV record.
+    try:
+        ai_usage.reserve(db, current_user.id, "cv_extraction")
+    except AIUsageLimitReached:
+        Path(file_details["file_path"]).unlink(missing_ok=True)
+        raise
+
     claim_values = new_claim_values()
 
     cv_document = CVDocument(
@@ -543,3 +564,133 @@ def activate_candidate_cv(
         )
 
     return cv_document
+
+
+# ------------------------------------------------- structured profile
+
+
+@router.get("/me/details", response_model=ProfileDetailsRead)
+def get_my_profile_details(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    candidate = require_candidate(db, current_user)
+    return ProfileDetailsRead(
+        details=load_details(candidate),
+        completeness=calculate_completeness(candidate),
+    )
+
+
+@router.put("/me/details", response_model=ProfileDetailsRead)
+def put_my_profile_details(
+    details: ProfileDetails,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_platform_role(["job_seeker"])),
+):
+    candidate = require_candidate(db, current_user)
+    save_details(db, candidate, details)
+    return ProfileDetailsRead(
+        details=load_details(candidate),
+        completeness=calculate_completeness(candidate),
+    )
+
+
+@router.get("/me/completeness", response_model=ProfileCompleteness)
+def get_my_profile_completeness(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return calculate_completeness(find_candidate(db, current_user))
+
+
+# --------------------------------------------------- CV file handling
+
+CV_MEDIA_TYPES = {
+    "pdf": "application/pdf",
+    ".pdf": "application/pdf",
+    "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+}
+
+
+def _owned_cv(db: Session, current_user: User, cv_document_id: int) -> CVDocument:
+    candidate = require_candidate(db, current_user)
+    cv_document = db.scalar(
+        select(CVDocument).where(
+            CVDocument.id == cv_document_id,
+            CVDocument.candidate_id == candidate.id,
+        )
+    )
+    if cv_document is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="CV document not found.")
+    return cv_document
+
+
+def _stored_path(cv_document: CVDocument) -> Path | None:
+    """The file's path, only if it resolves inside the CV storage folder."""
+    storage = CV_STORAGE_DIR.resolve()
+    path = Path(cv_document.file_path).resolve()
+    if storage not in path.parents:
+        return None
+    return path
+
+
+@router.get("/me/cvs/{cv_document_id}/download")
+def download_my_cv(
+    cv_document_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    cv_document = _owned_cv(db, current_user, cv_document_id)
+    path = _stored_path(cv_document)
+    if path is None or not path.is_file():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="The CV file is no longer available.")
+    return FileResponse(
+        path,
+        media_type=CV_MEDIA_TYPES.get(cv_document.file_type.lower(), "application/octet-stream"),
+        filename=Path(cv_document.original_filename).name,
+        content_disposition_type="attachment",
+        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"},
+    )
+
+
+@router.delete("/me/cvs/{cv_document_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_my_cv(
+    cv_document_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_platform_role(["job_seeker"])),
+):
+    """Delete a CV and its file. Refused while it is the active CV, while
+    it is being processed, or when an application was prepared from it
+    (deleting it would delete the application and its approval history)."""
+
+    cv_document = _owned_cv(db, current_user, cv_document_id)
+
+    if cv_document.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This is your active CV. Activate another CV before deleting it.",
+        )
+    if cv_document.processing_token is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This CV is still being processed. Try again when processing has finished.",
+        )
+    used = db.scalar(
+        select(JobApplication.id).where(JobApplication.cv_document_id == cv_document.id).limit(1)
+    )
+    if used is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An application was prepared from this CV, so it is kept with that application's history.",
+        )
+
+    path = _stored_path(cv_document)
+    db.delete(cv_document)
+    db.commit()
+
+    if path is not None:
+        try:
+            path.unlink(missing_ok=True)
+        except OSError as exc:
+            logger.warning("CV file could not be removed", extra={"error_type": type(exc).__name__, "cv_document_id": cv_document_id})

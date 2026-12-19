@@ -283,7 +283,9 @@ def test_missing_ai_key_is_503_and_does_not_count(client, test_db, application, 
     response = generate(client, headers, application_id, 0)
 
     assert response.status_code == 503
-    assert response.json()["code"] == "service_unavailable"
+    # A definite refusal the client can explain: nothing was started.
+    assert response.json()["code"] == "ai_not_configured"
+    assert "OPENAI_API_KEY" not in response.text
     assert fake_ai.calls == []
     assert_unchanged(test_db, application_id)
 

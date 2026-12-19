@@ -1,469 +1,224 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import axios from "axios";
+import Icon from "../components/ui/Icon";
+import { Alert, Badge, Button, Card, EmptyState, PageHeader, ScoreRing, SkeletonCard, SourceBadge } from "../components/ui/primitives";
+import { useToast } from "../components/ui/toast-context";
+import { searchJobs } from "../lib/careerApi";
+import { formatDate, titleCase } from "../lib/format";
+import { useAsync } from "../lib/useAsync";
+import { useJobActions } from "../lib/useJobActions";
+import type { JobListing, JobSearchParams } from "../types/career";
 
-import api from "../lib/api";
-import {
-  createApplication,
-  listApplications,
-  messageFor,
-  toApiError,
-} from "../lib/applicationsApi";
-import type { ApplicationSummary } from "../types/application";
-import type { Candidate } from "../types/candidate";
-import type { CVDocument } from "../types/cv";
-import type {
-  Job,
-  CandidateJobMatchRequest,
-  CandidateJobMatchResponse,
-} from "../types/job";
-
-import JobMatchResults from "../components/jobs/JobMatchResults";
-import "./JobsPage.css";
-
-// At most one application per job is not withdrawn (enforced by the
-// backend); that is the one to open.
-function activeApplicationsByJob(
-  applications: ApplicationSummary[],
-): Record<number, ApplicationSummary> {
-  const byJob: Record<number, ApplicationSummary> = {};
-
-  for (const application of applications) {
-    if (application.status !== "withdrawn") {
-      byJob[application.job_description_id] = application;
-    }
-  }
-
-  return byJob;
-}
-
-// A 404 for the candidate profile or its CVs means the user hasn't
-// created a profile yet: a normal state for a new account, not a failure.
-async function dataOrIfNotFound<T>(
-  request: Promise<{ data: T }>,
-  notFound: T,
-): Promise<T> {
-  try {
-    return (await request).data;
-  } catch (err) {
-    if (axios.isAxiosError(err) && err.response?.status === 404) {
-      return notFound;
-    }
-    throw err;
-  }
-}
+const SORTS: { value: NonNullable<JobSearchParams["sort"]>; label: string }[] = [
+  { value: "newest", label: "Newest first" },
+  { value: "match", label: "Best match" },
+  { value: "title", label: "Title A–Z" },
+  { value: "oldest", label: "Oldest first" },
+];
 
 export default function JobsPage() {
-  const [jobs, setJobs] = useState<Job[]>([]);
-  const [candidate, setCandidate] = useState<Candidate | null>(null);
-  const [activeCV, setActiveCV] = useState<CVDocument | null>(null);
-  const [matches, setMatches] = useState<
-    Record<number, CandidateJobMatchResponse>
-  >({});
+  const toast = useToast();
+  const [params, setParams] = useSearchParams();
+  const [query, setQuery] = useState(params.get("q") ?? "");
 
-  const [isLoading, setIsLoading] = useState(true);
-  const [matchingJobId, setMatchingJobId] = useState<number | null>(null);
-  const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+  const filters: JobSearchParams = useMemo(
+    () => ({
+      q: params.get("q") ?? undefined,
+      location: params.get("location") ?? undefined,
+      employment_type: params.get("employment_type") ?? undefined,
+      seniority: params.get("seniority") ?? undefined,
+      source: params.get("source") ?? undefined,
+      skill: params.get("skill") ?? undefined,
+      saved_only: params.get("saved") === "1",
+      sort: (params.get("sort") as JobSearchParams["sort"]) ?? "newest",
+    }),
+    [params],
+  );
 
-  // The candidate's application for each job that has not been
-  // withdrawn. null: the list could not be loaded (the page still works;
-  // preparing then finds an existing application through the 409).
-  const [activeApplications, setActiveApplications] = useState<Record<
-    number,
-    ApplicationSummary
-  > | null>({});
-  const [preparingJobId, setPreparingJobId] = useState<number | null>(null);
-  // Set synchronously, so a double click sends one create request.
-  const preparingRef = useRef(false);
-  const navigate = useNavigate();
+  const onMessage = useCallback((message: string, tone: "success" | "error" = "success") => toast.show(message, tone), [toast]);
+  const actions = useJobActions(onMessage);
+  const state = useAsync((signal) => searchJobs(filters, signal), [JSON.stringify(filters)], "Could not load jobs.");
 
-  const loadJobsAndCandidate = useCallback(async () => {
-    // Not part of the Promise.all below: a failure here must not stop
-    // the jobs from loading.
-    const applicationsRequest = listApplications()
-      .then(activeApplicationsByJob)
-      .catch(() => null);
-
-    const [
-      jobsResponse,
-      currentCandidate,
-      cvs,
-      matchesResponse,
-    ] = await Promise.all([
-      api.get<Job[]>("/api/v1/jobs"),
-      dataOrIfNotFound<Candidate | null>(
-        api.get<Candidate>("/api/v1/candidates/me"),
-        null,
-      ),
-      dataOrIfNotFound<CVDocument[]>(
-        api.get<CVDocument[]>("/api/v1/candidates/me/cvs"),
-        [],
-      ),
-      api.get<CandidateJobMatchResponse[]>(
-        "/api/v1/candidate-job-matches",
-      ),
-    ]);
-
-    setJobs(jobsResponse.data);
-    setCandidate(currentCandidate);
-
-    const selectedCV =
-      cvs.find(
-        (document) =>
-          document.is_active &&
-          document.review_status === "approved",
-      ) ?? null;
-
-    setActiveCV(selectedCV);
-
-    const savedMatches: Record<number, CandidateJobMatchResponse> = {};
-
-    for (const match of matchesResponse.data) {
-      // Keep the most recent assessment for each job.
-      if (!savedMatches[match.job_description_id]) {
-        savedMatches[match.job_description_id] = match;
-      }
-    }
-
-    setMatches(savedMatches);
-    setActiveApplications(await applicationsRequest);
-  }, []);
-
+  // Debounce the free-text search into the URL.
   useEffect(() => {
-    let active = true;
+    const timer = window.setTimeout(() => {
+      if ((params.get("q") ?? "") !== query.trim()) update("q", query.trim() || null);
+    }, 350);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query]);
 
-    async function initialize() {
-      try {
-        await loadJobsAndCandidate();
-      } catch {
-        if (active) {
-          setError(
-            "Could not load jobs, your candidate profile, or saved assessments. Please try again.",
-          );
-        }
-      } finally {
-        if (active) {
-          setIsLoading(false);
-        }
-      }
-    }
-
-    void initialize();
-
-    return () => {
-      active = false;
-    };
-  }, [loadJobsAndCandidate]);
-
-  async function handleMatch(job: Job) {
-    if (!candidate) {
-      setError("Your candidate profile could not be found.");
-      return;
-    }
-
-    if (!activeCV) {
-      setError(
-        "You need an active, approved CV before you can match with jobs. Visit My CVs to approve and activate a CV.",
-      );
-      return;
-    }
-
-    setError("");
-    setSuccess("");
-    setMatchingJobId(job.id);
-
-    const payload: CandidateJobMatchRequest = {
-      candidate_id: candidate.id,
-      cv_document_id: activeCV.id,
-      job_description_id: job.id,
-    };
-
-    try {
-      const response = await api.post<CandidateJobMatchResponse>(
-        "/api/v1/candidate-job-matches",
-        payload,
-      );
-
-      setMatches((previous) => ({
-        ...previous,
-        [job.id]: response.data,
-      }));
-
-      setSuccess(
-        `Your match assessment for ${job.job_title} is ready.`,
-      );
-    } catch (err) {
-      if (axios.isAxiosError(err)) {
-        const detail = err.response?.data?.detail;
-
-        setError(
-          typeof detail === "string"
-            ? detail
-            : "Could not assess your match for this job. Please try again.",
-        );
-      } else {
-        setError("An unexpected error occurred during matching.");
-      }
-    } finally {
-      setMatchingJobId(null);
-    }
+  function update(key: string, value: string | null) {
+    const next = new URLSearchParams(params);
+    if (value) next.set(key, value);
+    else next.delete(key);
+    setParams(next, { replace: true });
   }
 
-  async function handlePrepare(job: Job) {
-    if (!activeCV) {
-      setError(
-        "You need an active, approved CV before you can prepare an application. Visit My CVs to approve and activate a CV.",
-      );
-      return;
-    }
-
-    if (preparingRef.current) {
-      return;
-    }
-    preparingRef.current = true;
-
-    setError("");
-    setSuccess("");
-    setPreparingJobId(job.id);
-
-    try {
-      const application = await createApplication(job.id);
-      navigate(`/applications/${application.id}`);
-    } catch (err) {
-      const apiError = toApiError(err);
-
-      if (apiError.kind === "http" && apiError.code === "application_exists") {
-        // Open the existing application instead.
-        try {
-          const existing = activeApplicationsByJob(await listApplications())[
-            job.id
-          ];
-          if (existing) {
-            navigate(`/applications/${existing.id}`);
-            return;
-          }
-        } catch {
-          // Fall through to the message below.
-        }
-      }
-
-      setError(
-        messageFor(apiError, "Could not prepare an application for this job."),
-      );
-    } finally {
-      preparingRef.current = false;
-      setPreparingJobId(null);
-    }
+  async function toggleSave(job: JobListing) {
+    const saved = await actions.toggleSave(job.id, !job.is_saved);
+    state.setData((data) => ({
+      ...data,
+      items: filters.saved_only && !saved ? data.items.filter((j) => j.id !== job.id) : data.items.map((j) => (j.id === job.id ? { ...j, is_saved: saved } : j)),
+      total: filters.saved_only && !saved ? data.total - 1 : data.total,
+    }));
   }
 
-  if (isLoading) {
-    return (
-      <main className="jobs-container">
-        <p>Loading jobs and your candidate profile...</p>
-      </main>
-    );
-  }
+  const result = state.data;
+  const activeFilters = ["location", "employment_type", "seniority", "source", "skill", "saved"].filter((k) => params.get(k));
 
   return (
-    <main className="jobs-container">
-      <header className="jobs-heading">
-        <div>
-          <h1>Discover Jobs</h1>
-          <p>
-            Explore published opportunities and assess how your approved CV
-            matches each position.
-          </p>
+    <div>
+      <PageHeader
+        title="Job discovery"
+        description="Published opportunities on CareerOS. Each listing shows where it came from, so a demo fixture is never mistaken for a real vacancy."
+        actions={<Link to="/skills" className="btn btn-secondary"><Icon name="target" size={16} /> Skill gap</Link>}
+      />
+
+      {actions.ready && !actions.activeCV && (
+        <div style={{ marginBottom: 16 }}>
+          <Alert tone="info" title={actions.candidate ? "No active CV" : "Create your profile to match jobs"} action={<Link to={actions.candidate ? "/cv" : "/profile"} className="btn btn-secondary btn-sm" style={{ marginTop: 8 }}>{actions.candidate ? "Go to CV documents" : "Create profile"}</Link>}>
+            Matching and application preparation use your approved, active CV. You can still browse and save jobs.
+          </Alert>
         </div>
-      </header>
-
-      <section className="jobs-cv-status">
-        <div>
-          <h2>Your matching CV</h2>
-
-          {activeCV ? (
-            <>
-              <p>
-                <strong>{activeCV.original_filename}</strong>
-              </p>
-              <span className="jobs-cv-ready">
-                Active and approved
-              </span>
-            </>
-          ) : !isLoading && !error && !candidate ? (
-            <>
-              <p>
-                Create your candidate profile first, then upload and
-                approve a CV to match with jobs.
-              </p>
-              <Link to="/profile">Go to My Profile</Link>
-            </>
-          ) : (
-            <>
-              <p>
-                You do not currently have an active, approved CV.
-              </p>
-              <a href="/cv">Go to My CVs</a>
-            </>
-          )}
-        </div>
-      </section>
-
-      {error && (
-        <p className="jobs-message jobs-error" role="alert">
-          {error}
-        </p>
       )}
 
-      {success && (
-        <p className="jobs-message jobs-success" role="status">
-          {success}
-        </p>
-      )}
-
-      <section className="jobs-list-section">
-        <div className="jobs-list-heading">
-          <h2>Available opportunities</h2>
-          <span>{jobs.length} jobs</span>
-        </div>
-
-        {jobs.length === 0 ? (
-          <div className="jobs-empty-state">
-            <h3>No published jobs available</h3>
-            <p>
-              There are currently no published opportunities to display.
-              Please check again later.
-            </p>
+      <div className="card card-body" style={{ marginBottom: 16 }}>
+        <div className="row-wrap" style={{ gap: 10 }}>
+          <div className="input-group" style={{ flex: "1 1 260px" }}>
+            <Icon name="search" size={16} />
+            <input className="input" type="search" placeholder="Search title, company or description" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search jobs" />
           </div>
-        ) : (
-          <div className="jobs-list">
-            {jobs.map((job) => {
-              const match = matches[job.id];
-
-              // A saved assessment may come from a CV that is no longer
-              // the active, approved CV; it is shown, but labelled.
-              const matchUsesActiveCV =
-                match !== undefined &&
-                activeCV !== null &&
-                match.cv_document_id === activeCV.id;
-
-              return (
-                <article className="job-card" key={job.id}>
-                  <div className="job-card-heading">
-                    <div>
-                      <h3>{job.job_title}</h3>
-
-                      <p className="job-company">
-                        {job.company_name || "Company not specified"}
-                      </p>
-                    </div>
-
-                    {job.extracted_data?.employment_type && (
-                      <span className="job-employment-type">
-                        {job.extracted_data.employment_type}
-                      </span>
-                    )}
-                  </div>
-
-                  <p className="job-location">
-                    {job.location || "Location not specified"}
-                  </p>
-
-                  <p className="job-description">
-                    {job.original_description}
-                  </p>
-
-                  {job.extracted_data && (
-                    <div className="job-requirements">
-                      <div>
-                        <h4>Required skills</h4>
-                        <div className="job-tags">
-                          {job.extracted_data.required_skills.length > 0 ? (
-                            job.extracted_data.required_skills.map(
-                              (skill) => (
-                                <span key={skill}>{skill}</span>
-                              ),
-                            )
-                          ) : (
-                            <span>No required skills listed</span>
-                          )}
-                        </div>
-                      </div>
-
-                      {job.extracted_data.preferred_skills.length > 0 && (
-                        <div>
-                          <h4>Preferred skills</h4>
-                          <div className="job-tags">
-                            {job.extracted_data.preferred_skills.map(
-                              (skill) => (
-                                <span key={skill}>{skill}</span>
-                              ),
-                            )}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  <div className="job-card-footer">
-                    <span className="job-date">
-                      Posted{" "}
-                      {new Date(job.created_at).toLocaleDateString()}
-                    </span>
-
-                    <div className="job-card-actions">
-                      <button
-                        type="button"
-                        onClick={() => void handleMatch(job)}
-                        disabled={
-                          !activeCV ||
-                          matchingJobId !== null
-                        }
-                      >
-                        {matchingJobId === job.id
-                          ? "Assessing match..."
-                          : !match
-                            ? "Match my CV"
-                            : matchUsesActiveCV
-                              ? "Run match again"
-                              : "Match my current CV"}
-                      </button>
-
-                      {activeApplications?.[job.id] ? (
-                        <Link
-                          className="job-application-link"
-                          to={`/applications/${activeApplications[job.id].id}`}
-                        >
-                          View application
-                        </Link>
-                      ) : (
-                        <button
-                          type="button"
-                          className="job-prepare-button"
-                          onClick={() => void handlePrepare(job)}
-                          disabled={!activeCV || preparingJobId !== null}
-                        >
-                          {preparingJobId === job.id
-                            ? "Preparing..."
-                            : "Prepare application"}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {match && (
-                    <JobMatchResults
-                      match={match}
-                      usesActiveCV={matchUsesActiveCV}
-                    />
-                  )}
-                </article>
-              );
-            })}
+          <select className="select" style={{ width: "auto" }} aria-label="Location" value={filters.location ?? ""} onChange={(e) => update("location", e.target.value || null)}>
+            <option value="">All locations</option>
+            {result?.locations.map((l) => <option key={l} value={l}>{l}</option>)}
+          </select>
+          <select className="select" style={{ width: "auto" }} aria-label="Employment type" value={filters.employment_type ?? ""} onChange={(e) => update("employment_type", e.target.value || null)}>
+            <option value="">All employment types</option>
+            {result?.employment_types.map((t) => <option key={t} value={t}>{titleCase(t)}</option>)}
+          </select>
+          <select className="select" style={{ width: "auto" }} aria-label="Seniority" value={filters.seniority ?? ""} onChange={(e) => update("seniority", e.target.value || null)}>
+            <option value="">All seniority</option>
+            {result?.seniorities.map((s) => <option key={s} value={s}>{titleCase(s)}</option>)}
+          </select>
+          <select className="select" style={{ width: "auto" }} aria-label="Source" value={filters.source ?? ""} onChange={(e) => update("source", e.target.value || null)}>
+            <option value="">All sources</option>
+            {result?.sources.map((s) => <option key={s} value={s}>{titleCase(s)}</option>)}
+          </select>
+          <label className="checkbox">
+            <input type="checkbox" checked={!!filters.saved_only} onChange={(e) => update("saved", e.target.checked ? "1" : null)} />
+            Saved only
+          </label>
+        </div>
+        {(activeFilters.length > 0 || filters.q) && (
+          <div className="row-wrap" style={{ marginTop: 12 }}>
+            {filters.skill && <span className="chip">Skill: {filters.skill}<button type="button" aria-label="Clear skill filter" onClick={() => update("skill", null)}><Icon name="x" size={12} /></button></span>}
+            <Button size="sm" variant="ghost" onClick={() => { setQuery(""); setParams(new URLSearchParams(), { replace: true }); }}>Clear all filters</Button>
           </div>
         )}
-      </section>
-    </main>
+      </div>
+
+      <div className="row-between" style={{ marginBottom: 12 }}>
+        <span className="text-sm text-secondary">
+          {result ? <>Showing <strong>{result.total}</strong> matching job{result.total === 1 ? "" : "s"}</> : "Loading jobs…"}
+        </span>
+        <label className="row text-sm text-secondary" style={{ gap: 8 }}>
+          Sort
+          <select className="select" style={{ width: "auto", minHeight: 32 }} value={filters.sort} onChange={(e) => update("sort", e.target.value === "newest" ? null : e.target.value)}>
+            {SORTS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+          </select>
+        </label>
+      </div>
+
+      {state.error && <div style={{ marginBottom: 16 }}><Alert tone="error" action={<Button size="sm" variant="secondary" onClick={() => void state.reload()} style={{ marginTop: 8 }}>Try again</Button>}>{state.error}</Alert></div>}
+
+      {!result && state.status === "loading" && (
+        <div className="grid-2">{[0, 1, 2, 3].map((i) => <SkeletonCard key={i} lines={4} />)}</div>
+      )}
+
+      {result && result.items.length === 0 && (
+        <Card>
+          <EmptyState icon="briefcase" title={activeFilters.length || filters.q ? "No jobs match these filters" : "No published jobs yet"}>
+            {activeFilters.length || filters.q
+              ? "Try removing a filter or searching for a different term."
+              : "When employers publish jobs on CareerOS they appear here. External job-board imports need a provider subscription (see Settings › Integrations)."}
+          </EmptyState>
+        </Card>
+      )}
+
+      {result && result.items.length > 0 && (
+        <div className="grid-2">
+          {result.items.map((job) => {
+            const live = actions.matches[job.id];
+            const score = live?.match_score ?? job.match_score;
+            const busy = actions.busy?.jobId === job.id ? actions.busy.action : null;
+            const required = job.extracted_data?.required_skills ?? [];
+            return (
+              <article key={job.id} className="card card-interactive" style={{ display: "flex", flexDirection: "column" }}>
+                <div className="card-body" style={{ flex: 1 }}>
+                  <div className="row" style={{ alignItems: "flex-start", gap: 14 }}>
+                    <span className="avatar" style={{ borderRadius: 10, width: 42, height: 42, background: "var(--navy-900)", color: "#fff" }}>
+                      {(job.company_name ?? job.job_title).slice(0, 2).toUpperCase()}
+                    </span>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <h3><Link to={`/jobs/${job.id}`} style={{ color: "var(--text)" }}>{job.job_title}</Link></h3>
+                      <div className="text-sm text-muted">{job.company_name ?? "Company not specified"}</div>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-icon btn-sm"
+                      aria-pressed={job.is_saved}
+                      aria-label={job.is_saved ? `Remove ${job.job_title} from saved jobs` : `Save ${job.job_title}`}
+                      onClick={() => void toggleSave(job)}
+                      disabled={busy === "save"}
+                      style={{ color: job.is_saved ? "var(--accent)" : undefined }}
+                    >
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill={job.is_saved ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" /></svg>
+                    </button>
+                  </div>
+
+                  <div className="row-wrap" style={{ marginTop: 12 }}>
+                    <SourceBadge source={job.source} />
+                    {job.seniority && <Badge>{titleCase(job.seniority)}</Badge>}
+                    {job.employment_type && <Badge>{titleCase(job.employment_type)}</Badge>}
+                    {job.has_application && <Badge tone="violet">Application started</Badge>}
+                  </div>
+
+                  <div className="row text-sm text-secondary" style={{ marginTop: 12, gap: 16, flexWrap: "wrap" }}>
+                    <span className="row" style={{ gap: 5 }}><Icon name="mapPin" size={14} />{job.location ?? "Location not specified"}</span>
+                    <span className="row" style={{ gap: 5 }}><Icon name="clock" size={14} />Posted {formatDate(job.created_at)}</span>
+                  </div>
+
+                  {required.length > 0 && (
+                    <div style={{ marginTop: 14 }}>
+                      <div className="stat-label" style={{ marginBottom: 6 }}>Required skills</div>
+                      <div className="row-wrap">
+                        {required.slice(0, 6).map((skill) => (
+                          <button key={skill} type="button" className="chip" style={{ cursor: "pointer" }} onClick={() => update("skill", skill)} title={`Show jobs requiring ${skill}`}>{skill}</button>
+                        ))}
+                        {required.length > 6 && <span className="text-xs text-muted">+{required.length - 6} more</span>}
+                      </div>
+                    </div>
+                  )}
+                </div>
+                <div className="card-footer row-between" style={{ gap: 12 }}>
+                  <div className="row" style={{ gap: 10 }}>
+                    <ScoreRing value={score ?? null} size={40} stroke={4} />
+                    <span className="text-sm text-secondary">{score !== null && score !== undefined ? "Your match" : "Not matched yet"}</span>
+                  </div>
+                  <div className="row-wrap" style={{ justifyContent: "flex-end" }}>
+                    <Button size="sm" variant="secondary" loading={busy === "match"} disabled={!actions.activeCV || actions.busy !== null} onClick={() => void actions.match(job.id, job.job_title)}>
+                      {score !== null && score !== undefined ? "Re-match" : "Match CV"}
+                    </Button>
+                    <Link to={`/jobs/${job.id}`} className="btn btn-sm">View details</Link>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </div>
   );
 }

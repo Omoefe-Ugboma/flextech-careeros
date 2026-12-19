@@ -16,6 +16,9 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.core.database import Base
 
 
+JOB_SOURCES = ("employer", "manual", "imported", "synthetic")
+
+
 class JobDescription(Base):
     __tablename__ = "job_descriptions"
 
@@ -92,6 +95,19 @@ class JobDescription(Base):
         String(30),
         default="draft",
         server_default="draft",
+        nullable=False,
+        index=True,
+    )
+
+    # Where the job came from, shown to candidates so an invented listing
+    # is never presented as a real vacancy: "employer" (posted by a
+    # verified organisation), "manual" (entered by a platform user),
+    # "imported" (from an external provider) or "synthetic" (development
+    # fixture). See JOB_SOURCES.
+    source: Mapped[str] = mapped_column(
+        String(20),
+        default="manual",
+        server_default="manual",
         nullable=False,
         index=True,
     )

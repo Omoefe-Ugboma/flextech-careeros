@@ -1,124 +1,59 @@
-
 import { useState } from "react";
-import axios from "axios";
 import { Link, useSearchParams } from "react-router-dom";
 
+import AuthLayout from "../components/layout/AuthLayout";
+import { Alert, Button } from "../components/ui/primitives";
 import api from "../lib/api";
-import type { User } from "../types/auth";
-import "../App.css";
+import { errorMessage } from "../lib/careerApi";
 
 type VerificationStatus = "ready" | "verifying" | "success" | "error";
 
 export default function VerifyEmailPage() {
   const [searchParams] = useSearchParams();
-
   const token = searchParams.get("token");
+  const [status, setStatus] = useState<VerificationStatus>(token ? "ready" : "error");
+  const [error, setError] = useState(token ? "" : "The verification token is missing from this link.");
 
-  const [status, setStatus] = useState<VerificationStatus>(
-    token ? "ready" : "error",
-  );
-
-  const [error, setError] = useState(
-    token ? "" : "The verification token is missing from this link.",
-  );
-
+  // Verification runs only when the user clicks: an email scanner that
+  // opens the link does not use up the token.
   async function handleVerification() {
-    if (!token || status === "verifying") {
-      return;
-    }
-
+    if (!token || status === "verifying") return;
     setStatus("verifying");
     setError("");
-
     try {
-      await api.post<User>("/api/v1/auth/verify-email", {
-        token,
-      });
-
+      await api.post("/api/v1/auth/verify-email", { token });
       setStatus("success");
     } catch (err) {
-      let message =
-        "We could not verify your email. The link may have expired or already been used.";
-
-      if (axios.isAxiosError<{ detail?: string }>(err)) {
-        const detail = err.response?.data?.detail;
-
-        if (typeof detail === "string") {
-          message = detail;
-        }
-      }
-
-      setError(message);
+      setError(errorMessage(err, "We could not verify your email. The link may have expired or already been used."));
       setStatus("error");
     }
   }
 
   return (
-    <main className="auth-page">
-      <section className="auth-card">
-        <div className="auth-brand">
-          <div className="auth-logo">F</div>
-
-          <h1>
-            {status === "success"
-              ? "Email verified"
-              : "Verify your email"}
-          </h1>
-        </div>
-
-        {status === "ready" && (
+    <AuthLayout title={status === "success" ? "Email verified" : "Verify your email"}>
+      <div className="stack" style={{ marginTop: 16 }}>
+        {(status === "ready" || status === "verifying") && (
           <>
-            <p>
-              Thank you for registering with FlexTech CareerOS.
-              Click below to verify your email address and activate
-              your account.
-            </p>
-
-            <button
-              type="button"
-              onClick={() => void handleVerification()}
-            >
+            <p className="text-secondary">Confirm your email address to activate your CareerOS account.</p>
+            <Button size="lg" loading={status === "verifying"} onClick={() => void handleVerification()}>
               Verify my email
-            </button>
+            </Button>
           </>
         )}
-
-        {status === "verifying" && (
-          <p role="status">
-            Verifying your email address. Please wait...
-          </p>
-        )}
-
         {status === "success" && (
           <>
-            <p>
-              Your email address has been verified successfully.
-              You can now sign in to your CareerOS account.
-            </p>
-
-            <Link className="auth-action-link" to="/login">
-              Continue to sign in
-            </Link>
+            <Alert tone="success">Your email address has been verified. You can now sign in.</Alert>
+            <Link className="btn btn-lg" to="/login">Continue to sign in</Link>
           </>
         )}
-
         {status === "error" && (
           <>
-            <p role="alert" className="auth-error">
-              {error}
-            </p>
-
-            <p>
-              You can return to the login page or request another
-              verification email if your account is still unverified.
-            </p>
-
-            <Link className="auth-action-link" to="/login">
-              Return to sign in
-            </Link>
+            <Alert tone="error">{error}</Alert>
+            <p className="text-secondary">Return to sign in to request a new verification email if your account is still unverified.</p>
+            <Link className="btn btn-secondary" to="/login">Return to sign in</Link>
           </>
         )}
-      </section>
-    </main>
+      </div>
+    </AuthLayout>
   );
 }

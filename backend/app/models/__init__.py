@@ -22,6 +22,11 @@ from app.models.refresh_token import RefreshToken
 from app.models.refresh_token_family import RefreshTokenFamily
 from app.models.email_verification_token import EmailVerificationToken
 from app.models.password_reset_token import PasswordResetToken
+from app.models.saved_job import SavedJob
+from app.models.application_tracking_event import ApplicationTrackingEvent
+from app.models.interview_preparation import InterviewPreparation
+from app.models.user_preference import UserPreference
+from app.models.ai_usage_event import AIUsageEvent
 
 
 __all__ = [
@@ -41,4 +46,9 @@ __all__ = [
     "RefreshTokenFamily",
     "EmailVerificationToken",
     "PasswordResetToken",
+    "SavedJob",
+    "ApplicationTrackingEvent",
+    "InterviewPreparation",
+    "UserPreference",
+    "AIUsageEvent",
 ]

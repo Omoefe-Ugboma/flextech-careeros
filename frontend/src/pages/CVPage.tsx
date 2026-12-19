@@ -1,13 +1,14 @@
-import {
-  useCallback,
-  useEffect,
-  useState,
-  type ChangeEvent,
-} from "react";
-import axios from "axios";
+import { useRef, useState, type ChangeEvent, type DragEvent } from "react";
+import { Link } from "react-router-dom";
 
+import Icon from "../components/ui/Icon";
+import { Alert, Badge, Button, Card, EmptyState, Modal, PageHeader, PageSkeleton } from "../components/ui/primitives";
+import { useToast } from "../components/ui/toast-context";
+import type { Tone } from "../lib/format";
 import api from "../lib/api";
-import type { Candidate } from "../types/candidate";
+import { deleteCV, downloadCV, errorMessage, getCandidateOrNull, listMyCVs } from "../lib/careerApi";
+import { formatDate } from "../lib/format";
+import { useAsync } from "../lib/useAsync";
 import type { CVDocument } from "../types/cv";
 
 import CVReviewForm from "./CVReviewForm";
@@ -17,445 +18,338 @@ const MAX_FILE_SIZE = 5 * 1024 * 1024;
 const ALLOWED_EXTENSIONS = [".pdf", ".docx"];
 
 function formatFileSize(bytes: number): string {
-  if (bytes < 1024 * 1024) {
-    return `${(bytes / 1024).toFixed(1)} KB`;
-  }
-
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-function getStatusLabel(status: string): string {
-  const labels: Record<string, string> = {
-    uploaded: "Uploaded",
-    text_extracted: "Extracting information",
-    processed: "Processed successfully",
-    failed: "Text extraction failed",
-    extraction_failed: "AI extraction failed",
-  };
+const PROCESSING_LABELS: Record<string, { label: string; tone: Tone }> = {
+  uploaded: { label: "Uploaded", tone: "amber" },
+  text_extracted: { label: "Extracting information", tone: "amber" },
+  processed: { label: "Ready for review", tone: "blue" },
+  failed: { label: "Text extraction failed", tone: "red" },
+  extraction_failed: { label: "AI extraction failed", tone: "red" },
+};
 
-  return labels[status] ?? status.replaceAll("_", " ");
+function documentStatus(document: CVDocument): { label: string; tone: Tone } {
+  if (document.review_status === "approved") return { label: "Approved", tone: "green" };
+  if (document.review_status === "rejected") return { label: "Rejected", tone: "red" };
+  return PROCESSING_LABELS[document.processing_status] ?? { label: document.processing_status.replaceAll("_", " "), tone: "gray" };
 }
 
-function getDocumentStatusLabel(document: CVDocument): string {
-  if (document.review_status === "approved") {
-    return "Approved";
-  }
-
-  if (document.review_status === "rejected") {
-    return "Rejected";
-  }
-
-  if (document.processing_status === "processed") {
-    return "Ready for review";
-  }
-
-  return getStatusLabel(document.processing_status);
-}
-
-function getDocumentStatusClass(document: CVDocument): string {
-  if (document.review_status === "approved") {
-    return "approved";
-  }
-
-  if (document.review_status === "rejected") {
-    return "rejected";
-  }
-
-  return document.processing_status;
+function ExtractedSummary({ document }: { document: CVDocument }) {
+  const data = document.approved_data ?? document.extracted_data;
+  if (!data) return null;
+  const facts = [
+    { label: "Skills", value: data.skills?.length ?? 0 },
+    { label: "Roles", value: data.work_experience?.length ?? 0 },
+    { label: "Education", value: data.education?.length ?? 0 },
+    { label: "Certifications", value: data.certifications?.length ?? 0 },
+  ];
+  return (
+    <div className="grid-4" style={{ gap: 8 }}>
+      {facts.map((f) => (
+        <div key={f.label} className="card" style={{ padding: "10px 12px", boxShadow: "none", background: "var(--surface-muted)" }}>
+          <div className="stat-label">{f.label}</div>
+          <div className="text-strong" style={{ fontSize: "1.2rem" }}>{f.value}</div>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 export default function CVPage() {
-  const [candidate, setCandidate] = useState<Candidate | null>(null);
-
-  const [documents, setDocuments] = useState<CVDocument[]>([]);
-
-  const [selectedDocument, setSelectedDocument] =
-    useState<CVDocument | null>(null);
-
-  const [isLoading, setIsLoading] = useState(true);
+  const toast = useToast();
+  // A new account has no candidate profile yet: that is a normal state
+  // (the API answers 404), not a failure to load the documents.
+  const state = useAsync(
+    async (signal) => {
+      const candidate = await getCandidateOrNull(signal);
+      const documents = candidate ? await listMyCVs(signal) : [];
+      return { candidate, documents };
+    },
+    [],
+    "Could not load your CV documents. Please try again.",
+  );
+  const candidate = state.data?.candidate ?? null;
+  const documents = state.data?.documents ?? [];
+  const [selectedId, setSelectedId] = useState<number | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [isActivating, setIsActivating] = useState(false);
-
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+  const [dragging, setDragging] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState<CVDocument | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
 
-  const loadDocuments = useCallback(async () => {
-    const candidateResponse = await api.get<Candidate>(
-      "/api/v1/candidates/me",
-    );
+  const loadDocuments = state.reload;
+  const selected =
+    documents.find((d) => d.id === selectedId) ?? documents.find((d) => d.is_active) ?? documents[0] ?? null;
 
-    setCandidate(candidateResponse.data);
-
-    const documentsResponse = await api.get<CVDocument[]>(
-      "/api/v1/candidates/me/cvs",
-    );
-
-    setDocuments(documentsResponse.data);
-
-    setSelectedDocument((previous) => {
-      if (!previous) {
-        return null;
-      }
-
-      return (
-        documentsResponse.data.find(
-          (document) => document.id === previous.id,
-        ) ?? null
-      );
-    });
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-
-    async function initialize() {
-      try {
-        await loadDocuments();
-      } catch {
-        if (active) {
-          setError(
-            "Could not load your CV documents. Please try again.",
-          );
-        }
-      } finally {
-        if (active) {
-          setIsLoading(false);
-        }
-      }
-    }
-
-    void initialize();
-
-    return () => {
-      active = false;
-    };
-  }, [loadDocuments]);
-
-  async function handleUpload(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-
-    if (!file || !candidate) {
-      return;
-    }
-
+  async function upload(file: File) {
+    if (!candidate) return;
     setError("");
-    setSuccess("");
-
-    const extension = file.name
-      .substring(file.name.lastIndexOf("."))
-      .toLowerCase();
-
-    if (!ALLOWED_EXTENSIONS.includes(extension)) {
-      setError("Only PDF and DOCX files are supported.");
-      event.target.value = "";
-      return;
-    }
-
-    if (file.size === 0) {
-      setError("The selected file is empty.");
-      event.target.value = "";
-      return;
-    }
-
-    if (file.size > MAX_FILE_SIZE) {
-      setError("The CV must not exceed 5 MB.");
-      event.target.value = "";
-      return;
-    }
+    const extension = file.name.substring(file.name.lastIndexOf(".")).toLowerCase();
+    if (!ALLOWED_EXTENSIONS.includes(extension)) return setError("Only PDF and DOCX files are supported.");
+    if (file.size === 0) return setError("The selected file is empty.");
+    if (file.size > MAX_FILE_SIZE) return setError("The CV must not exceed 5 MB.");
 
     const formData = new FormData();
     formData.append("file", file);
-
     setIsUploading(true);
-
     try {
-      const response = await api.post<CVDocument>(
-        `/api/v1/candidates/${candidate.id}/cv`,
-        formData,
-        {
-          headers: {
-            "Content-Type": "multipart/form-data",
-          },
-        },
-      );
-
-      const uploadedDocument = response.data;
-
+      const response = await api.post<CVDocument>(`/api/v1/candidates/${candidate.id}/cv`, formData, {
+        headers: { "Content-Type": "multipart/form-data" },
+        timeout: 180_000,
+      });
       await loadDocuments();
-
-      setSelectedDocument(uploadedDocument);
-
-      if (uploadedDocument.processing_status === "processed") {
-        setSuccess("Your CV was uploaded and processed successfully.");
-      } else {
-        setError(
-          "Your CV was uploaded, but processing did not complete successfully.",
-        );
-      }
+      setSelectedId(response.data.id);
+      if (response.data.processing_status === "processed") toast.show("CV uploaded and processed. Review the extracted information.");
+      else setError("Your CV was uploaded, but processing did not complete successfully. You can delete it and try another file.");
     } catch (err) {
-      if (axios.isAxiosError(err)) {
-        const detail = err.response?.data?.detail;
-
-        setError(
-          typeof detail === "string"
-            ? detail
-            : "CV upload failed. Please try again.",
-        );
-      } else {
-        setError("An unexpected error occurred during upload.");
-      }
+      setError(errorMessage(err, "CV upload failed. Please try again."));
     } finally {
       setIsUploading(false);
-      event.target.value = "";
     }
   }
 
-  function handleDocumentApproved(updatedDocument: CVDocument) {
-    setSelectedDocument(updatedDocument);
+  function handleFileInput(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (file) void upload(file);
+  }
 
-    setDocuments((previous) =>
-      previous.map((document) =>
-        document.id === updatedDocument.id
-          ? updatedDocument
-          : document,
-      ),
-    );
+  function handleDrop(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    setDragging(false);
+    const file = event.dataTransfer.files?.[0];
+    if (file && !isUploading) void upload(file);
+  }
 
-    setSuccess(
-      "Your CV information has been approved successfully.",
-    );
-
+  function handleDocumentApproved(updated: CVDocument) {
+    state.setData((data) => ({ ...data, documents: data.documents.map((d) => (d.id === updated.id ? updated : d)) }));
+    toast.show("CV information approved. Activate it to use it for matching.");
     setError("");
   }
 
-  async function handleActivateCV() {
-    if (!candidate || !selectedDocument) {
-      return;
-    }
-
-    if (selectedDocument.review_status !== "approved") {
-      setError("Only approved CVs can be activated.");
-      return;
-    }
-
-    if (selectedDocument.is_active) {
-      setError("This CV is already active.");
-      return;
-    }
-
-    setError("");
-    setSuccess("");
+  async function activate() {
+    if (!candidate || !selected) return;
     setIsActivating(true);
-
+    setError("");
     try {
-      await api.post(
-        `/api/v1/candidates/${candidate.id}/cv/${selectedDocument.id}/activate`,
-      );
-
-      // Reload the list so the previously active CV is also updated.
+      await api.post(`/api/v1/candidates/${candidate.id}/cv/${selected.id}/activate`);
       await loadDocuments();
-
-      setSuccess(
-        "Your active CV has been updated successfully.",
-      );
+      toast.show("Active CV updated. Matching and applications now use this CV.");
     } catch (err) {
-      if (axios.isAxiosError(err)) {
-        const detail = err.response?.data?.detail;
-
-        setError(
-          typeof detail === "string"
-            ? detail
-            : "Could not activate this CV. Please try again.",
-        );
-      } else {
-        setError(
-          "An unexpected error occurred while activating your CV.",
-        );
-      }
+      setError(errorMessage(err, "Could not activate this CV. Please try again."));
     } finally {
       setIsActivating(false);
     }
   }
 
-  if (isLoading) {
+  async function confirmDeletion() {
+    if (!confirmDelete) return;
+    setDeleting(true);
+    try {
+      await deleteCV(confirmDelete.id);
+      toast.show(`${confirmDelete.original_filename} deleted.`);
+      setConfirmDelete(null);
+      await loadDocuments();
+    } catch (err) {
+      setError(errorMessage(err, "Could not delete this CV."));
+      setConfirmDelete(null);
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  async function download(document: CVDocument) {
+    try {
+      await downloadCV(document.id, document.original_filename);
+    } catch (err) {
+      toast.show(errorMessage(err, "Could not download this CV."), "error");
+    }
+  }
+
+  if (state.status === "loading" && !state.data) return <PageSkeleton />;
+
+  if (!state.data) {
     return (
-      <main className="cv-container">
-        <p>Loading your CV documents...</p>
-      </main>
+      <Alert tone="error" title="CV documents unavailable" action={<Button variant="secondary" size="sm" onClick={() => void state.reload()}>Try again</Button>}>
+        {state.error}
+      </Alert>
+    );
+  }
+
+  if (!candidate) {
+    return (
+      <div>
+        <PageHeader title="CV documents" description="Upload your CV and review the information CareerOS extracts from it." />
+        <Card>
+          <EmptyState icon="user" title="Create your candidate profile first" action={<Link to="/profile" className="btn">Create profile</Link>}>
+            CVs belong to a candidate profile. Add your name and contact details, then come back to upload your CV.
+          </EmptyState>
+        </Card>
+      </div>
     );
   }
 
   return (
-    <main className="cv-container">
-      <header className="cv-heading">
-        <div>
-          <h1>My CVs</h1>
-          <p>
-            Upload your CV and review the information extracted by CareerOS AI.
-          </p>
+    <div>
+      <PageHeader
+        title="CV documents"
+        description="Upload a CV, review what AI extracted, correct anything that is wrong, then approve and activate it for matching."
+        actions={
+          <Button icon="upload" loading={isUploading} onClick={() => inputRef.current?.click()}>
+            {isUploading ? "Uploading & extracting…" : "Upload CV"}
+          </Button>
+        }
+      />
+      <input ref={inputRef} type="file" accept=".pdf,.docx" hidden onChange={handleFileInput} disabled={isUploading} />
+
+      <div
+        className="card"
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={handleDrop}
+        style={{
+          marginBottom: 20,
+          borderStyle: "dashed",
+          borderWidth: 2,
+          borderColor: dragging ? "var(--blue-500)" : "var(--border-strong)",
+          background: dragging ? "var(--blue-50)" : "var(--surface)",
+          transition: "all 120ms var(--ease)",
+        }}
+      >
+        <div className="row" style={{ padding: "18px 22px", gap: 16 }}>
+          <span className="stat-icon"><Icon name={isUploading ? "refresh" : "upload"} size={20} /></span>
+          <div style={{ flex: 1 }}>
+            <div className="text-strong">{isUploading ? "Uploading and extracting your CV…" : "Drag and drop a CV here, or choose a file"}</div>
+            <div className="text-sm text-muted">PDF or DOCX, up to 5 MB. Text is extracted, then AI structures it for your review. Use synthetic data in demo environments.</div>
+          </div>
+          <Button variant="secondary" disabled={isUploading} onClick={() => inputRef.current?.click()}>Choose file</Button>
         </div>
-      </header>
+      </div>
 
-      <section className="cv-upload-card">
-        <div>
-          <h2>Upload a CV</h2>
-          <p>
-            Supported formats: PDF and DOCX. Maximum size: 5 MB.
-          </p>
-        </div>
+      {error && <div style={{ marginBottom: 16 }}><Alert tone="error">{error}</Alert></div>}
 
-        <label className="cv-upload-button">
-          {isUploading
-            ? "Uploading and processing..."
-            : "Choose CV file"}
-
-          <input
-            type="file"
-            accept=".pdf,.docx"
-            disabled={isUploading || !candidate}
-            onChange={handleUpload}
-          />
-        </label>
-      </section>
-
-      {error && (
-        <p className="cv-message cv-error" role="alert">
-          {error}
-        </p>
-      )}
-
-      {success && (
-        <p className="cv-message cv-success" role="status">
-          {success}
-        </p>
-      )}
-
-      <section className="cv-content">
-        <div className="cv-list-section">
-          <h2>Uploaded documents</h2>
-
+      <div className="grid-main-side" style={{ gridTemplateColumns: "340px minmax(0, 1fr)" }}>
+        <Card title="Your documents" description={`${documents.length} uploaded`} bodyClassName="">
           {documents.length === 0 ? (
-            <div className="cv-empty-state">
-              <h3>No CV uploaded yet</h3>
-              <p>
-                Upload your first CV to begin building your career profile.
-              </p>
-            </div>
+            <EmptyState icon="file" title="No CV uploaded yet">Upload your first CV to build your career profile.</EmptyState>
           ) : (
-            <div className="cv-document-list">
-              {documents.map((document) => (
-                <button
-                  type="button"
-                  key={document.id}
-                  className={`cv-document-item ${
-                    selectedDocument?.id === document.id
-                      ? "cv-document-selected"
-                      : ""
-                  }`}
-                  onClick={() => {
-                    setSelectedDocument(document);
-                    setError("");
-                    setSuccess("");
-                  }}
-                >
-                  <span className="cv-document-name">
-                    {document.original_filename}
-                  </span>
-
-                  <span className="cv-document-meta">
-                    {formatFileSize(document.file_size)}
-                    {" · "}
-                    {new Date(
-                      document.created_at,
-                    ).toLocaleDateString()}
-                  </span>
-
-                  <span
-                    className={`cv-status cv-status-${getDocumentStatusClass(document)}`}
-                  >
-                    {getDocumentStatusLabel(document)}
-                  </span>
-
-                  {document.is_active && (
-                    <span className="cv-active-badge">
-                      Active CV
-                    </span>
-                  )}
-                </button>
-              ))}
-            </div>
+            <ul className="list" role="listbox" aria-label="CV documents">
+              {documents.map((document) => {
+                const status = documentStatus(document);
+                const active = document.id === selected?.id;
+                return (
+                  <li key={document.id} role="option" aria-selected={active}>
+                    <button
+                      type="button"
+                      className="list-item list-item-link"
+                      onClick={() => {
+                        setSelectedId(document.id);
+                        setError("");
+                      }}
+                      style={{ width: "100%", border: 0, background: active ? "var(--blue-50)" : "transparent", textAlign: "left", cursor: "pointer", boxShadow: active ? "inset 3px 0 0 var(--blue-500)" : undefined }}
+                    >
+                      <Icon name="file" size={18} className="text-muted" />
+                      <span style={{ flex: 1, minWidth: 0 }}>
+                        <span className="text-strong truncate" style={{ display: "block" }}>{document.original_filename}</span>
+                        <span className="text-xs text-muted">{formatFileSize(document.file_size)} · {formatDate(document.created_at)}</span>
+                        <span className="row-wrap" style={{ marginTop: 6 }}>
+                          <Badge tone={status.tone}>{status.label}</Badge>
+                          {document.is_active && <Badge tone="navy">Active</Badge>}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
           )}
-        </div>
+        </Card>
 
-        <div className="cv-details-section">
-          <h2>CV information</h2>
-
-          {!selectedDocument ? (
-            <div className="cv-empty-state">
-              <p>
-                Select an uploaded CV to view its extracted information.
-              </p>
-            </div>
+        <div className="stack">
+          {!selected ? (
+            <Card>
+              <EmptyState icon="eye" title="Select a CV">Choose a document to see its extracted information.</EmptyState>
+            </Card>
           ) : (
             <>
-              <h3>{selectedDocument.original_filename}</h3>
-
-              <p>
-                Processing status:{" "}
-                <strong>
-                  {getStatusLabel(
-                    selectedDocument.processing_status,
+              <Card
+                title={selected.original_filename}
+                description={`Uploaded ${formatDate(selected.created_at)} · ${formatFileSize(selected.file_size)} · ${selected.file_type.replace(".", "").toUpperCase()}`}
+                actions={
+                  <div className="row-wrap">
+                    <Button variant="secondary" size="sm" icon="download" onClick={() => void download(selected)}>Download</Button>
+                    <Button
+                      variant="danger"
+                      size="sm"
+                      icon="trash"
+                      disabled={selected.is_active}
+                      title={selected.is_active ? "Activate another CV before deleting this one." : undefined}
+                      onClick={() => setConfirmDelete(selected)}
+                    >
+                      Delete
+                    </Button>
+                  </div>
+                }
+              >
+                <div className="stack">
+                  <div className="row-wrap">
+                    <Badge tone={documentStatus(selected).tone} dot>{documentStatus(selected).label}</Badge>
+                    {selected.is_active && <Badge tone="navy">Active CV for matching</Badge>}
+                    {selected.reviewed_at && <span className="text-sm text-muted">Reviewed {formatDate(selected.reviewed_at)}</span>}
+                  </div>
+                  <ExtractedSummary document={selected} />
+                  {selected.review_status === "approved" && !selected.is_active && (
+                    <Alert tone="info" title="Approved but not active" action={<Button size="sm" loading={isActivating} onClick={() => void activate()} style={{ marginTop: 8 }}>Make this my active CV</Button>}>
+                      Matching, skill-gap analysis, applications and interview preparation use your active CV.
+                    </Alert>
                   )}
-                </strong>
-              </p>
-
-              <p>
-                Review status:{" "}
-                <strong>
-                  {selectedDocument.review_status.replaceAll(
-                    "_",
-                    " ",
+                  {(selected.processing_status === "failed" || selected.processing_status === "extraction_failed") && (
+                    <Alert tone="error" title="Processing failed">
+                      {selected.processing_status === "failed"
+                        ? "No text could be read from this file. Scanned images are not supported; upload a text-based PDF or DOCX."
+                        : "AI extraction did not complete. You can delete this document and upload it again."}
+                    </Alert>
                   )}
-                </strong>
-              </p>
+                </div>
+              </Card>
 
-              {selectedDocument.is_active && (
-                <p className="cv-active-message">
-                  This is your currently active CV.
-                </p>
-              )}
-
-              {selectedDocument.review_status === "approved" &&
-                !selectedDocument.is_active && (
-                  <button
-                    type="button"
-                    className="cv-activate-button"
-                    onClick={handleActivateCV}
-                    disabled={isActivating}
-                  >
-                    {isActivating
-                      ? "Activating..."
-                      : "Activate this CV"}
-                  </button>
-                )}
-
-              {selectedDocument.processing_status === "processed" &&
-              selectedDocument.extracted_data ? (
-                <CVReviewForm
-                  key={selectedDocument.id}
-                  document={selectedDocument}
-                  onApproved={handleDocumentApproved}
-                />
+              {selected.processing_status === "processed" && selected.extracted_data ? (
+                <Card title="Review extracted information" description="Correct anything AI got wrong. Only what you approve is used by CareerOS.">
+                  <CVReviewForm key={`${selected.id}-${selected.review_status}`} document={selected} onApproved={handleDocumentApproved} />
+                </Card>
               ) : (
-                <p>
-                  Extracted information is not available yet.
-                  Check the processing status before continuing.
-                </p>
+                selected.processing_status !== "failed" &&
+                selected.processing_status !== "extraction_failed" && (
+                  <Card>
+                    <EmptyState icon="clock" title="Extraction in progress">The extracted information appears here when processing finishes. Refresh in a moment.</EmptyState>
+                  </Card>
+                )
               )}
             </>
           )}
         </div>
-      </section>
-    </main>
+      </div>
+
+      {confirmDelete && (
+        <Modal
+          title="Delete this CV?"
+          description={`"${confirmDelete.original_filename}" and its extracted information will be permanently deleted, along with any match assessments made with it. This cannot be undone.`}
+          onClose={() => !deleting && setConfirmDelete(null)}
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setConfirmDelete(null)} disabled={deleting}>Cancel</Button>
+              <Button variant="danger-solid" loading={deleting} onClick={() => void confirmDeletion()}>Delete permanently</Button>
+            </>
+          }
+        />
+      )}
+    </div>
   );
 }

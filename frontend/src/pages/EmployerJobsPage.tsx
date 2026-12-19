@@ -122,11 +122,11 @@ export default function EmployerJobsPage() {
   }
 
   if (organizations === null) {
-    return <main className="employer-page"><p>Loading your organisations...</p></main>;
+    return <div className="employer-page"><p>Loading your organisations...</p></div>;
   }
 
   return (
-    <main className="employer-page">
+    <div className="employer-page">
       <nav className="employer-nav">
         <Link to="/dashboard">Dashboard</Link>
       </nav>
@@ -244,6 +244,6 @@ export default function EmployerJobsPage() {
           </section>
         </>
       )}
-    </main>
+    </div>
   );
 }

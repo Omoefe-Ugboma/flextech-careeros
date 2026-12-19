@@ -202,6 +202,8 @@ export function toApiError(err: unknown): ApiError {
 // Messages for specific codes. Anything else falls back to the
 // server's own detail for client errors, or to the caller's fallback.
 const CODE_MESSAGES: Record<string, string> = {
+  ai_not_configured: "AI features are not available on this server at the moment. Nothing was started.",
+  ai_busy: "The AI service is busy. Nothing was started; try again in a moment.",
   application_exists: "You already have an active application for this job.",
   generation_in_progress:
     "Content is already being generated for this application. Refresh to see when it has finished.",
@@ -246,6 +248,21 @@ export function messageFor(error: ApiError, fallback: string): string {
     case "unexpected":
       return fallback;
   }
+}
+
+// 503 answers the server sends only when it refused before starting
+// anything (AI not configured; no free AI slot): definite, like a 4xx.
+const DEFINITE_REFUSALS = new Set(["ai_not_configured", "ai_busy"]);
+
+// The outcome is "unknown" unless the server answered with a client
+// error (4xx) or a definite refusal, which means it refused and nothing
+// changed. 408 (Request Timeout) is the exception: the request may still
+// have been processed.
+export function outcomeIsUnknown(error: ApiError): boolean {
+  if (error.kind === "http" && error.status === 503 && error.code && DEFINITE_REFUSALS.has(error.code)) {
+    return false;
+  }
+  return error.kind !== "http" || error.status === 408 || error.status >= 500;
 }
 
 export function requestIdOf(error: ApiError): string | null {

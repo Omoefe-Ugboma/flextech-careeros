@@ -95,7 +95,8 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.core.cancellation import ProcessingCancelledError, check_cancelled
-from app.core.config import ConfigurationError, settings
+from app.services import ai_usage
+from app.core.config import AIConfigurationError, ConfigurationError, settings
 from app.core.errors import AppError
 from app.integrations.openai_client import (
     EXPECTED_FAILURE_REASONS,
@@ -271,7 +272,7 @@ def request_generation(
     try:
         # Checked before claiming, so none of these uses a generation.
         if not settings.OPENAI_API_KEY:
-            raise ConfigurationError(MISSING_KEY_MESSAGE)
+            raise AIConfigurationError(MISSING_KEY_MESSAGE)
 
         service.ensure_job_open_for_applications(db, application.job_description_id)
 
@@ -298,6 +299,10 @@ def request_generation(
                 "The generation limit for this application has been reached.",
                 "generation_limit_reached",
             )
+
+        # The user's rolling 24-hour limit across all applications. The
+        # reservation commits with the claim below, or not at all.
+        ai_usage.reserve(db, user_id, "application_generation")
 
     except Exception:
         db.rollback()  # releases the row lock

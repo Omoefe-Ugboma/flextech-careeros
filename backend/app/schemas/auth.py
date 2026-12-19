@@ -32,6 +32,13 @@ class UserResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class RegistrationResponse(UserResponse):
+    # Whether the verification email was accepted by the email provider.
+    # False when delivery is not configured or the provider refused it:
+    # the page then says so instead of claiming an email was sent.
+    verification_email_sent: bool = False
+
+
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
@@ -56,3 +63,7 @@ class ResetPasswordRequest(BaseModel):
         min_length=12,
         max_length=128,
     )
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=12, max_length=128)

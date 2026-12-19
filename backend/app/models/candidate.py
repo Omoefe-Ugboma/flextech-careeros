@@ -1,7 +1,9 @@
 
 from datetime import datetime
+from typing import Any
 
-from sqlalchemy import DateTime, ForeignKey, String, Text, func
+from sqlalchemy import JSON, DateTime, ForeignKey, String, Text, func, text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -52,6 +54,16 @@ class Candidate(Base):
     professional_summary: Mapped[str | None] = mapped_column(
         Text,
         nullable=True,
+    )
+
+    # Structured profile sections (education, experience, skills,
+    # certifications, languages, projects, links and career preferences),
+    # validated by app.schemas.profile_details.ProfileDetails on write.
+    profile_details: Mapped[dict[str, Any]] = mapped_column(
+        JSON().with_variant(JSONB, "postgresql"),
+        default=dict,
+        server_default=text("'{}'"),
+        nullable=False,
     )
 
     created_at: Mapped[datetime] = mapped_column(

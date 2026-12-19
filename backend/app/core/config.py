@@ -45,6 +45,11 @@ class ConfigurationError(RuntimeError):
     """
 
 
+class AIConfigurationError(ConfigurationError):
+    """AI features are not configured (no OPENAI_API_KEY). Clients get a
+    definite refusal, code ai_not_configured: nothing was started."""
+
+
 class Settings(BaseSettings):
     # Database. Required: there is no safe default connection string.
     # For the rebuild this points at careeros_rebuild_dev on port 5436.
@@ -78,6 +83,13 @@ class Settings(BaseSettings):
     # released only when the request has really ended.
     OPENAI_MAX_CONCURRENT_CALLS: int = Field(default=4, ge=1, le=32)
     OPENAI_SLOT_WAIT_SECONDS: float = Field(default=10.0, gt=0, le=60)
+
+    # Per-user limits on billable AI requests, over a rolling 24 hours
+    # (app/services/ai_usage.py). 0 turns the operation off for users.
+    AI_DAILY_LIMIT_CV_EXTRACTION: int = Field(default=20, ge=0, le=1000)
+    AI_DAILY_LIMIT_JOB_DESCRIPTION_EXTRACTION: int = Field(default=50, ge=0, le=1000)
+    AI_DAILY_LIMIT_APPLICATION_GENERATION: int = Field(default=30, ge=0, le=1000)
+    AI_DAILY_LIMIT_INTERVIEW_PREPARATION: int = Field(default=10, ge=0, le=1000)
 
     # Phase 4.1 document parsing limits (app/services/cv/text_extractor.py).
     CV_MAX_PDF_PAGES: int = Field(default=20, ge=1, le=200)

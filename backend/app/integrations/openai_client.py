@@ -30,7 +30,7 @@ from app.core.cancellation import (
     check_cancelled,
     current_cancel_event,
 )
-from app.core.config import ConfigurationError, settings
+from app.core.config import AIConfigurationError, ConfigurationError, settings
 
 
 logger = logging.getLogger(__name__)
@@ -241,7 +241,7 @@ def get_openai_client() -> OpenAI:
     api_key = settings.OPENAI_API_KEY
 
     if not api_key:
-        raise ConfigurationError(MISSING_KEY_MESSAGE)
+        raise AIConfigurationError(MISSING_KEY_MESSAGE)
 
     # The SDK's own retries are disabled: call_with_deadline retries
     # instead, so every retry and wait fits inside one deadline. (The

@@ -51,6 +51,25 @@ class JobDescriptionRead(BaseModel):
     extracted_data: dict | None
     processing_status: str
     visibility_status: str
+    source: str = "manual"
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class JobListing(JobDescriptionRead):
+    seniority: str | None = None
+    employment_type: str | None = None
+    is_saved: bool = False
+    match_score: float | None = None
+    has_application: bool = False
+
+
+class JobSearchResult(BaseModel):
+    total: int
+    items: list[JobListing]
+    # Filter values present in the published jobs, for the filter menus.
+    locations: list[str]
+    employment_types: list[str]
+    seniorities: list[str]
+    sources: list[str]

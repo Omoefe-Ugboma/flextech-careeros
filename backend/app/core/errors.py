@@ -35,13 +35,16 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.core.config import ConfigurationError
+from app.core.config import AIConfigurationError, ConfigurationError
 
 
 logger = logging.getLogger("app.errors")
 
 INTERNAL_ERROR_MESSAGE = "An unexpected error occurred. Please try again later."
 SERVICE_UNAVAILABLE_MESSAGE = "This feature is temporarily unavailable."
+AI_NOT_CONFIGURED_MESSAGE = (
+    "AI features are not available on this server at the moment. Nothing was started."
+)
 
 _CODES_BY_STATUS = {
     400: "bad_request",
@@ -211,6 +214,11 @@ async def configuration_error_handler(
         "Configuration error",
         extra={"error": str(exc)},
     )
+
+    if isinstance(exc, AIConfigurationError):
+        # A definite refusal: the request was turned down before any
+        # work started, so the client can say so plainly.
+        return _error_response(request, 503, "ai_not_configured", AI_NOT_CONFIGURED_MESSAGE)
 
     return _error_response(
         request,

@@ -76,7 +76,18 @@ def test_cleanup_never_truncates_and_starts_from_a_fresh_schema(pg, pg_engine):
     assert not [s for s in statements if re.match(r"(?i)^(CREATE|ALTER|DROP)\s+(ROLE|USER|GROUP)\b", s)]
     assert not [s for s in statements if re.search(r"(?i)\bsession_replication_role\b", s)]
     assert not [s for s in statements if re.search(r"(?i)\b(DISABLE|ENABLE)\s+TRIGGER\b", s)]
-    assert not [s for s in statements if re.match(r"(?i)^(ALTER\s+(DATABASE|SYSTEM)|GRANT|REVOKE)\b", s)]
+    assert not [s for s in statements if re.match(r"(?i)^ALTER\s+(DATABASE|SYSTEM)\b", s)]
+    # The only privilege statements are those that give the recreated
+    # schema public exactly its baseline privileges back: none when it had
+    # default privileges (NULL ACL), the baseline grants when it had an
+    # explicit ACL, as every database created on PostgreSQL 15+ does.
+    baseline = _BASELINES[assert_safe_test_database(TEST_DATABASE_URL)]
+    privilege_statements = [s for s in statements if re.match(r"(?i)^(GRANT|REVOKE)\b", s)]
+    assert privilege_statements == pg_cleanup.restore_statements(baseline)[1:]
+    assert not [s for s in privilege_statements if not re.search(r"(?i)\bON SCHEMA public\b", s)]
+    with pg_engine.connect() as connection:
+        after = pg_cleanup.read_inventory(connection)
+    assert (after.public_owner, after.public_acl) == (baseline.public_owner, baseline.public_acl)
 
     destructive = [s for s in statements if re.match(r"(?i)^(DROP|CREATE|ALTER)\b", s)]
     assert destructive[:3] == [
@@ -149,10 +160,13 @@ from sqlalchemy import (  # noqa: E402
     Float,
     Integer,
     Numeric,
+    MetaData,
     String,
+    Table,
     Text,
     create_engine,
     insert,
+    inspect,
     update,
 )
 from sqlalchemy.exc import DBAPIError  # noqa: E402
@@ -165,6 +179,10 @@ from test_processing_postgres import BACKEND_DIR, alembic_config, run_alembic  #
 PRE_AUDIT_REVISION = "e7a99196dc73"
 AUDIT_REVISION = "3f8a1c2d9b47"
 A, E = "job_application_approvals", "job_application_events"
+# The models describe the schema at head. Tests that work below head
+# (the audit migration's own revision, or the revision before it) build
+# and read rows through live_table(), which keeps only the columns the
+# database actually has at that moment.
 T = Base.metadata.tables
 NOW = datetime(2026, 12, 16, 12, 0, tzinfo=timezone.utc)
 MARKER = "P38-SYNTHETIC-MARKER-7f3c"
@@ -214,8 +232,24 @@ def dummy(column):
     raise TypeError(f"no dummy value for {column}")
 
 
+def live_table(conn, name):
+    """The model's table, restricted to the columns the connected database
+    has now. A later migration may have added columns that do not exist
+    at the revision a test is working at; a column the database has but
+    the models lack is an error, never silently ignored."""
+
+    model = T[name]
+    present = {column["name"] for column in inspect(conn).get_columns(name)}
+    unknown = present - set(model.columns.keys())
+    if unknown:
+        raise RuntimeError(f"{name} has columns the models do not describe: {sorted(unknown)}")
+    if present == set(model.columns.keys()):
+        return model
+    return Table(name, MetaData(), *[column._copy() for column in model.columns if column.name in present])
+
+
 def add(conn, table, **values):
-    tbl = T[table]
+    tbl = live_table(conn, table)
     for column in tbl.columns:
         if column.name in values or column.primary_key or column.nullable:
             continue
@@ -246,7 +280,8 @@ def build(conn):
         ids[prefix + "ev2"] = add(conn, E, **refs)
         ids[prefix + "match"] = add(conn, "candidate_job_matches", candidate_id=c, cv_document_id=cv,
                                     job_description_id=j)
-        conn.execute(update(T["job_applications"]).where(T["job_applications"].c.id == a)
+        applications = live_table(conn, "job_applications")
+        conn.execute(update(applications).where(applications.c.id == a)
                      .values(current_approval_id=ids[prefix + "appr_cur"]))
     ids["spare_job"] = add(conn, "job_descriptions", organization_id=ids["org"])
     add(conn, "candidate_job_matches", candidate_id=ids["cand"], cv_document_id=ids["cv"],
@@ -265,7 +300,8 @@ SNAPSHOT = {
 
 
 def get_row(conn, table, row_id):
-    found = conn.execute(select(T[table]).where(T[table].c.id == row_id)).mappings().first()
+    tbl = live_table(conn, table)
+    found = conn.execute(select(tbl).where(tbl.c.id == row_id)).mappings().first()
     return dict(found) if found else None
 
 
@@ -585,7 +621,8 @@ def all_approvals(conn):
 
 
 def all_rows(conn, table):
-    return [dict(r) for r in conn.execute(select(T[table]).order_by(T[table].c.id)).mappings().all()]
+    tbl = live_table(conn, table)
+    return [dict(r) for r in conn.execute(select(tbl).order_by(tbl.c.id)).mappings().all()]
 
 
 ORPHAN_CONTENTS = [
@@ -654,7 +691,7 @@ def upgrade_with_hook(engine, hook):
     try:
         with engine.begin() as connection:
             hook.connection = connection
-            command.upgrade(alembic_config(connection), "head")
+            command.upgrade(alembic_config(connection), AUDIT_REVISION)
     finally:
         logger.removeHandler(hook)
         logger.setLevel(previous)
@@ -668,7 +705,7 @@ def test_upgrade_preserves_legacy_orphans_exactly(pg_engine, pre_audit_schema, c
         snapshot_before = MIGRATION.orphan_snapshot(conn, "public")
         approvals_before = all_approvals(conn)
 
-    run_alembic(pg_engine, command.upgrade, "head")
+    run_alembic(pg_engine, command.upgrade, AUDIT_REVISION)
 
     with pg_engine.connect() as conn:
         snapshot_after = MIGRATION.orphan_snapshot(conn, "public")
@@ -687,8 +724,32 @@ def test_upgrade_preserves_legacy_orphans_exactly(pg_engine, pre_audit_schema, c
     assert MARKER not in caplog.text
 
 
-def test_legacy_orphans_are_immutable_after_upgrade(pg_engine, pre_audit_schema):
+def test_full_chain_upgrades_a_populated_pre_audit_schema_to_head(pg_engine, pre_audit_schema):
+    """Upgrading a populated historical schema through every later
+    migration (audit integrity, then the career workspace) keeps the
+    legacy orphans and every audited approval exactly, and backfills the
+    job source from the organisation's email domain."""
+    with pg_engine.connect() as conn:
+        snapshot_before = MIGRATION.orphan_snapshot(conn, "public")
+        approvals_before = all_approvals(conn)
+        jobs_before = all_rows(conn, "job_descriptions")
+
     run_alembic(pg_engine, command.upgrade, "head")
+
+    assert revision_of(pg_engine) == migration_head()
+    with pg_engine.connect() as conn:
+        assert MIGRATION.orphan_snapshot(conn, "public") == snapshot_before
+        assert all_approvals(conn) == approvals_before
+        jobs_after = all_rows(conn, "job_descriptions")
+    assert [j["id"] for j in jobs_after] == [j["id"] for j in jobs_before]
+    for before, after in zip(jobs_before, jobs_after):
+        assert {k: after[k] for k in before} == before  # no existing value changed
+        # The synthetic organisation's email is p38-<n>@example.com.
+        assert after["source"] == "synthetic"
+
+
+def test_legacy_orphans_are_immutable_after_upgrade(pg_engine, pre_audit_schema):
+    run_alembic(pg_engine, command.upgrade, AUDIT_REVISION)
     orphan = pre_audit_schema["orphans"][0]
     with pg_engine.connect() as conn:
         before = get_row(conn, A, orphan)
@@ -829,6 +890,10 @@ BEFORE = {"job_application_approvals_application_id_fkey": "n", "job_application
 
 def test_upgrade_downgrade_upgrade_on_a_populated_schema(pg_engine, world):
     tables = (A, E, "job_applications", "job_descriptions", "users", "candidates")
+    # The world is built at head; this test is about the audit migration,
+    # so it starts from that migration's own revision.
+    run_alembic(pg_engine, command.downgrade, AUDIT_REVISION)
+    assert revision_of(pg_engine) == AUDIT_REVISION
     with pg_engine.connect() as conn:
         rows = {t: all_rows(conn, t) for t in tables}
         assert foreign_key_rules(conn) == AT_HEAD
@@ -841,7 +906,7 @@ def test_upgrade_downgrade_upgrade_on_a_populated_schema(pg_engine, world):
         assert guard_objects(conn) == (set(), set())
         assert {t: all_rows(conn, t) for t in tables} == rows  # the downgrade changed no row
 
-    run_alembic(pg_engine, command.upgrade, "head")
+    run_alembic(pg_engine, command.upgrade, AUDIT_REVISION)
     assert revision_of(pg_engine) == AUDIT_REVISION
     with pg_engine.connect() as conn:
         assert foreign_key_rules(conn) == AT_HEAD
@@ -972,7 +1037,7 @@ def test_a_conflicting_lock_makes_the_migration_time_out_and_roll_back(pg_engine
     try:
         started = time.monotonic()
         with pytest.raises(DBAPIError) as raised:
-            run_alembic(pg_engine, command.upgrade, "head")
+            run_alembic(pg_engine, command.upgrade, AUDIT_REVISION)
         elapsed = time.monotonic() - started
         assert holder.execute(text("SELECT 1")).scalar() == 1  # the other transaction is unaffected
     finally:

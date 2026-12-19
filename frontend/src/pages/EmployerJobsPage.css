@@ -1,7 +1,5 @@
 .employer-page {
-  max-width: 820px;
-  margin: 0 auto;
-  padding: 24px 16px 48px;
+  max-width: 960px;
   text-align: left;
 }
 
@@ -10,8 +8,10 @@
 }
 
 .employer-card {
-  border: 1px solid #d0d5dd;
-  border-radius: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-xs);
   padding: 16px 20px;
   margin: 16px 0;
 }
