@@ -152,6 +152,9 @@ That runbook, `fly-neon-guide.md` and `career-workspace-handover.md` also hold u
 
 ## Deployment gaps
 
+**Deployed on 2026-12-20 as Fly release v19** (see the release record in [release-runbook.md](../deployment/release-runbook.md)). Production connects as `neondb_owner`, so gap 1 below did not apply; a restricted application role is still a recommended hardening step.
+
+
 1. **Database permissions for the new tables.** No migration grants permissions. `docs/deployment-database-roles.md` sets default privileges for tables created by `careeros_owner`, while the runbook runs migrations as `neondb_owner`. If production connects as `careeros_app`, check right after migrating, in the Neon SQL editor:
 
    ```sql

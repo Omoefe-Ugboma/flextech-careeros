@@ -13,7 +13,21 @@ This complements [fly-neon-guide.md](fly-neon-guide.md), which has the account s
 | New columns | `candidates.profile_details` (JSON, default `{}`), `job_descriptions.source` (default `manual`, backfilled) |
 | Migration character | Additive only: no existing row deleted, no existing column changed or dropped. The downgrade drops only what the upgrade created. |
 
-### Next release: multi-role accounts, consent, insights and RAG (built, not deployed)
+### Release record: v19, 2026-12-20 (multi-role accounts, consent, insights and RAG)
+
+Deployed and accepted. Commit `65fb297` on `rebuild-v2`; Fly release **v19**, image `registry.fly.io/careeros-demo:rel-65fb297` (`sha256:2826337898fffd6cea29d77b09fb06aa626b7a80714a5bf9aa1b289ee2f07bd2`).
+
+| Step | Result |
+|---|---|
+| Database | Neon endpoint `ep-floral-silence-bjuyc1li` (eu-west-2), database `neondb`, schema `public`, PostgreSQL 18.7. App and migrations both connect as `neondb_owner` (pooled and direct host); no `careeros_app` role exists, so no grants were needed. pgvector 0.8.7 available, installed by the migration. |
+| Backup | Logical `pg_dump` (PostgreSQL 18 client, custom format) taken immediately before deploying: `prod-20261220T204827Z.dump`, 20:48:40 UTC, WAL `0/2166C80`, revision `9d3e5b7a1c20`. Verified by restoring into a scratch PostgreSQL 18 and comparing exact row counts of all 25 tables with production: identical. An earlier dump `prod-20261220T203550Z.dump` was verified the same way. Kept outside the repository by the operator. Neon point-in-time restore to before 20:51 UTC is the second recovery path. |
+| Rehearsal | Both dumps restored locally and upgraded `9d3e5b7a1c20 → c4e7a1b9d2f5`: existing row counts unchanged, four new empty tables, `vector` in `extensions`, HNSW index present. The production image's release step refused without approval (exit 1) and migrated with it. |
+| Release | `MIGRATION_APPROVED_REVISION=c4e7a1b9d2f5` staged, `fly deploy`; release step applied the four migrations ("database now at c4e7a1b9d2f5"); machine healthy. |
+| Acceptance | `https://fextechcareeros.com`, from inside the machine: 69 PASS, 0 FAIL, 3 informational. Real `gpt-6-luna` CV and job extraction, application draft (left as draft), interview preparation; real `text-embedding-3-small` vectors in Neon pgvector (1536 dimensions), job evidence, grounded answer and declined unanswerable question; consent request, grant, recruiter view and comparison, revocation; role and organisation isolation; registration, unverified sign-in refused, resend verification, reset request, organisation registration pending, recruiter invitation; Resend accepted a direct test message. Test records removed afterwards. |
+
+The checklist below is kept for the next release.
+
+### Release checklist used for v19
 
 Production is at `9d3e5b7a1c20`. This release adds five migrations on top of it. Section 3 applies, with the approval naming the new head:
 
