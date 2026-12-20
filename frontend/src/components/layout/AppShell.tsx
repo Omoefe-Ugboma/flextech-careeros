@@ -4,43 +4,12 @@ import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/useAuth";
 import { WorkspaceContext } from "../../context/workspace-context";
 import { getNotifications, markNotificationsRead } from "../../lib/careerApi";
-import { getWorkspace, isEmployer, isJobSeeker, type Workspace } from "../../lib/employerJobs";
+import { getWorkspace, type Workspace } from "../../lib/employerJobs";
 import { initials, notificationWhen } from "../../lib/format";
+import { navigationFor } from "../../lib/navigation";
+import { roleLabels, summariseRoles } from "../../lib/roles";
 import type { NotificationList } from "../../types/career";
 import Icon, { type IconName } from "../ui/Icon";
-
-interface NavItem {
-  to: string;
-  label: string;
-  icon: IconName;
-  end?: boolean;
-}
-
-const SEEKER_NAV: { label: string; items: NavItem[] }[] = [
-  {
-    label: "Workspace",
-    items: [
-      { to: "/dashboard", label: "Dashboard", icon: "dashboard" },
-      { to: "/profile", label: "Profile", icon: "user" },
-      { to: "/cv", label: "CV documents", icon: "file" },
-    ],
-  },
-  {
-    label: "Opportunities",
-    items: [
-      { to: "/jobs", label: "Job discovery", icon: "briefcase" },
-      { to: "/skills", label: "Skill gap", icon: "target" },
-      { to: "/applications", label: "Applications", icon: "send" },
-      { to: "/interviews", label: "Interview prep", icon: "chat" },
-    ],
-  },
-  {
-    label: "Insights",
-    items: [{ to: "/analytics", label: "Analytics", icon: "chart" }],
-  },
-];
-
-const EMPLOYER_NAV: NavItem[] = [{ to: "/employer/jobs", label: "Job postings", icon: "building" }];
 
 const TITLES: [string, string][] = [
   ["/dashboard", "Dashboard"],
@@ -48,12 +17,20 @@ const TITLES: [string, string][] = [
   ["/cv", "CV documents"],
   ["/jobs", "Job discovery"],
   ["/skills", "Skill gap analysis"],
+  ["/assistant", "Ask my CV"],
   ["/applications", "Applications"],
   ["/interviews", "Interview preparation"],
   ["/analytics", "Analytics"],
   ["/notifications", "Notifications"],
   ["/settings", "Settings"],
+  ["/sharing", "Profile sharing"],
+  ["/employer/candidates", "Candidates"],
   ["/employer", "Employer"],
+  ["/organisation", "Organisation"],
+  ["/admin/organisations", "Organisations"],
+  ["/admin/users", "Users"],
+  ["/admin/audit", "Audit log"],
+  ["/admin", "Platform administration"],
 ];
 
 const LEVEL_ICON: Record<string, IconName> = {
@@ -219,15 +196,11 @@ export default function AppShell({ children }: { children: ReactNode }) {
 
   const navOpen = navOpenOn === location.pathname;
 
-  const showSeeker = workspaceFailed || (workspace !== null && isJobSeeker(workspace));
-  const showEmployer = workspaceFailed || (workspace !== null && isEmployer(workspace));
+  const roles = useMemo(() => (workspace ? summariseRoles(workspace) : null), [workspace]);
+  const { sections, showSeeker, showEmployer } = useMemo(() => navigationFor(workspace, workspaceFailed), [workspace, workspaceFailed]);
 
   const title = TITLES.find(([prefix]) => location.pathname.startsWith(prefix))?.[1] ?? "CareerOS";
-  const role = workspace?.roles.includes("platform_admin")
-    ? "Platform admin"
-    : showEmployer && !showSeeker
-      ? "Employer"
-      : "Candidate";
+  const role = roles ? roleLabels(roles).join(" · ") || "Signed in" : workspaceFailed ? "Signed in" : "";
 
   // Opening the menu shows the latest list, then marks it read (the
   // items stay highlighted as new until the menu is next opened).
@@ -246,12 +219,14 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const contextValue = useMemo(
     () => ({
       workspace,
+      roles,
+      workspaceFailed,
       showSeeker,
       showEmployer,
       unreadCount: notifications?.unread_count ?? 0,
       refreshNotifications: () => void loadNotifications(),
     }),
-    [workspace, showSeeker, showEmployer, notifications, loadNotifications],
+    [workspace, roles, workspaceFailed, showSeeker, showEmployer, notifications, loadNotifications],
   );
 
   async function signOut() {
@@ -272,38 +247,17 @@ export default function AppShell({ children }: { children: ReactNode }) {
           </Link>
 
           <nav>
-            {showSeeker &&
-              SEEKER_NAV.map((group) => (
-                <div className="sidebar-section" key={group.label}>
-                  <div className="sidebar-label">{group.label}</div>
-                  {group.items.map((item) => (
-                    <NavLink key={item.to} to={item.to} end={item.end} className="nav-link">
-                      <Icon name={item.icon} size={18} />
-                      {item.label}
-                    </NavLink>
-                  ))}
-                </div>
-              ))}
-            {!showSeeker && (
-              <div className="sidebar-section">
-                <div className="sidebar-label">Workspace</div>
-                <NavLink to="/dashboard" className="nav-link">
-                  <Icon name="dashboard" size={18} />
-                  Dashboard
-                </NavLink>
-              </div>
-            )}
-            {showEmployer && (
-              <div className="sidebar-section">
-                <div className="sidebar-label">Employer</div>
-                {EMPLOYER_NAV.map((item) => (
-                  <NavLink key={item.to} to={item.to} className="nav-link">
+            {sections.map((group) => (
+              <div className="sidebar-section" key={group.label}>
+                <div className="sidebar-label">{group.label}</div>
+                {group.items.map((item) => (
+                  <NavLink key={item.to} to={item.to} end={item.end} className="nav-link">
                     <Icon name={item.icon} size={18} />
                     {item.label}
                   </NavLink>
                 ))}
               </div>
-            )}
+            ))}
             <div className="sidebar-section">
               <div className="sidebar-label">Account</div>
               <NavLink to="/notifications" className="nav-link">

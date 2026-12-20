@@ -96,8 +96,10 @@ The frontend's `VITE_API_BASE_URL` must point at the backend port (8001).
 
 **Synthetic demo data** (for an empty or demo database only):
 
+Type the password at the hidden prompt (Windows PowerShell 5.1 compatible). It stays out of your history and is removed after the seed runs:
+
 ```powershell
-$env:DEMO_PASSWORD = "<at least 12 characters>"; cd backend; .venv\Scripts\python.exe scripts\seed_demo.py --synthetic-data-only
+$s = Read-Host -AsSecureString "Demo password (12+ characters)"; $env:DEMO_PASSWORD = (New-Object System.Management.Automation.PSCredential "x", $s).GetNetworkCredential().Password.Trim(); Remove-Variable s; if ($env:DEMO_PASSWORD.Length -ge 12) { Push-Location backend; .venv\Scripts\python.exe scripts\seed_demo.py --synthetic-data-only; Pop-Location } else { "Refused (shorter than 12 characters): seed not run" }; Remove-Item Env:DEMO_PASSWORD -ErrorAction SilentlyContinue
 ```
 
 ## 4. Safety properties kept

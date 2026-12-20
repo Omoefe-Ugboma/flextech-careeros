@@ -15,7 +15,7 @@ from the ``backend`` directory or from the repository root.
 import json
 import re
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import Field, ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -116,6 +116,24 @@ class Settings(BaseSettings):
     AI_DAILY_LIMIT_JOB_DESCRIPTION_EXTRACTION: int = Field(default=50, ge=0, le=1000)
     AI_DAILY_LIMIT_APPLICATION_GENERATION: int = Field(default=30, ge=0, le=1000)
     AI_DAILY_LIMIT_INTERVIEW_PREPARATION: int = Field(default=10, ge=0, le=1000)
+    # Retrieval (app/services/rag): embedding requests (each indexes one
+    # CV or job, or embeds one question) and grounded document answers.
+    AI_DAILY_LIMIT_DOCUMENT_EMBEDDING: int = Field(default=100, ge=0, le=5000)
+    AI_DAILY_LIMIT_DOCUMENT_QUESTION: int = Field(default=30, ge=0, le=1000)
+
+    # Retrieval-augmented generation. The embedding column is fixed at
+    # 1536 dimensions (migration c4e7a1b9d2f5); OpenAI's text-embedding-3
+    # models are asked for exactly that many.
+    OPENAI_EMBEDDING_MODEL: str = "text-embedding-3-small"
+    RAG_TOP_K: int = Field(default=6, ge=1, le=20)
+    # Cosine-similarity floors, calibrated on text-embedding-3-small
+    # (docs/rag/evaluation.md). Questions against CV items: relevant
+    # 0.35-0.45, unrelated 0.13-0.22. A requirement against CV items:
+    # true matches 0.40-1.0 but unrelated technical terms reach ~0.41
+    # ("Kubernetes" / "Backend engineer"), so evidence needs more.
+    RAG_MIN_SIMILARITY: float = Field(default=0.30, ge=0.0, le=1.0)
+    RAG_EVIDENCE_MIN_SIMILARITY: float = Field(default=0.45, ge=0.0, le=1.0)
+    RAG_MAX_QUESTION_CHARS: int = Field(default=500, ge=20, le=2000)
 
     # Phase 4.1 document parsing limits (app/services/cv/text_extractor.py).
     CV_MAX_PDF_PAGES: int = Field(default=20, ge=1, le=200)
@@ -173,6 +191,34 @@ class Settings(BaseSettings):
     # How long a refresh waits for its session lock before 503
     # refresh_busy. Below the browser's 15 s attempt timeout.
     REFRESH_LOCK_TIMEOUT_SECONDS: float = Field(default=5.0, gt=0, lt=15)
+
+    # Sign-in brute-force protection (Phase 2). An account is locked
+    # after LOGIN_MAX_ACCOUNT_FAILURES wrong passwords within
+    # LOGIN_WINDOW_MINUTES (a correct password resets the count); while
+    # locked, every attempt gets the ordinary "invalid email or password"
+    # answer, so the lock reveals nothing. When CLIENT_IP_HEADER is set,
+    # one client address is also refused (429) after
+    # LOGIN_MAX_CLIENT_FAILURES failures in the same window.
+    LOGIN_MAX_ACCOUNT_FAILURES: int = Field(default=5, ge=3, le=50)
+    LOGIN_MAX_CLIENT_FAILURES: int = Field(default=30, ge=5, le=1000)
+    LOGIN_WINDOW_MINUTES: int = Field(default=15, ge=1, le=1440)
+    LOGIN_ATTEMPT_RETENTION_HOURS: int = Field(default=24, ge=1, le=720)
+    # Registration with an address that already has an account (or an
+    # organisation email already registered) gets the same answer as a
+    # new registration; the owner is emailed instead, at most once per
+    # this many minutes, so the notice cannot flood their inbox (Phase 3).
+    REGISTRATION_NOTICE_COOLDOWN_MINUTES: int = Field(default=60, ge=1, le=10080)
+    # Recruiter invitations (Phase 4): how long a link stays valid, and
+    # how many invitations one organisation may send in 24 hours.
+    INVITATION_EXPIRE_HOURS: int = Field(default=72, ge=1, le=336)
+    INVITATIONS_PER_ORGANIZATION_PER_DAY: int = Field(default=50, ge=1, le=1000)
+    # The header holding the real client address, set by the one proxy
+    # in front of the app, which overwrites any client-supplied copy
+    # (Fly.io with no other proxy in front: Fly-Client-IP). Unset (the
+    # default): no per-client limit. Behind Fly every request comes from
+    # the proxy, so limiting by the peer address would let one attacker
+    # lock everyone out. Never name a header a client can set freely.
+    CLIENT_IP_HEADER: str | None = Field(default=None, max_length=64)
     COOKIE_SECURE: bool = False
 
     # Email. Delivery is disabled while RESEND_API_KEY is blank.
@@ -250,6 +296,19 @@ class Settings(BaseSettings):
     @property
     def generation_model(self) -> str:
         return self.OPENAI_GENERATION_MODEL or self.OPENAI_MODEL
+
+    @field_validator("OPENAI_EMBEDDING_MODEL", mode="before")
+    @classmethod
+    def _embedding_model_supports_1536_dimensions(cls, value: Any) -> Any:
+        """The stored vectors are 1536-dimensional; only models that can
+        return exactly that many (the text-embedding-3 family, asked for
+        1536 dimensions) may be configured."""
+        if value is None:
+            return "text-embedding-3-small"
+        model = str(value).strip()
+        if model not in {"text-embedding-3-small", "text-embedding-3-large"}:
+            raise ValueError("OPENAI_EMBEDDING_MODEL must be text-embedding-3-small or text-embedding-3-large.")
+        return model
 
     @field_validator("APP_ENV", mode="before")
     @classmethod

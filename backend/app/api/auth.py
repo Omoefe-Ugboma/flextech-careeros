@@ -24,7 +24,7 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.models.user import User
 from app.schemas.auth import (
-    RegistrationResponse,
+    RegistrationAccepted,
     ChangePasswordRequest,
     UserRegister,
     UserLogin,
@@ -37,6 +37,7 @@ from app.schemas.auth import (
 )
 from app.services.auth.registration import (
     register_user,
+    display_name,
     EmailAlreadyRegisteredError,
 )
 from app.services.auth.login import (
@@ -44,7 +45,10 @@ from app.services.auth.login import (
     InvalidCredentialsError,
     InactiveAccountError,
     EmailNotVerifiedError,
+    equalise_password_check,
 )
+from app.services.auth import login_throttle
+from app.services.auth.password_policy import password_problem
 from app.services.auth import refresh as refresh_service
 from app.services.auth.refresh import (
     RefreshBusy,
@@ -76,6 +80,7 @@ from app.services.auth.password_reset import (
     InvalidPasswordResetTokenError,
 )
 from app.services.email import (
+    send_registration_notice_email,
     send_verification_email,
     send_password_reset_email,
     EmailDeliveryError,
@@ -139,83 +144,111 @@ class RefreshBusyError(AppError):
     message = "Please try again."
 
 
+REGISTRATION_ACCEPTED = (
+    "Thank you. We have sent an email to the address you gave with the "
+    "next step. If it does not arrive within a few minutes, check your "
+    "spam folder."
+)
+
+
+def _email_status_for_duplicate(notice, logger_operation: str) -> bool:
+    """Send the owner notice, if one is due, and say what a new
+    registration would have said about its verification email."""
+    if notice is None:
+        # A notice went out recently (or this was a simultaneous
+        # duplicate): send nothing, and answer as a new registration
+        # would when delivery is working.
+        return bool(settings.RESEND_API_KEY)
+    try:
+        send_registration_notice_email(
+            recipient=notice.recipient,
+            recipient_name=notice.recipient_name,
+            kind=notice.kind,
+            attempted_admin_email=notice.attempted_admin_email,
+        )
+        return True
+    except EmailDeliveryError as exc:
+        log_email_delivery_failure(logger, logger_operation, exc)
+        return False
+
+
 @router.post(
     "/register",
-    response_model=RegistrationResponse,
+    response_model=RegistrationAccepted,
     status_code=status.HTTP_201_CREATED,
 )
 def register(
     user_data: UserRegister,
     db: Session = Depends(get_db),
 ):
+    """Public candidate registration. The answer is the same whether or
+    not the address already has an account; if it has, nothing is
+    created and the owner is told by email instead."""
+    _refuse_weak_password(user_data.password, str(user_data.email))
+
     try:
         user, verification_token = register_user(
             db,
             user_data,
         )
+    except EmailAlreadyRegisteredError as duplicate:
+        logger.info("Registration with an existing account's address: nothing created")
+        sent = _email_status_for_duplicate(duplicate.notice, "duplicate_registration_notice")
+        return RegistrationAccepted(message=REGISTRATION_ACCEPTED, verification_email_sent=sent)
 
-        sent = False
-        try:
-            send_verification_email(
-                recipient=user.email,
-                recipient_name=user.email.split("@")[0],
-                verification_token=verification_token,
-            )
-            sent = True
-        except EmailDeliveryError as exc:
-            log_email_delivery_failure(
-                logger,
-                "candidate_verification",
-                exc,
-                user_id=user.id,
-            )
-
-        return RegistrationResponse(
-            **UserResponse.model_validate(user).model_dump(),
-            verification_email_sent=sent,
+    sent = False
+    try:
+        send_verification_email(
+            recipient=user.email,
+            recipient_name=display_name(user),
+            verification_token=verification_token,
+        )
+        sent = True
+    except EmailDeliveryError as exc:
+        log_email_delivery_failure(
+            logger,
+            "candidate_verification",
+            exc,
+            user_id=user.id,
         )
 
-    except EmailAlreadyRegisteredError:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="An account with this email already exists.",
-        )
-
+    return RegistrationAccepted(message=REGISTRATION_ACCEPTED, verification_email_sent=sent)
 
 
 @router.post(
     "/register/company",
-    response_model=UserResponse,
+    response_model=RegistrationAccepted,
     status_code=status.HTTP_201_CREATED,
 )
 def register_company_endpoint(
     company_data: CompanyRegister,
     db: Session = Depends(get_db),
 ):
+    """Public organisation registration: creates the organisation
+    (awaiting platform approval) and its first administrator (pending
+    membership, email to verify). The answer is the same when the
+    administrator or organisation email is already registered; nothing
+    is created then, and that address's owner is told by email."""
+    _refuse_weak_password(company_data.password, str(company_data.admin_email))
+
     try:
         user, _, verification_token = register_company_service(
             db,
             company_data,
         )
+    except (EmailAlreadyRegisteredError, OrganizationEmailAlreadyRegisteredError) as duplicate:
+        logger.info("Organisation registration with an existing address: nothing created")
+        sent = _email_status_for_duplicate(duplicate.notice, "duplicate_registration_notice")
+        return RegistrationAccepted(message=REGISTRATION_ACCEPTED, verification_email_sent=sent)
 
-    except EmailAlreadyRegisteredError:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="An account with this administrator email already exists.",
-        )
-
-    except OrganizationEmailAlreadyRegisteredError:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="This company email is already registered.",
-        )
-
+    sent = False
     try:
         send_verification_email(
             recipient=user.email,
-            recipient_name=user.email.split("@")[0],
+            recipient_name=display_name(user),
             verification_token=verification_token,
         )
+        sent = True
     except EmailDeliveryError as exc:
         log_email_delivery_failure(
             logger,
@@ -224,8 +257,7 @@ def register_company_endpoint(
             user_id=user.id,
         )
 
-    return user
-
+    return RegistrationAccepted(message=REGISTRATION_ACCEPTED, verification_email_sent=sent)
 
 
 @router.post(
@@ -328,7 +360,7 @@ def forgot_password(
             try:
                 send_password_reset_email(
                     recipient=user.email,
-                    recipient_name=user.email.split("@")[0],
+                    recipient_name=display_name(user),
                     reset_token=reset_token,
                 )
             except EmailDeliveryError as exc:
@@ -357,6 +389,8 @@ def reset_password(
     request_data: ResetPasswordRequest,
     db: Session = Depends(get_db),
 ):
+    _refuse_weak_password(request_data.new_password)
+
     try:
         reset_user_password(
             db,
@@ -375,59 +409,110 @@ def reset_password(
         )
 
 
+def _refuse_weak_password(password: str, email: str | None = None) -> None:
+    """400 with a message the forms show, for a new password that is
+    common or based on the email (services/auth/password_policy.py)."""
+    problem = password_problem(password, email)
+    if problem:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=problem)
+
+
+def _invalid_credentials() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Invalid email or password.",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+
 @router.post(
     "/login",
     response_model=TokenResponse,
 )
 def login(
     login_data: UserLogin,
+    request: Request,
     response: Response,
     db: Session = Depends(get_db),
 ):
+    # Brute-force protection (see services/auth/login_throttle.py).
+    account = login_throttle.account_key(str(login_data.email))
+    client = login_throttle.client_key(request)
+
+    try:
+        login_throttle.check_client(db, client)
+    except login_throttle.ClientThrottled as throttled:
+        db.rollback()
+        logger.warning("Sign-in refused: too many failed attempts from one client")
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many sign-in attempts. Please wait a few minutes and try again.",
+            headers={"Retry-After": str(throttled.retry_after_seconds)},
+        )
+
+    login_throttle.lock_account(db, account)
+
+    if login_throttle.account_locked(db, account):
+        # Same work and same answer as a wrong password: the lock
+        # reveals neither the account nor whether the password was right.
+        equalise_password_check(login_data.password)
+        login_throttle.record(db, account, client, "locked")
+        db.commit()
+        logger.info("Sign-in refused: account temporarily locked")
+        raise _invalid_credentials()
+
     try:
         authenticated = authenticate_user(
             db,
             login_data,
         )
+    except InvalidCredentialsError:
+        login_throttle.record(db, account, client, "failure")
+        db.commit()
+        if login_throttle.account_locked(db, account):
+            logger.warning("Account temporarily locked after repeated failed sign-ins")
+        raise _invalid_credentials()
+    except InactiveAccountError:
+        # The password was right: earlier failures stop counting.
+        login_throttle.record(db, account, client, "success")
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This account is inactive.",
+        )
+    except EmailNotVerifiedError:
+        login_throttle.record(db, account, client, "success")
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Please verify your email address before logging in.",
+        )
 
+    login_throttle.record(db, account, client, "success")
+
+    try:
         # Re-checks the password hash under a shared lock on the user
-        # row, then creates the session; commits once.
+        # row, then creates the session; commits once (the attempt
+        # record above included).
         access_token, refresh_token = start_session(
             db,
             authenticated.user.id,
             authenticated.verified_hash,
         )
-
-        _set_refresh_cookie(
-            response,
-            refresh_token,
-            settings.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60,
-        )
-
-        return TokenResponse(
-            access_token=access_token,
-        )
-
-    except (InvalidCredentialsError, SessionCredentialsChanged):
+    except SessionCredentialsChanged:
         # A password changed after it was verified gets the same answer
         # as a wrong password.
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid email or password.",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+        raise _invalid_credentials()
 
-    except InactiveAccountError:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="This account is inactive.",
-        )
-    
-    except EmailNotVerifiedError:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Please verify your email address before logging in.",
-        )
+    _set_refresh_cookie(
+        response,
+        refresh_token,
+        settings.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60,
+    )
+
+    return TokenResponse(
+        access_token=access_token,
+    )
 
 
 @router.get(
@@ -530,6 +615,8 @@ def change_password(
             status_code=422,
             detail="Choose a new password that differs from the current one.",
         )
+
+    _refuse_weak_password(request_data.new_password, current_user.email)
 
     try:
         change_user_password(

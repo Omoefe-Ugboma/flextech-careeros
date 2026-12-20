@@ -83,28 +83,34 @@ fly volumes create careeros_storage --region lhr --size 1 --app careeros-demo
 
 ## 4. Set secrets (you)
 
-Generate a JWT signing key locally:
+Set each secret with the commands in the release runbook, section 2, "Entering secret values safely". They are written for Windows PowerShell 5.1, the version built into Windows.
+- **Hidden values:** every value is typed at a hidden prompt, or generated without being shown. It never appears on screen, in your PowerShell history or on a command line.
+- **Checks:** each command trims the value and refuses an empty or wrongly shaped one, leaving the secret unchanged.
+- **Staged:** each command uses `--stage`, so nothing restarts; `fly deploy` below applies them all.
 
-```powershell
-backend\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_hex(32))"
-```
+**For the first deploy, set:**
 
-Then set the secrets. Paste the values yourself; they're stored encrypted by Fly, and the app never prints them.
+| Secret | Runbook command | Value |
+|---|---|---|
+| `DATABASE_URL` | "Database URLs", pooled | Neon **pooled** string for the **owner** role (the host contains `-pooler`). The app role has no privileges until the tables exist (step 6). |
+| `ALEMBIC_DATABASE_URL` | "Database URLs", direct | Neon **direct** string for the owner role (no `-pooler`). |
+| `JWT_SECRET_KEY` | "JWT signing key" | Generated and stored without being displayed. |
+| `DEMO_PASSWORD` | "Demo password" | 12+ characters. |
+| `OPENAI_API_KEY` | "Any other secret" | Optional. |
+| `RESEND_API_KEY` | "Resend API key" | Optional. |
 
-**First deploy:** `DATABASE_URL` uses the owner string too. The app role has no privileges until the tables exist (step 6).
+Then run the runbook's length check for each one. Every result must be above `0`; `fly secrets list` says "Deployed" even for an empty value.
 
-```powershell
-fly secrets set --stage --app careeros-demo DATABASE_URL="<owner pooled string>" ALEMBIC_DATABASE_URL="<owner direct string>" JWT_SECRET_KEY="<generated key>" OPENAI_API_KEY="<your key>" DEMO_PASSWORD="<12+ character demo password>"
-```
-
-- **Shell history:** `--stage` stores the secrets without restarting anything. A value typed into the command above stays in your PowerShell history. To avoid that, set each secret with the hidden-input command in the release runbook ("Entering a secret value safely"); it also refuses an empty value. Don't use `Read-Host -MaskInput` on Windows PowerShell 5.1: it doesn't exist there, and the secret ends up empty.
+- **Never use `Read-Host -MaskInput`:** it is PowerShell 7 only. In Windows PowerShell 5.1 it fails before you can type, and the secret is stored empty.
 - **No AI key:** the demo still works for browsing, matching and the employer screen, but CV extraction and generation are unavailable.
 
 ## 5. Deploy
 
 ```powershell
-fly deploy --app careeros-demo
+fly deploy --app careeros-demo --ha=false
 ```
+
+`--ha=false` keeps a single machine: the CV volume attaches to one machine only. This command restarts the app; see the runbook's "Which Fly commands restart the app".
 
 What happens:
 1. Fly builds the image on its own builder; Docker isn't needed on your PC.
@@ -127,13 +133,13 @@ curl.exe https://careeros-demo.fly.dev/health
 
 1. In the Neon SQL editor, connected as `neondb_owner`, run `deploy/neon-app-role.sql`. The final query should show only `INSERT, SELECT` on `job_application_approvals` and `job_application_events`.
 2. Build the **app** connection string: the **pooled** (`-pooler`) host and database, with user `careeros_app` and its password, and `?sslmode=require`.
-3. Point the app at it:
+3. Point the app at it. Use the runbook's pooled `DATABASE_URL` command (section 2, "Database URLs") and paste the `careeros_app` string at the hidden prompt. It is staged, so apply it, which restarts the app:
 
    ```powershell
-   fly secrets set --app careeros-demo DATABASE_URL="<careeros_app string>"
+   fly secrets deploy --app careeros-demo
    ```
 
-   Or enter it hidden, with the runbook's "Entering a secret value safely" command (`NAME` = `DATABASE_URL`). Setting a secret restarts the machine. Migrations keep using `ALEMBIC_DATABASE_URL`, the owner role.
+   Then run the runbook's length check for `DATABASE_URL`. Migrations keep using `ALEMBIC_DATABASE_URL`, the owner role.
 
 ## 7. Demo data (automatic)
 
@@ -156,7 +162,7 @@ fly certs add careers.yourdomain.com --app careeros-demo
 
 1. Add the DNS records Fly prints at your domain registrar.
 2. Set `FRONTEND_URL` and `CORS_ORIGINS` in `fly.toml` to `https://careers.yourdomain.com`.
-3. Run `fly deploy` again.
+3. Run `fly deploy --app careeros-demo --ha=false` again.
 
 The first 10 certificates per organisation are free.
 

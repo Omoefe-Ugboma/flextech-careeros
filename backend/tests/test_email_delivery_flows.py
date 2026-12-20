@@ -63,7 +63,7 @@ def not_configured(monkeypatch):
 
 
 def register(client, email):
-    return client.post("/api/v1/auth/register", json={"email": email, "password": PASSWORD})
+    return client.post("/api/v1/auth/register", json={"full_name": "Test User", "email": email, "password": PASSWORD})
 
 
 def user(test_db, email):

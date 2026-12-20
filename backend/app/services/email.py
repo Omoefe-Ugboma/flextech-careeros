@@ -72,6 +72,60 @@ def send_verification_email(
         html_content=html_content,
     )
 
+def send_registration_notice_email(
+    recipient: str,
+    recipient_name: str,
+    kind: str,
+    attempted_admin_email: str | None = None,
+) -> None:
+    """Tell an address's owner that someone tried to register it again.
+    Its only links are to the sign-in and forgot-password pages; the
+    organisation notice has none. No token is included."""
+    from app.services.email_templates import registration_notice_email_template
+
+    base = settings.FRONTEND_URL.rstrip("/")
+    html_content = registration_notice_email_template(
+        recipient_name=recipient_name,
+        kind=kind,
+        sign_in_url=f"{base}/login",
+        reset_url=f"{base}/forgot-password",
+        attempted_admin_email=attempted_admin_email,
+    )
+    subject = (
+        "Someone tried to register your organisation on FlexTech CareerOS"
+        if kind == "organization"
+        else "Someone tried to create a FlexTech CareerOS account with your email"
+    )
+    send_email(recipient=recipient, subject=subject, html_content=html_content)
+
+
+def build_invitation_url(token: str) -> str:
+    query = urlencode({"token": token})
+    return f"{settings.FRONTEND_URL.rstrip('/')}/invitations/accept?{query}"
+
+
+def send_invitation_email(
+    recipient: str,
+    organization_name: str,
+    inviter_name: str,
+    invitation_token: str,
+    expires_at,
+) -> None:
+    from app.services.email_templates import invitation_email_template
+
+    html_content = invitation_email_template(
+        organization_name=organization_name,
+        inviter_name=inviter_name,
+        accept_url=build_invitation_url(invitation_token),
+        expires_text=expires_at.strftime("%d %B %Y at %H:%M UTC"),
+    )
+    send_email(
+        recipient=recipient,
+        subject=f"You have been invited to join {organization_name} on FlexTech CareerOS",
+        html_content=html_content,
+    )
+
+
 def send_email(
     recipient: str,
     subject: str,

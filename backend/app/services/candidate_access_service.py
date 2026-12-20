@@ -1,7 +1,7 @@
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -10,6 +10,8 @@ from app.models import (
     CandidateOrganizationAccess,
     CandidateAccessAuditEvent,
     CVDocument,
+    Organization,
+    User,
 )
 
 
@@ -367,3 +369,97 @@ def get_approved_cvs_for_organization(
         for _, cv_document in rows
         if cv_document is not None
     ]
+
+
+# --- Requests by email and the organisation's own list ------------------
+
+ACCESS_REQUESTS_PER_ORGANIZATION_PER_DAY = 30
+
+
+class AccessRequestLimitReached(Exception):
+    """The organisation has made too many access requests today."""
+
+
+def request_access_by_email(
+    db: Session,
+    *,
+    email: str,
+    organization_id: int,
+    requested_by_user_id: int,
+) -> None:
+    """Ask the candidate who uses this email for access.
+
+    The caller gets the same outcome whether or not such a candidate
+    exists, or already has a request from this organisation, so the
+    endpoint cannot be used to test addresses. Only requests that
+    actually reach a candidate count towards the daily cap, which bounds
+    what an organisation can learn from its own request list.
+    """
+    since = datetime.now(timezone.utc) - timedelta(days=1)
+    made_today = db.scalar(
+        select(func.count()).select_from(CandidateAccessAuditEvent).where(
+            CandidateAccessAuditEvent.organization_id_snapshot == organization_id,
+            CandidateAccessAuditEvent.event_type == "requested",
+            CandidateAccessAuditEvent.occurred_at >= since,
+        )
+    )
+    if made_today >= ACCESS_REQUESTS_PER_ORGANIZATION_PER_DAY:
+        raise AccessRequestLimitReached()
+
+    address = email.strip().lower()
+    candidate = db.scalar(
+        select(Candidate)
+        .outerjoin(User, User.id == Candidate.user_id)
+        .where(
+            Candidate.user_id.is_not(None),
+            or_(func.lower(Candidate.email) == address, func.lower(User.email) == address),
+        )
+        .order_by(Candidate.id)
+        .limit(1)
+    )
+    if candidate is None:
+        return
+    try:
+        create_candidate_access_request(
+            db,
+            candidate_id=candidate.id,
+            organization_id=organization_id,
+            requested_by_user_id=requested_by_user_id,
+        )
+    except ValueError:
+        # Already pending or granted, or no owner: nothing to add, and
+        # the caller must not learn which.
+        return
+
+
+def list_organization_access_requests(db: Session, *, organization_id: int) -> list[dict]:
+    """The organisation's requests, newest first. Who the candidate is
+    is shown only while access is granted."""
+    rows = db.execute(
+        select(CandidateOrganizationAccess, Candidate, User)
+        .join(Candidate, Candidate.id == CandidateOrganizationAccess.candidate_id)
+        .outerjoin(User, User.id == CandidateOrganizationAccess.requested_by_user_id)
+        .where(CandidateOrganizationAccess.organization_id == organization_id)
+        .order_by(CandidateOrganizationAccess.requested_at.desc(), CandidateOrganizationAccess.id.desc())
+    ).all()
+    result = []
+    for access, candidate, requester in rows:
+        granted = access.access_status == "granted"
+        result.append({
+            "id": access.id,
+            "candidate_id": candidate.id if granted else None,
+            "candidate_name": candidate.full_name if granted else None,
+            "candidate_headline": candidate.professional_headline if granted else None,
+            "access_status": access.access_status,
+            "requested_at": access.requested_at,
+            "granted_at": access.granted_at,
+            "revoked_at": access.revoked_at,
+            "requested_by": (requester.full_name or requester.email) if requester else None,
+        })
+    return result
+
+
+def organization_names(db: Session, organization_ids: set[int]) -> dict[int, str]:
+    if not organization_ids:
+        return {}
+    return dict(db.execute(select(Organization.id, Organization.name).where(Organization.id.in_(organization_ids))).all())

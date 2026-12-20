@@ -19,12 +19,12 @@ DATABASE = "careeros_rebuild_test"
 # A clean inventory, shaped like the real test database (Phase 3.8 §1).
 CLEAN = {
     "database": [(DATABASE,)],
-    "extensions": [("plpgsql", "1.0", "pg_catalog")],
+    "extensions": [("plpgsql", "1.0", "pg_catalog"), ("vector", "1.0.0", "extensions")],
     "public_schema": [("careeros_rebuild", None)],
     "public_acl": [],
     "settings": [],
     "default_privileges": [],
-    "schemas": [("information_schema",), ("pg_catalog",), ("pg_toast",), ("public",)],
+    "schemas": [("extensions",), ("information_schema",), ("pg_catalog",), ("pg_toast",), ("public",)],
     "external_dependencies": [],
     "vector": [("1.0.0", None)],
 }
@@ -148,8 +148,13 @@ def test_temporary_schemas_and_global_default_privileges_are_allowed():
 # --- AC-35: extensions -------------------------------------------------------
 
 def test_refuses_an_extension_installed_in_public():
-    data = inventory(extensions=CLEAN["extensions"] + [("vector", "1.0.0", "public")])
+    data = inventory(extensions=[("plpgsql", "1.0", "pg_catalog"), ("vector", "1.0.0", "public")])
     assert_refused_before_anything_destructive(data, "extension 'vector' is installed in schema public")
+
+
+def test_refuses_when_vector_is_missing():
+    data = inventory(extensions=[("plpgsql", "1.0", "pg_catalog")])
+    assert_refused_before_anything_destructive(data, "required extension 'vector' is not installed")
 
 
 def test_refuses_when_plpgsql_is_missing():

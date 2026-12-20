@@ -12,12 +12,12 @@ from fastapi import (
     status,
 )
 from pydantic import ValidationError
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.models import Candidate, CVDocument
+from app.models import Candidate, CVDocument, DocumentChunk
 from app.schemas.candidate import (
     CandidateCreate,
     CandidateRead,
@@ -686,6 +686,8 @@ def delete_my_cv(
         )
 
     path = _stored_path(cv_document)
+    # Its retrieval chunks go with it (also cascaded by the foreign key).
+    db.execute(delete(DocumentChunk).where(DocumentChunk.cv_document_id == cv_document.id))
     db.delete(cv_document)
     db.commit()
 

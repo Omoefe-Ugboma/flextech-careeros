@@ -22,6 +22,20 @@ class User(Base):
         nullable=False,
     )
 
+    # The person's name as they gave it at registration. NULL for
+    # accounts created before names were collected (Phase 3).
+    full_name: Mapped[str | None] = mapped_column(
+        String(120),
+        nullable=True,
+    )
+
+    # When this address was last told that someone tried to register it
+    # again; limits those notices (see services/auth/registration.py).
+    registration_notice_sent_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
     hashed_password: Mapped[str] = mapped_column(
         String(255),
         nullable=False,

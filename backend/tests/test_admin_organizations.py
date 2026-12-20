@@ -153,13 +153,28 @@ def test_platform_admin_can_reject_organization(
         role="platform_admin",
     )
 
+    # Rejection is high-impact: refused without explicit confirmation.
+    unconfirmed = client.post(
+        f"/api/v1/admin/organizations/{organization.id}/reject",
+        headers=headers,
+    )
+    assert unconfirmed.status_code == 422
+    test_db.refresh(organization)
+    assert organization.is_active is True
+
     response = client.post(
         f"/api/v1/admin/organizations/{organization.id}/reject",
         headers=headers,
+        json={"confirm": True, "reason": "Could not confirm the business."},
     )
 
     assert response.status_code == 200
     assert response.json()["is_active"] is False
+
+    from app.models.audit_event import AuditEvent
+    [event] = test_db.query(AuditEvent).all()
+    assert (event.action, event.organization_id) == ("organization.rejected", organization.id)
+    assert event.details == {"rejected_memberships": 1, "reason": "Could not confirm the business."}
 
     test_db.refresh(organization)
     test_db.refresh(membership)

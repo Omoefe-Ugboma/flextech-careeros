@@ -1,0 +1,74 @@
+"""The platform audit trail (Phase 4).
+
+``record`` adds one AuditEvent to the caller's transaction, so the event
+is committed with, and only with, the change it describes. Events are
+append-only (database guards refuse UPDATE, DELETE and TRUNCATE).
+"""
+
+from datetime import datetime, timezone
+
+from sqlalchemy.orm import Session
+
+from app.models.audit_event import AuditEvent
+
+# Every action the trail may record. Adding one is a deliberate change.
+AUDIT_ACTIONS = frozenset({
+    "invitation.created",
+    "invitation.superseded",
+    "invitation.revoked",
+    "invitation.accepted",
+    "membership.activated",
+    "membership.revoked",
+    "user.registered_by_invitation",
+    # Phase 5: platform administration.
+    "organization.approved",
+    "organization.rejected",
+    "organization.suspended",
+    "organization.reactivated",
+    "user.suspended",
+    "user.reactivated",
+    "platform_admin.granted",
+    "platform_admin.revoked",
+})
+
+# Never stored in details, at any depth.
+_FORBIDDEN_KEYS = ("password", "token", "secret", "hash", "key")
+
+
+def _check_details(value, path="details") -> None:
+    if isinstance(value, dict):
+        for key, inner in value.items():
+            if any(word in str(key).lower() for word in _FORBIDDEN_KEYS):
+                raise ValueError(f"{path}.{key} must not be recorded in the audit trail")
+            _check_details(inner, f"{path}.{key}")
+    elif isinstance(value, (list, tuple)):
+        for index, inner in enumerate(value):
+            _check_details(inner, f"{path}[{index}]")
+
+
+def record(
+    db: Session,
+    action: str,
+    *,
+    actor_user_id: int | None = None,
+    organization_id: int | None = None,
+    subject_user_id: int | None = None,
+    invitation_id: int | None = None,
+    details: dict | None = None,
+    now: datetime | None = None,
+) -> AuditEvent:
+    if action not in AUDIT_ACTIONS:
+        raise ValueError(f"unknown audit action: {action}")
+    details = dict(details or {})
+    _check_details(details)
+    event = AuditEvent(
+        created_at=now or datetime.now(timezone.utc),
+        action=action,
+        actor_user_id=actor_user_id,
+        organization_id=organization_id,
+        subject_user_id=subject_user_id,
+        invitation_id=invitation_id,
+        details=details,
+    )
+    db.add(event)
+    return event

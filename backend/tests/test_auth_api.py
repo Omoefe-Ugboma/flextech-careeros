@@ -14,6 +14,7 @@ from app.models.password_reset_token import PasswordResetToken
 from app.models.refresh_token import RefreshToken
 from app.models.refresh_token_family import RefreshTokenFamily
 from app.models.user import User
+from app.models.user_role import UserRole
 from app.services.auth.email_verification import (
     create_verification_token,
     hash_verification_token,
@@ -73,6 +74,7 @@ def test_forgot_password_returns_generic_response_for_inactive_user(
     client.post(
         "/api/v1/auth/register",
         json={
+            "full_name": "Test User",
             "email": email,
             "password": "StrongPassword123",
         },
@@ -109,6 +111,7 @@ def test_register_endpoint(client):
     response = client.post(
         "/api/v1/auth/register",
         json={
+            "full_name": "Test User",
             "email": "apiuser@example.com",
             "password": "StrongPassword123",
         },
@@ -116,11 +119,13 @@ def test_register_endpoint(client):
 
     assert response.status_code == 201
 
-    data = response.json()
-
-    assert data["email"] == "apiuser@example.com"
-    assert "hashed_password" not in data
-    assert "password" not in data
+    # The generic answer (Phase 3): the same for new and existing
+    # addresses; no account details, password or token.
+    assert response.json() == {
+        "message": auth_api.REGISTRATION_ACCEPTED,
+        "verification_email_sent": True,
+    }
+    assert "StrongPassword123" not in response.text
 
 
 def test_register_reports_when_verification_email_was_sent(
@@ -135,6 +140,7 @@ def test_register_reports_when_verification_email_was_sent(
     response = client.post(
         "/api/v1/auth/register",
         json={
+            "full_name": "Test User",
             "email": "emailsent@example.com",
             "password": "StrongPassword123",
         },
@@ -160,6 +166,7 @@ def test_register_never_claims_an_undelivered_email_was_sent(
     response = client.post(
         "/api/v1/auth/register",
         json={
+            "full_name": "Test User",
             "email": "emailnotsent@example.com",
             "password": "StrongPassword123",
         },
@@ -174,30 +181,41 @@ def test_register_never_claims_an_undelivered_email_was_sent(
     ).count() == 1
 
 
-def test_duplicate_registration_is_rejected(client):
+def test_duplicate_registration_gets_the_same_answer_and_notifies_the_owner(client, test_db, monkeypatch):
+    notices = []
+    monkeypatch.setattr(auth_api, "send_registration_notice_email", lambda **kw: notices.append(kw))
     payload = {
+        "full_name": "Test User",
         "email": "duplicateapi@example.com",
         "password": "StrongPassword123",
     }
 
-    first_response = client.post(
-        "/api/v1/auth/register",
-        json=payload,
-    )
-
+    first_response = client.post("/api/v1/auth/register", json=payload)
     second_response = client.post(
         "/api/v1/auth/register",
-        json=payload,
+        json={**payload, "full_name": "Someone Else", "email": "DuplicateAPI@Example.com"},
     )
 
-    assert first_response.status_code == 201
-    assert second_response.status_code == 409
+    # Indistinguishable answers: registration cannot reveal accounts.
+    assert first_response.status_code == second_response.status_code == 201
+    assert first_response.json() == second_response.json()
+
+    # Nothing new was created or changed; the owner was told instead.
+    [user] = test_db.query(User).filter_by(email="duplicateapi@example.com").all()
+    assert user.full_name == "Test User"
+    assert notices == [{
+        "recipient": "duplicateapi@example.com",
+        "recipient_name": "Test User",
+        "kind": "account",
+        "attempted_admin_email": None,
+    }]
 
 
 def test_login_endpoint(client, test_db):
     client.post(
         "/api/v1/auth/register",
         json={
+            "full_name": "Test User",
             "email": "loginapi@example.com",
             "password": "StrongPassword123",
         },
@@ -221,6 +239,7 @@ def test_login_rejects_wrong_password(client):
     client.post(
         "/api/v1/auth/register",
         json={
+            "full_name": "Test User",
             "email": "wrongpassword@example.com",
             "password": "StrongPassword123",
         },
@@ -247,6 +266,7 @@ def test_me_endpoint_returns_authenticated_user(client, test_db):
     client.post(
         "/api/v1/auth/register",
         json={
+            "full_name": "Test User",
             "email": "profileapi@example.com",
             "password": "StrongPassword123",
         },
@@ -281,6 +301,7 @@ def test_login_sets_httponly_refresh_cookie(client, test_db):
     client.post(
         "/api/v1/auth/register",
         json={
+            "full_name": "Test User",
             "email": "cookieuser@example.com",
             "password": "StrongPassword123",
         },
@@ -305,6 +326,7 @@ def test_refresh_endpoint_returns_new_access_token(client, test_db):
     client.post(
         "/api/v1/auth/register",
         json={
+            "full_name": "Test User",
             "email": "refreshapi@example.com",
             "password": "StrongPassword123",
         },
@@ -332,6 +354,7 @@ def test_forgot_password_creates_reset_token(client, test_db):
     client.post(
         "/api/v1/auth/register",
         json={
+            "full_name": "Test User",
             "email": email,
             "password": "StrongPassword123",
         },
@@ -365,6 +388,7 @@ def test_forgot_password_sends_reset_email(
     client.post(
         "/api/v1/auth/register",
         json={
+            "full_name": "Test User",
             "email": email,
             "password": "StrongPassword123",
         },
@@ -397,7 +421,7 @@ def test_forgot_password_sends_reset_email(
 
     assert response.status_code == 200
     assert captured["recipient"] == email
-    assert captured["recipient_name"] == "emaildelivery"
+    assert captured["recipient_name"] == "Test User"  # the name given at registration
     assert captured["reset_token"]
     assert token_record.token_hash == hash_password_reset_token(
         captured["reset_token"]
@@ -424,6 +448,7 @@ def test_reset_password_rejects_expired_token(client, test_db):
     client.post(
         "/api/v1/auth/register",
         json={
+            "full_name": "Test User",
             "email": email,
             "password": "StrongPassword123",
         },
@@ -474,6 +499,7 @@ def test_reset_password_successfully_updates_user_password(
     client.post(
         "/api/v1/auth/register",
         json={
+            "full_name": "Test User",
             "email": email,
             "password": old_password,
         },
@@ -516,6 +542,7 @@ def test_reset_password_revokes_refresh_tokens_through_api(client, test_db):
     client.post(
         "/api/v1/auth/register",
         json={
+            "full_name": "Test User",
             "email": email,
             "password": "StrongPassword123",
         },
@@ -561,6 +588,7 @@ def test_refresh_endpoint_replaces_old_cookie(client, test_db):
     client.post(
         "/api/v1/auth/register",
         json={
+            "full_name": "Test User",
             "email": "rotationapi@example.com",
             "password": "StrongPassword123",
         },
@@ -592,6 +620,7 @@ def test_refresh_endpoint_rotates_old_token_once_new_one_is_used(client, test_db
     client.post(
         "/api/v1/auth/register",
         json={
+            "full_name": "Test User",
             "email": "revocationapi@example.com",
             "password": "StrongPassword123",
         },
@@ -656,6 +685,7 @@ def test_logout_revokes_refresh_token(client, test_db):
     client.post(
         "/api/v1/auth/register",
         json={
+            "full_name": "Test User",
             "email": "logoutapi@example.com",
             "password": "StrongPassword123",
         },
@@ -689,6 +719,7 @@ def test_logout_clears_refresh_cookie(client, test_db):
     client.post(
         "/api/v1/auth/register",
         json={
+            "full_name": "Test User",
             "email": "logoutcookie@example.com",
             "password": "StrongPassword123",
         },
@@ -726,6 +757,7 @@ def test_logout_prevents_refresh_token_reuse(client, test_db):
     client.post(
         "/api/v1/auth/register",
         json={
+            "full_name": "Test User",
             "email": "logoutreuse@example.com",
             "password": "StrongPassword123",
         },
@@ -761,6 +793,7 @@ def test_login_rejects_unverified_email(client, test_db):
     client.post(
         "/api/v1/auth/register",
         json={
+            "full_name": "Test User",
             "email": "unverifiedapi@example.com",
             "password": "StrongPassword123",
         },
@@ -789,6 +822,7 @@ def test_verify_email_endpoint(client, test_db):
     client.post(
         "/api/v1/auth/register",
         json={
+            "full_name": "Test User",
             "email": "verifyapi@example.com",
             "password": "StrongPassword123",
         },
@@ -838,6 +872,7 @@ def test_verify_email_rejects_expired_token(client, test_db):
     client.post(
         "/api/v1/auth/register",
         json={
+            "full_name": "Test User",
             "email": "expiredverify@example.com",
             "password": "StrongPassword123",
         },
@@ -887,6 +922,7 @@ def test_verify_email_rejects_reused_token(client, test_db):
     client.post(
         "/api/v1/auth/register",
         json={
+            "full_name": "Test User",
             "email": "reusedverify@example.com",
             "password": "StrongPassword123",
         },
@@ -955,6 +991,7 @@ def test_resend_verification_endpoint_for_unverified_user(
     register_response = client.post(
         "/api/v1/auth/register",
         json={
+            "full_name": "Test User",
             "email": email,
             "password": "StrongPassword123",
         },
@@ -1007,6 +1044,7 @@ def test_reset_password_rejects_reused_token(client, test_db):
     client.post(
         "/api/v1/auth/register",
         json={
+            "full_name": "Test User",
             "email": email,
             "password": "StrongPassword123",
         },
@@ -1053,6 +1091,7 @@ def test_resend_verification_invalidates_previous_token(
     client.post(
         "/api/v1/auth/register",
         json={
+            "full_name": "Test User",
             "email": email,
             "password": "StrongPassword123",
         },
@@ -1093,6 +1132,7 @@ def test_resend_verification_cooldown_returns_generic_response(
     client.post(
         "/api/v1/auth/register",
         json={
+            "full_name": "Test User",
             "email": email,
             "password": "StrongPassword123",
         },
@@ -1129,6 +1169,7 @@ def test_resend_verification_for_verified_user_returns_generic_response(
     client.post(
         "/api/v1/auth/register",
         json={
+            "full_name": "Test User",
             "email": email,
             "password": "StrongPassword123",
         },
@@ -1164,6 +1205,7 @@ def test_resend_verification_for_inactive_user_returns_generic_response(
     client.post(
         "/api/v1/auth/register",
         json={
+            "full_name": "Test User",
             "email": email,
             "password": "StrongPassword123",
         },
@@ -1204,6 +1246,7 @@ def test_forgot_password_handles_email_delivery_failure(
     client.post(
         "/api/v1/auth/register",
         json={
+            "full_name": "Test User",
             "email": email,
             "password": "StrongPassword123",
         },
@@ -1253,6 +1296,7 @@ def test_resend_verification_sends_email(
     client.post(
         "/api/v1/auth/register",
         json={
+            "full_name": "Test User",
             "email": email,
             "password": "StrongPassword123",
         },
@@ -1323,6 +1367,7 @@ def test_resend_verification_handles_email_delivery_failure(
     client.post(
         "/api/v1/auth/register",
         json={
+            "full_name": "Test User",
             "email": email,
             "password": "StrongPassword123",
         },
@@ -1393,6 +1438,7 @@ def test_company_registration_endpoint_success(
     response = client.post(
         "/api/v1/auth/register/company",
         json={
+            "admin_full_name": "Test Admin", "contact_phone": "+44 20 7946 0000",
             "company_name": "FlexTech Solutions",
             "company_email": "contact@flextech.example",
             "website": "https://flextech.example",
@@ -1403,8 +1449,10 @@ def test_company_registration_endpoint_success(
     )
 
     assert response.status_code == 201
-    assert response.json()["email"] == "admin@flextech.example"
-    assert "verification_token" not in response.json()
+    assert response.json() == {
+        "message": auth_api.REGISTRATION_ACCEPTED,
+        "verification_email_sent": True,
+    }
 
     user = test_db.query(User).filter_by(
         email="admin@flextech.example"
@@ -1417,7 +1465,12 @@ def test_company_registration_endpoint_success(
     assert user is not None
     assert organization is not None
     assert user.is_verified is False
+    assert user.full_name == "Test Admin"
     assert organization.is_verified is False
+    assert organization.is_active is True
+    assert organization.contact_phone == "+44 20 7946 0000"
+    # No platform role: neither a job seeker nor a platform admin.
+    assert test_db.query(UserRole).filter_by(user_id=user.id).count() == 0
 
     membership = test_db.query(OrganizationMembership).filter_by(
         user_id=user.id,
@@ -1443,66 +1496,81 @@ def test_company_registration_endpoint_success(
     assert captured_email["verification_token"] not in response.text
 
 
-def test_company_registration_rejects_duplicate_admin_email(
+COMPANY = {
+    "company_name": "Another Company",
+    "company_email": "another@company.example",
+    "contact_phone": "+44 20 7946 0000",
+    "admin_full_name": "Test Admin",
+    "admin_email": "newadmin@company.example",
+    "password": "StrongPassword123",
+}
+
+
+def test_company_registration_with_an_existing_account_email_creates_nothing(
     client,
     test_db,
+    monkeypatch,
 ):
+    notices = []
+    monkeypatch.setattr(auth_api, "send_registration_notice_email", lambda **kw: notices.append(kw))
     client.post(
         "/api/v1/auth/register",
         json={
+            "full_name": "Existing Person",
             "email": "existingadmin@example.com",
             "password": "StrongPassword123",
         },
     )
+    fresh = client.post("/api/v1/auth/register/company", json=COMPANY)
 
     response = client.post(
         "/api/v1/auth/register/company",
-        json={
-            "company_name": "Another Company",
-            "company_email": "another@company.example",
-            "admin_email": "existingadmin@example.com",
-            "password": "StrongPassword123",
-        },
+        json={**COMPANY, "company_email": "third@company.example", "admin_email": "existingadmin@example.com"},
     )
 
-    assert response.status_code == 409
+    assert response.status_code == 201
+    assert response.json() == fresh.json()  # same answer as a new registration
+    assert test_db.query(Organization).filter_by(company_email="third@company.example").count() == 0
+    existing = test_db.query(User).filter_by(email="existingadmin@example.com").one()
+    assert test_db.query(OrganizationMembership).filter_by(user_id=existing.id).count() == 0
+    assert notices == [{
+        "recipient": "existingadmin@example.com",
+        "recipient_name": "Existing Person",
+        "kind": "account",
+        "attempted_admin_email": None,
+    }]
 
 
-def test_company_registration_rejects_duplicate_company_email(
+def test_company_registration_with_a_registered_company_email_creates_nothing(
     client,
+    test_db,
     monkeypatch,
 ):
-    def mock_send_verification_email(**kwargs):
-        pass
-
-    monkeypatch.setattr(
-        "app.api.auth.send_verification_email",
-        mock_send_verification_email,
-    )
+    notices = []
+    monkeypatch.setattr(auth_api, "send_registration_notice_email", lambda **kw: notices.append(kw))
 
     first_response = client.post(
         "/api/v1/auth/register/company",
-        json={
-            "company_name": "First Company",
-            "company_email": "contact@duplicate.example",
-            "admin_email": "firstadmin@duplicate.example",
-            "password": "StrongPassword123",
-        },
+        json={**COMPANY, "company_name": "First Company", "company_email": "contact@duplicate.example",
+              "admin_email": "firstadmin@duplicate.example"},
     )
-
-    assert first_response.status_code == 201
-
     second_response = client.post(
         "/api/v1/auth/register/company",
-        json={
-            "company_name": "Second Company",
-            "company_email": "contact@duplicate.example",
-            "admin_email": "secondadmin@duplicate.example",
-            "password": "StrongPassword123",
-        },
+        json={**COMPANY, "company_name": "Second Company", "company_email": "Contact@Duplicate.example",
+              "admin_email": "secondadmin@duplicate.example"},
     )
 
-    assert second_response.status_code == 409
+    assert first_response.status_code == second_response.status_code == 201
+    assert first_response.json() == second_response.json()
+    assert test_db.query(User).filter_by(email="secondadmin@duplicate.example").count() == 0
+    [organization] = test_db.query(Organization).filter_by(company_email="contact@duplicate.example").all()
+    assert organization.name == "First Company"
+    assert notices == [{
+        "recipient": "contact@duplicate.example",
+        "recipient_name": "First Company",
+        "kind": "organization",
+        "attempted_admin_email": "secondadmin@duplicate.example",
+    }]
 
 
 def test_company_registration_handles_email_delivery_failure(
@@ -1521,6 +1589,7 @@ def test_company_registration_handles_email_delivery_failure(
     response = client.post(
         "/api/v1/auth/register/company",
         json={
+            "admin_full_name": "Test Admin", "contact_phone": "+44 20 7946 0000",
             "company_name": "Email Failure Company",
             "company_email": "contact@emailfailure.example",
             "admin_email": "admin@emailfailure.example",
@@ -1618,7 +1687,7 @@ def register_unverified(client, test_db, email):
         patch.setattr(auth_api, "send_verification_email", lambda **kwargs: None)
         response = client.post(
             "/api/v1/auth/register",
-            json={"email": email, "password": "StrongPassword123"},
+            json={"full_name": "Test User", "email": email, "password": "StrongPassword123"},
         )
     assert response.status_code == 201
 
@@ -1636,7 +1705,7 @@ def register_unverified(client, test_db, email):
 EMAIL_PATHS = {
     "candidate_verification": (
         "/api/v1/auth/register",
-        {"email": "candidate.mailfail@example.com", "password": "StrongPassword123"},
+        {"full_name": "Test User", "email": "candidate.mailfail@example.com", "password": "StrongPassword123"},
         201,
         "candidate.mailfail@example.com",
     ),
@@ -1645,6 +1714,8 @@ EMAIL_PATHS = {
         {
             "company_name": "Mail Failure Company",
             "company_email": "contact@mailfail.example",
+            "contact_phone": "+44 20 7946 0000",
+            "admin_full_name": "Test Admin",
             "admin_email": "admin.mailfail@example.com",
             "password": "StrongPassword123",
         },
@@ -1695,13 +1766,19 @@ def test_email_failure_is_logged_safely_and_response_is_unchanged(
 
     response = client.post(path, json=body)
 
-    # The API response is exactly what it was before this change.
+    # The API response is the operation's usual answer.
     assert response.status_code == expected_status
     if operation in GENERIC_BODIES:
         assert response.json() == GENERIC_BODIES[operation]
     else:
-        assert response.json()["email"] == account_email
-        assert response.json()["is_verified"] is False
+        # Registration: the generic answer (Phase 3), saying honestly
+        # that no email went out; the unverified account exists.
+        assert response.json() == {
+            "message": auth_api.REGISTRATION_ACCEPTED,
+            "verification_email_sent": False,
+        }
+        account = test_db.query(User).filter_by(email=account_email).one()
+        assert account.is_verified is False
     for internal in ("configured", "provider", LEAKED_ADDRESS, LEAKED_TOKEN):
         assert internal not in response.text
 

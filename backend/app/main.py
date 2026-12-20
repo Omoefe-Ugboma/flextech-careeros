@@ -24,6 +24,10 @@ from app.api.jobs import router as jobs_router
 from app.api.admin import router as admin_router
 from app.api.job_applications import router as job_applications_router
 from app.api.workspace import router as workspace_router
+from app.api.organization_members import router as organization_members_router
+from app.api.invitations import router as invitations_router
+from app.api.organization_insights import router as organization_insights_router
+from app.api.assistant import router as assistant_router
 from app.api.career import router as career_router
 from app.api.application_tracking import router as application_tracking_router
 from app.api.interview_preparations import router as interview_preparations_router
@@ -110,6 +114,10 @@ app.include_router(application_tracking_router)
 app.include_router(interview_preparations_router)
 app.include_router(career_router)
 app.include_router(workspace_router)
+app.include_router(organization_members_router)
+app.include_router(invitations_router)
+app.include_router(organization_insights_router)
+app.include_router(assistant_router)
 
 @app.get("/")
 def root():

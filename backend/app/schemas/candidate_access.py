@@ -2,7 +2,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
 class CandidateAccessRequestCreate(BaseModel):
@@ -50,3 +50,40 @@ class CandidateRecruiterRead(BaseModel):
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class CandidateAccessRequestByEmail(BaseModel):
+    """An organisation asks the candidate who uses this email for access."""
+
+    email: EmailStr
+    model_config = ConfigDict(extra="forbid")
+
+
+class CandidateAccessRequestSent(BaseModel):
+    """The same answer whatever the address: it never says whether a
+    candidate was found."""
+
+    status: Literal["sent"] = "sent"
+    message: str = (
+        "If a CareerOS candidate uses this address, they have been asked to "
+        "share their profile with your organisation."
+    )
+
+
+class CandidateAccessRequestForCandidate(CandidateAccessRequestRead):
+    organization_name: str
+
+
+class OrganizationAccessRequestRead(BaseModel):
+    """An organisation's view of one of its requests. The candidate is
+    identified only while access is granted."""
+
+    id: int
+    candidate_id: int | None
+    candidate_name: str | None
+    candidate_headline: str | None
+    access_status: Literal["pending", "granted", "rejected", "revoked"]
+    requested_at: datetime
+    granted_at: datetime | None
+    revoked_at: datetime | None
+    requested_by: str | None

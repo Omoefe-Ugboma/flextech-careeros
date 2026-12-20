@@ -1,6 +1,8 @@
 export interface User {
   id: number;
   email: string;
+  // NULL for accounts created before names were collected.
+  full_name?: string | null;
   is_active: boolean;
   is_verified: boolean;
   created_at: string;

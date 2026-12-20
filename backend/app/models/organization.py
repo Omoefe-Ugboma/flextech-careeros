@@ -32,6 +32,20 @@ class Organization(Base):
         nullable=True,
     )
 
+    # Contact telephone given at registration. NULL for organisations
+    # registered before it was collected (Phase 3).
+    contact_phone: Mapped[str | None] = mapped_column(
+        String(40),
+        nullable=True,
+    )
+
+    # When the organisation's email was last told that someone tried to
+    # register the organisation again; limits those notices.
+    registration_notice_sent_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
     description: Mapped[str | None] = mapped_column(
         Text,
         nullable=True,

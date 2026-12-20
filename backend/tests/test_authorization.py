@@ -8,6 +8,7 @@ from app.api.dependencies.authorization import (
     require_organization_role,
     require_verified_platform_role,
 )
+from app.models.organization import Organization
 from app.models.organization_membership import OrganizationMembership
 from app.models.user import User
 from app.models.user_role import UserRole
@@ -64,9 +65,19 @@ def test_platform_role_rejects_unauthorized_user(test_db):
 def test_organization_role_allows_active_member(test_db):
     user = create_test_user(test_db)
 
+    # The organisation must exist and be active (Phase 2 hardening).
+    organization = Organization(
+        name="Authorization Ltd",
+        company_email="org@authorization.example.com",
+        is_active=True,
+        is_verified=False,
+    )
+    test_db.add(organization)
+    test_db.flush()
+
     membership = OrganizationMembership(
         user_id=user.id,
-        organization_id=1,
+        organization_id=organization.id,
         role="company_admin",
         membership_status="active",
     )
@@ -76,7 +87,7 @@ def test_organization_role_allows_active_member(test_db):
     dependency = require_organization_role(["company_admin"])
 
     result = dependency(
-        organization_id=1,
+        organization_id=organization.id,
         current_user=user,
         db=test_db,
     )

@@ -26,6 +26,7 @@ from app.services.auth.password import verify_password
 
 def test_register_user_successfully(test_db):
     user_data = UserRegister(
+        full_name="Test User",
         email="newuser@example.com",
         password="StrongPassword123",
     )
@@ -42,6 +43,7 @@ def test_register_user_successfully(test_db):
 
 def test_register_user_assigns_job_seeker_role(test_db):
     user_data = UserRegister(
+        full_name="Test User",
         email="jobseeker@example.com",
         password="StrongPassword123",
     )
@@ -58,6 +60,7 @@ def test_register_user_assigns_job_seeker_role(test_db):
 
 def test_register_user_creates_verification_token(test_db):
     user_data = UserRegister(
+        full_name="Test User",
         email="verification@example.com",
         password="StrongPassword123",
     )
@@ -78,6 +81,7 @@ def test_register_user_creates_verification_token(test_db):
 
 def test_register_user_rejects_duplicate_email(test_db):
     user_data = UserRegister(
+        full_name="Test User",
         email="duplicate@example.com",
         password="StrongPassword123",
     )
@@ -90,6 +94,7 @@ def test_register_user_rejects_duplicate_email(test_db):
 
 def test_register_user_normalizes_email(test_db):
     user_data = UserRegister(
+        full_name="Test User",
         email="NewUser@Example.com",
         password="StrongPassword123",
     )
@@ -103,6 +108,7 @@ def test_registered_password_can_be_verified(test_db):
     password = "StrongPassword123"
 
     user_data = UserRegister(
+        full_name="Test User",
         email="passwordtest@example.com",
         password=password,
     )
@@ -118,6 +124,8 @@ def create_company_registration_data(
     company_email="contact@flextech.example",
 ):
     return CompanyRegister(
+        admin_full_name="Test Admin",
+        contact_phone="+44 20 7946 0000",
         company_name="FlexTech Solutions",
         company_email=company_email,
         website="https://flextech.example",

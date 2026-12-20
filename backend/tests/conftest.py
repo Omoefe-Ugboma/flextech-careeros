@@ -38,6 +38,20 @@ def fresh_ai_call_slots():
     reset_call_slots()
 
 
+@pytest.fixture(autouse=True)
+def no_real_embeddings(request, monkeypatch):
+    # Retrieval never reaches OpenAI from a test, whatever key the local
+    # environment holds, unless the test is marked live (opt-in). Tests
+    # that exercise retrieval install the deterministic local embedder.
+    if request.node.get_closest_marker("live"):
+        return
+
+    def blocked(texts):
+        raise AssertionError("A test tried to call the real embedding provider.")
+
+    monkeypatch.setattr("app.services.rag.embedder.embed", blocked)
+
+
 @pytest.fixture
 def test_db():
     test_engine = create_engine(
@@ -93,6 +107,27 @@ def disable_real_email_delivery(monkeypatch):
         "send_password_reset_email",
         mock_email_delivery,
     )
+
+    monkeypatch.setattr(
+        auth,
+        "send_registration_notice_email",
+        mock_email_delivery,
+    )
+
+    # Last line of defence: no test may reach the real email provider,
+    # whatever key the local environment holds. A test that exercises
+    # the provider path patches this itself (its patch replaces this).
+    # send_email turns any exception into a delivery failure, so the
+    # attempt is recorded and fails the test afterwards.
+    attempts = []
+
+    def provider_blocked(params):
+        attempts.append(params.get("subject"))
+        raise RuntimeError("The real email provider is blocked in tests.")
+
+    monkeypatch.setattr("app.services.email.resend.Emails.send", provider_blocked)
+    yield
+    assert attempts == [], f"A test tried to call the real email provider: {attempts}"
     
 @pytest.fixture
 def authenticated_client(client, test_db):

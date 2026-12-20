@@ -42,8 +42,10 @@ primary_region = "lhr"
   # One small machine: keep AI concurrency modest.
   OPENAI_MAX_CONCURRENT_CALLS = "2"
   # Set both to your public address (https://<app>.fly.dev or your domain).
-  FRONTEND_URL = "https://careeros-demo.fly.dev"
-  CORS_ORIGINS = "https://careeros-demo.fly.dev"
+  # Links in emails use FRONTEND_URL: the custom domain (certificate
+  # issued, serving the app). The fly.dev address stays allowed.
+  FRONTEND_URL = "https://fextechcareeros.com"
+  CORS_ORIGINS = "https://fextechcareeros.com,https://careeros-demo.fly.dev"
 
 [[mounts]]
   source = "careeros_storage"

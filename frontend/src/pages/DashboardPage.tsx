@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
 
 import { BarList, Donut, Funnel } from "../components/ui/Charts";
 import Icon from "../components/ui/Icon";
@@ -16,7 +16,9 @@ import { useAuth } from "../context/useAuth";
 import { useWorkspace } from "../context/workspace-context";
 import { getActivity, getDashboard } from "../lib/careerApi";
 import { formatScore, relativeTime } from "../lib/format";
+import { homeView } from "../lib/roles";
 import { useAsync } from "../lib/useAsync";
+import EmployerHome from "./EmployerHome";
 
 const CV_STATUS: Record<string, { label: string; tone: "green" | "amber" | "red" | "blue" | "gray" }> = {
   approved: { label: "Approved", tone: "green" },
@@ -41,9 +43,20 @@ function greeting(): string {
   return hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
 }
 
+// Each role lands on its own home. Until the workspace is known nothing
+// is fetched; if it cannot be loaded, the candidate dashboard is shown
+// (the server still checks every request).
 export default function DashboardPage() {
+  const { roles, workspaceFailed } = useWorkspace();
+  if (!roles && !workspaceFailed) return <PageSkeleton />;
+  const view = roles ? homeView(roles) : "candidate";
+  if (view === "platform-admin") return <Navigate to="/admin" replace />;
+  if (view !== "candidate") return <EmployerHome />;
+  return <CandidateDashboard />;
+}
+
+function CandidateDashboard() {
   const { user } = useAuth();
-  const { showSeeker, showEmployer } = useWorkspace();
   const state = useAsync(
     async (signal) => {
       const [dashboard, activity] = await Promise.all([getDashboard(signal), getActivity(signal, 8)]);
@@ -65,25 +78,6 @@ export default function DashboardPage() {
 
   const { dashboard: d, activity } = state.data;
   const name = d.full_name?.split(" ")[0] ?? user?.email.split("@")[0];
-
-  if (!showSeeker && showEmployer) {
-    return (
-      <div className="stack-lg">
-        <header className="page-header">
-          <div>
-            <span className="page-eyebrow">{greeting()}</span>
-            <h1>Welcome back, {name}</h1>
-            <p>Manage your organisation's job postings and review their AI-extracted requirements.</p>
-          </div>
-        </header>
-        <Card>
-          <EmptyState icon="building" title="Your employer workspace" action={<Link to="/employer/jobs" className="btn">Manage job postings</Link>}>
-            Post a job, check the requirements CareerOS extracted from it, then publish it to candidates.
-          </EmptyState>
-        </Card>
-      </div>
-    );
-  }
 
   const statusCount = (key: string) => d.applications.by_status.find((s) => s.key === key)?.count ?? 0;
   const stageCount = (key: string) => d.applications.by_stage.find((s) => s.key === key)?.count ?? 0;

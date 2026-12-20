@@ -36,8 +36,19 @@ from typing import Callable
 from sqlalchemy import text
 
 
-REQUIRED_EXTENSIONS = frozenset({"plpgsql"})
-ALLOWED_SCHEMAS = frozenset({"public", "pg_catalog", "information_schema", "pg_toast"})
+REQUIRED_EXTENSIONS = frozenset({"plpgsql", "vector"})
+# "extensions" holds the pgvector extension (migration c4e7a1b9d2f5),
+# outside public so the per-test drop of public never touches it.
+ALLOWED_SCHEMAS = frozenset({"public", "pg_catalog", "information_schema", "pg_toast", "extensions"})
+EXTENSION_SCHEMA = "extensions"
+
+# Additive, idempotent preparation run on the verified test database
+# before its baseline is read: the schema and extension the migrations
+# expect. Nothing is dropped or changed if they already exist.
+PREPARE_STATEMENTS = (
+    f"CREATE SCHEMA IF NOT EXISTS {EXTENSION_SCHEMA}",
+    f"CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA {EXTENSION_SCHEMA}",
+)
 TEMPORARY_SCHEMA = re.compile(r"^pg_(toast_)?temp_[0-9]+$")
 LOCK_TIMEOUT = "10s"
 
@@ -104,12 +115,15 @@ GUARD_FUNCTIONS = frozenset({
     "guard_job_application_approvals",
     "guard_job_application_events",
     "refuse_audit_truncate",
+    "refuse_audit_change",  # Phase 4: audit_events
 })
 GUARD_TRIGGERS = frozenset({
     ("guard_job_application_approvals", "job_application_approvals"),
     ("guard_job_application_events", "job_application_events"),
     ("guard_truncate_job_application_approvals", "job_application_approvals"),
     ("guard_truncate_job_application_events", "job_application_events"),
+    ("guard_audit_events", "audit_events"),
+    ("guard_truncate_audit_events", "audit_events"),
 })
 
 # Read after the rebuild only.
@@ -118,7 +132,7 @@ VERIFY_QUERIES = {
         "SELECT p.proname FROM pg_proc AS p "
         "WHERE p.pronamespace = 'public'::regnamespace "
         "AND p.proname IN ('guard_job_application_approvals', 'guard_job_application_events', "
-        "'refuse_audit_truncate') ORDER BY 1"
+        "'refuse_audit_truncate', 'refuse_audit_change') ORDER BY 1"
     ),
     "guard_triggers": (
         "SELECT t.tgname, c.relname FROM pg_trigger AS t JOIN pg_class AS c ON c.oid = t.tgrelid "

@@ -27,9 +27,16 @@ from app.models.application_tracking_event import ApplicationTrackingEvent
 from app.models.interview_preparation import InterviewPreparation
 from app.models.user_preference import UserPreference
 from app.models.ai_usage_event import AIUsageEvent
+from app.models.login_attempt import LoginAttempt
+from app.models.organization_invitation import OrganizationInvitation
+from app.models.audit_event import AuditEvent
+from app.models.document_chunk import DocumentChunk
 
 
 __all__ = [
+    "LoginAttempt",
+    "OrganizationInvitation",
+    "AuditEvent",
     "Candidate",
     "CVDocument",
     "JobDescription",
@@ -51,4 +58,5 @@ __all__ = [
     "InterviewPreparation",
     "UserPreference",
     "AIUsageEvent",
+    "DocumentChunk",
 ]

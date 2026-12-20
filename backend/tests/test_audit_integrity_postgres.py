@@ -72,7 +72,12 @@ def test_cleanup_never_truncates_and_starts_from_a_fresh_schema(pg, pg_engine):
 
     assert statements, "the clean-up issued no statements"
     assert not [s for s in statements if re.match(r"(?i)^TRUNCATE\b", s)]
-    assert not [s for s in statements if re.search(r"(?i)\bEXTENSION\b", s)]
+    # The clean-up never touches extensions. The only extension statement
+    # in a rebuild is migration c4e7a1b9d2f5's idempotent creation of
+    # pgvector in its own schema (a no-op once installed); nothing may
+    # drop, alter or move an extension.
+    extension_statements = [s for s in statements if re.search(r"(?i)\bEXTENSION\b", s)]
+    assert extension_statements in ([], ["CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA extensions"])
     assert not [s for s in statements if re.match(r"(?i)^(CREATE|ALTER|DROP)\s+(ROLE|USER|GROUP)\b", s)]
     assert not [s for s in statements if re.search(r"(?i)\bsession_replication_role\b", s)]
     assert not [s for s in statements if re.search(r"(?i)\b(DISABLE|ENABLE)\s+TRIGGER\b", s)]
@@ -82,7 +87,12 @@ def test_cleanup_never_truncates_and_starts_from_a_fresh_schema(pg, pg_engine):
     # default privileges (NULL ACL), the baseline grants when it had an
     # explicit ACL, as every database created on PostgreSQL 15+ does.
     baseline = _BASELINES[assert_safe_test_database(TEST_DATABASE_URL)]
-    privilege_statements = [s for s in statements if re.match(r"(?i)^(GRANT|REVOKE)\b", s)]
+    # Migration c4e7a1b9d2f5 also grants USAGE on schema "extensions"
+    # (idempotent): that one statement is expected, and nothing else.
+    migration_grant = "GRANT USAGE ON SCHEMA extensions TO PUBLIC"
+    all_privilege_statements = [s for s in statements if re.match(r"(?i)^(GRANT|REVOKE)\b", s)]
+    assert all_privilege_statements.count(migration_grant) <= 1
+    privilege_statements = [s for s in all_privilege_statements if s != migration_grant]
     assert privilege_statements == pg_cleanup.restore_statements(baseline)[1:]
     assert not [s for s in privilege_statements if not re.search(r"(?i)\bON SCHEMA public\b", s)]
     with pg_engine.connect() as connection:
@@ -126,9 +136,11 @@ def test_three_rebuilds_in_a_row_preserve_the_prerequisites(pg_engine):
             assert ("plpgsql", "1.0", "pg_catalog") in inventory.extensions
             connection.execute(text("DO $$ BEGIN PERFORM 1; END $$"))
 
-            # pgvector: still available at the same version, still not installed.
+            # pgvector (migration c4e7a1b9d2f5): installed in schema
+            # "extensions" at the available version, unchanged by rebuilds.
             assert inventory.vector == baseline.vector
-            assert inventory.vector is not None and inventory.vector[1] is None
+            assert inventory.vector is not None and inventory.vector[1] == inventory.vector[0]
+            assert ("vector", inventory.vector[1], "extensions") in inventory.extensions
 
             assert (inventory.public_owner, inventory.public_acl) == (
                 baseline.public_owner,

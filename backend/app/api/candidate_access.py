@@ -27,7 +27,11 @@ from app.api.dependencies.auth import get_current_user
 
 from app.schemas.candidate_access import (
     CandidateAccessDecision,
+    CandidateAccessRequestByEmail,
+    CandidateAccessRequestForCandidate,
+    CandidateAccessRequestSent,
     CandidateRecruiterRead,
+    OrganizationAccessRequestRead,
 )
 
 from app.services.candidate_access_service import (
@@ -35,6 +39,10 @@ from app.services.candidate_access_service import (
     update_candidate_access_decision,
     get_candidate_for_organization,
     get_approved_cvs_for_organization,
+    AccessRequestLimitReached,
+    list_organization_access_requests,
+    organization_names,
+    request_access_by_email,
 )
 
 router = APIRouter(
@@ -84,16 +92,67 @@ def request_candidate_access(
 
 @router.get(
     "/requests/mine",
-    response_model=list[CandidateAccessRequestRead],
+    response_model=list[CandidateAccessRequestForCandidate],
 )
 def get_my_candidate_access_requests(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return list_candidate_access_requests(
+    requests = list_candidate_access_requests(
         db,
         candidate_owner_user_id=current_user.id,
     )
+    names = organization_names(db, {r.organization_id for r in requests})
+    return [
+        {**CandidateAccessRequestRead.model_validate(r).model_dump(), "organization_name": names.get(r.organization_id, "")}
+        for r in requests
+    ]
+
+
+@router.post(
+    "/requests/by-email",
+    response_model=CandidateAccessRequestSent,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+def request_candidate_access_by_email(
+    request_data: CandidateAccessRequestByEmail,
+    organization_id: int = Query(gt=0),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(
+        require_verified_organization_role(["company_admin", "recruiter"])
+    ),
+):
+    """Ask the candidate who uses this email to share their profile. The
+    answer is the same whether or not such a candidate exists."""
+    try:
+        request_access_by_email(
+            db,
+            email=str(request_data.email),
+            organization_id=organization_id,
+            requested_by_user_id=current_user.id,
+        )
+    except AccessRequestLimitReached:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Your organisation has reached today's limit for access requests. Try again tomorrow.",
+        )
+    return CandidateAccessRequestSent()
+
+
+@router.get(
+    "/requests",
+    response_model=list[OrganizationAccessRequestRead],
+)
+def get_organization_access_requests(
+    organization_id: int = Query(gt=0),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(
+        require_verified_organization_role(["company_admin", "recruiter"])
+    ),
+):
+    """This organisation's requests. A candidate is identified only while
+    they have granted access."""
+    return list_organization_access_requests(db, organization_id=organization_id)
 
 
 @router.patch(

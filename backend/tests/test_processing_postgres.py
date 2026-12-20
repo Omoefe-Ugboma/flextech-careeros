@@ -134,6 +134,13 @@ def rebuild_test_schema(engine) -> None:
             pytest.exit("Connected to an unexpected database.", returncode=2)
 
         if database not in _BASELINES:
+            # One-time, additive preparation of a test database that has
+            # never had pgvector: the clean-up itself never touches
+            # extensions (test_audit_integrity_postgres checks that).
+            installed = connection.execute(text("SELECT 1 FROM pg_extension WHERE extname = 'vector'")).first()
+            if installed is None:
+                for statement in pg_cleanup.PREPARE_STATEMENTS:
+                    connection.execute(text(statement))
             baseline = pg_cleanup.read_inventory(connection)
             refusals = pg_cleanup.check_prerequisites(baseline)
             if refusals:

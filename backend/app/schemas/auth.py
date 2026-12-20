@@ -1,20 +1,66 @@
 
+import re
+import unicodedata
 from datetime import datetime
+from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field
+
+
+def _clean_name(value: str) -> str:
+    """Trim and collapse whitespace; refuse other control characters and
+    names with no letter in them."""
+    # Whitespace (tabs, newlines) is collapsed below; any other control
+    # or invisible formatting character is refused.
+    if any(unicodedata.category(ch) in ("Cc", "Cf") and not ch.isspace() for ch in value):
+        raise ValueError("Enter your name without special control characters.")
+    cleaned = " ".join(value.split())
+    if not any(ch.isalpha() for ch in cleaned):
+        raise ValueError("Enter your name.")
+    return cleaned
+
+
+FullName = Annotated[str, AfterValidator(_clean_name), Field(min_length=1, max_length=120)]
+
+
+def _clean_phone(value: str) -> str:
+    cleaned = " ".join(value.split())
+    digits = sum(ch.isdigit() for ch in cleaned)
+    if not re.fullmatch(r"\+?[0-9 ()\-]+", cleaned) or not 6 <= digits <= 20:
+        raise ValueError("Enter a telephone number using digits, spaces, brackets, hyphens and an optional leading +.")
+    return cleaned
+
+
+ContactPhone = Annotated[str, AfterValidator(_clean_phone), Field(min_length=6, max_length=40)]
 
 
 class UserRegister(BaseModel):
+    """Public candidate (job seeker) registration. Unknown fields, such
+    as a role, are refused: the role is always job_seeker."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    full_name: FullName
     email: EmailStr
     password: str = Field(min_length=12, max_length=128)
 
+
 class CompanyRegister(BaseModel):
+    """Public organisation registration: the organisation and its first
+    administrator. Unknown fields are refused; the organisation starts
+    unapproved and the administrator's membership pending."""
+
+    model_config = ConfigDict(extra="forbid")
+
     company_name: str = Field(min_length=2, max_length=200)
     company_email: EmailStr
+    contact_phone: ContactPhone
     website: str | None = Field(default=None, max_length=255)
-    description: str | None = None
+    description: str | None = Field(default=None, max_length=5000)
+    admin_full_name: FullName
     admin_email: EmailStr
     password: str = Field(min_length=12, max_length=128)
+
 
 class UserLogin(BaseModel):
     email: EmailStr
@@ -24,6 +70,7 @@ class UserLogin(BaseModel):
 class UserResponse(BaseModel):
     id: int
     email: EmailStr
+    full_name: str | None = None
     is_active: bool
     is_verified: bool
     created_at: datetime
@@ -32,10 +79,15 @@ class UserResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
-class RegistrationResponse(UserResponse):
-    # Whether the verification email was accepted by the email provider.
-    # False when delivery is not configured or the provider refused it:
-    # the page then says so instead of claiming an email was sent.
+class RegistrationAccepted(BaseModel):
+    """The answer to every registration request, new address or not, so
+    the response does not reveal whether an account already exists."""
+
+    message: str
+    # Whether an email (the verification email, or a notice to an
+    # existing account's owner) went to the provider. False when
+    # delivery is not configured or the provider refused it: the page
+    # then says so instead of claiming an email was sent.
     verification_email_sent: bool = False
 
 

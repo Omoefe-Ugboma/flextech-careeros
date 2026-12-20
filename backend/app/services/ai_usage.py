@@ -35,6 +35,8 @@ _LIMIT_SETTINGS = {
     "job_description_extraction": "AI_DAILY_LIMIT_JOB_DESCRIPTION_EXTRACTION",
     "application_generation": "AI_DAILY_LIMIT_APPLICATION_GENERATION",
     "interview_preparation": "AI_DAILY_LIMIT_INTERVIEW_PREPARATION",
+    "document_embedding": "AI_DAILY_LIMIT_DOCUMENT_EMBEDDING",
+    "document_question": "AI_DAILY_LIMIT_DOCUMENT_QUESTION",
 }
 assert set(_LIMIT_SETTINGS) == set(AI_USAGE_OPERATIONS)
 
@@ -43,6 +45,8 @@ _LABELS = {
     "job_description_extraction": "job description extractions",
     "application_generation": "AI application drafts",
     "interview_preparation": "interview preparations",
+    "document_embedding": "document indexing requests",
+    "document_question": "questions about your documents",
 }
 
 

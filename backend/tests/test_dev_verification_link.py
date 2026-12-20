@@ -285,7 +285,7 @@ def test_link_for_an_account_registered_through_the_api(test_db, client):
     """Registration, then the tool, then verification and login."""
 
     credentials = {"email": "Registered.Dev@Example.com", "password": "Synthetic-Pass-2026"}
-    assert client.post("/api/v1/auth/register", json=credentials).status_code == 201
+    assert client.post("/api/v1/auth/register", json={**credentials, "full_name": "Dev Tester"}).status_code == 201
 
     login = client.post("/api/v1/auth/login", json=credentials)
     assert login.status_code == 403

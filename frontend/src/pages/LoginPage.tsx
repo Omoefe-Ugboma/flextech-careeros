@@ -1,5 +1,4 @@
 import { useState, type FormEvent } from "react";
-import axios from "axios";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
 import AuthLayout from "../components/layout/AuthLayout";
@@ -7,7 +6,7 @@ import { Alert, Button } from "../components/ui/primitives";
 import { useAuth } from "../context/useAuth";
 import { errorMessage, resendVerification } from "../lib/careerApi";
 import { safeNext } from "../lib/redirect";
-import { SignInUnavailableError } from "../lib/session";
+import { signInError } from "../lib/signInError";
 
 export default function LoginPage() {
   const { login, notice } = useAuth();
@@ -36,16 +35,9 @@ export default function LoginPage() {
       // Back to the page the user was on, if it is a safe same-origin path.
       navigate(safeNext(searchParams.get("next")), { replace: true });
     } catch (err) {
-      // 403 means the credentials were correct but the account cannot
-      // sign in yet (e.g. email not verified): show the API's reason.
-      const detail = axios.isAxiosError(err) ? err.response?.data?.detail : undefined;
-      const forbidden = axios.isAxiosError(err) && err.response?.status === 403 && typeof detail === "string";
-
-      if (err instanceof SignInUnavailableError) setError(err.message);
-      else if (forbidden) {
-        setError(detail);
-        setNeedsVerification(/verif/i.test(detail));
-      } else setError("Unable to sign in. Check your email and password and try again.");
+      const failure = signInError(err);
+      setError(failure.message);
+      setNeedsVerification(failure.needsVerification);
     } finally {
       setIsSubmitting(false);
     }

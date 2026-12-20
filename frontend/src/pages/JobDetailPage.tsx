@@ -2,10 +2,12 @@ import { useCallback, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
 import JobMatchResults from "../components/jobs/JobMatchResults";
+import EvidenceList from "../components/rag/EvidenceList";
 import Icon from "../components/ui/Icon";
 import { Alert, Badge, Button, Card, PageSkeleton, ScoreRing, SourceBadge } from "../components/ui/primitives";
 import { useToast } from "../components/ui/toast-context";
 import { listApplications } from "../lib/applicationsApi";
+import { assistantErrorMessage, myJobEvidence, type JobEvidence } from "../lib/assistantApi";
 import { createInterview, errorMessage, getJob, listInterviews } from "../lib/careerApi";
 import { formatDate, titleCase } from "../lib/format";
 import { useAsync } from "../lib/useAsync";
@@ -35,6 +37,9 @@ export default function JobDetailPage() {
   const onMessage = useCallback((message: string, tone: "success" | "error" = "success") => toast.show(message, tone), [toast]);
   const actions = useJobActions(onMessage);
   const [preparingInterview, setPreparingInterview] = useState(false);
+  const [evidence, setEvidence] = useState<JobEvidence | null>(null);
+  const [evidenceBusy, setEvidenceBusy] = useState(false);
+  const [evidenceError, setEvidenceError] = useState("");
 
   const state = useAsync(
     async (signal) => {
@@ -85,6 +90,18 @@ export default function JobDetailPage() {
       toast.show(errorMessage(err, "Could not prepare interview questions."), "error");
     } finally {
       setPreparingInterview(false);
+    }
+  }
+
+  async function findEvidence() {
+    setEvidenceBusy(true);
+    setEvidenceError("");
+    try {
+      setEvidence(await myJobEvidence(job.id));
+    } catch (err) {
+      setEvidenceError(assistantErrorMessage(err, "Evidence could not be found right now. Please try again."));
+    } finally {
+      setEvidenceBusy(false);
     }
   }
 
@@ -195,6 +212,17 @@ export default function JobDetailPage() {
             </div>
           </Card>
 
+          <Card title="Evidence in your CV">
+            <div className="stack-sm">
+              <p className="text-sm text-secondary">Each requirement of this job, with the parts of your approved CV that relate to it, or none.</p>
+              <Button variant="secondary" icon="search" loading={evidenceBusy} disabled={!actions.activeCV} onClick={() => void findEvidence()}>
+                {evidence ? "Check again" : "Find evidence"}
+              </Button>
+              <Link to={`/assistant?job=${job.id}`} className="btn btn-ghost"><Icon name="chat" size={16} /> Ask about this job</Link>
+              <p className="text-xs text-muted">Uses AI to compare meaning. Your contact details are never sent.</p>
+            </div>
+          </Card>
+
           <Card title="Interview preparation">
             <div className="stack-sm">
               <p className="text-sm text-secondary">Likely questions for this role, with answer structures and the parts of your CV you can draw on.</p>
@@ -210,6 +238,12 @@ export default function JobDetailPage() {
           </Card>
         </div>
       </div>
+
+      {(evidence || evidenceError) && (
+        <Card title="Evidence in your CV" description="Quoted from your approved CV. Nothing here is generated.">
+          {evidenceError ? <Alert tone="error">{evidenceError}</Alert> : evidence && <EvidenceList evidence={evidence} />}
+        </Card>
+      )}
 
       {match && (
         <Card title="Match breakdown" description="Why you match, or don't: each criterion with the evidence found in your CV.">

@@ -24,6 +24,7 @@ SQLite has no TRUNCATE; ``DELETE FROM t`` fires the row triggers.
 
 from sqlalchemy import DDL, event
 
+from app.models.audit_event import AuditEvent
 from app.models.job_application_approval import JobApplicationApproval
 from app.models.job_application_event import JobApplicationEvent
 
@@ -98,3 +99,20 @@ for _table, _statements in (
 ):
     for _statement in _statements:
         event.listen(_table, "after_create", DDL(_statement).execute_if(dialect="sqlite"))
+
+
+# Phase 4: audit_events is strictly append-only (no reference columns
+# to clear, so no update is ever allowed).
+AUDIT_EVENTS = AuditEvent.__table__
+AUDIT_EVENTS_DELETE = (
+    "CREATE TRIGGER guard_audit_events_delete BEFORE DELETE ON audit_events "
+    + _refuse("audit_events")
+)
+AUDIT_EVENTS_UPDATE = (
+    "CREATE TRIGGER guard_audit_events_update BEFORE UPDATE ON audit_events "
+    + _refuse("audit_events")
+)
+SQLITE_TRIGGERS["guard_audit_events_delete"] = AUDIT_EVENTS_DELETE
+SQLITE_TRIGGERS["guard_audit_events_update"] = AUDIT_EVENTS_UPDATE
+for _statement in (AUDIT_EVENTS_DELETE, AUDIT_EVENTS_UPDATE):
+    event.listen(AUDIT_EVENTS, "after_create", DDL(_statement).execute_if(dialect="sqlite"))

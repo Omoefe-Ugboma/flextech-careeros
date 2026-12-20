@@ -2,6 +2,7 @@
 import { useState, type FormEvent } from "react";
 import axios from "axios";
 
+import { Button, Modal } from "../components/ui/primitives";
 import api from "../lib/api";
 import type {
   CVDocument,
@@ -39,6 +40,7 @@ export default function CVReviewForm({
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [confirming, setConfirming] = useState(false);
 
   function updateField<K extends keyof CVExtraction>(
     field: K,
@@ -203,12 +205,12 @@ export default function CVReviewForm({
       return;
     }
 
-    const confirmed = window.confirm(
-      "Have you checked all your CV information? Approving will save this information to your candidate profile.",
-    );
+    setError("");
+    setConfirming(true);
+  }
 
-    if (!confirmed) return;
-
+  async function approve() {
+    setConfirming(false);
     setIsSaving(true);
     setError("");
     setSuccess("");
@@ -600,6 +602,20 @@ export default function CVReviewForm({
       >
         {isSaving ? "Approving..." : "Approve CV information"}
       </button>
+
+      {confirming && (
+        <Modal
+          title="Approve your CV information?"
+          description="Have you checked every section? Approving saves this information to your candidate profile, and only approved information is used by CareerOS."
+          onClose={() => setConfirming(false)}
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setConfirming(false)}>Keep reviewing</Button>
+              <Button onClick={() => void approve()}>Approve</Button>
+            </>
+          }
+        />
+      )}
     </form>
   );
 }

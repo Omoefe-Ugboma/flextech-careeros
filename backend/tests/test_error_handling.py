@@ -138,7 +138,7 @@ def test_validation_error_lists_fields_without_echoing_input(client):
 
     response = client.post(
         "/api/v1/auth/register",
-        json={"email": "new.user@example.com", "password": submitted_password},
+        json={"full_name": "Test User", "email": "new.user@example.com", "password": submitted_password},
     )
 
     body = assert_error_envelope(response, 422, "validation_error")
@@ -171,7 +171,7 @@ def test_malformed_json_is_a_validation_error(client):
 def test_validation_failure_is_logged_without_values(client, log_capture):
     client.post(
         "/api/v1/auth/register",
-        json={"email": "new.user@example.com", "password": "short-pw-9"},
+        json={"full_name": "Test User", "email": "new.user@example.com", "password": "short-pw-9"},
     )
 
     [record] = log_capture.find("Request validation failed")

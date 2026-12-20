@@ -12,6 +12,8 @@ AI_USAGE_OPERATIONS = (
     "job_description_extraction",
     "application_generation",
     "interview_preparation",
+    "document_embedding",
+    "document_question",
 )
 
 

@@ -1,13 +1,17 @@
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.dependencies.authorization import require_platform_role
+from app.api.dependencies.authorization import require_platform_admin
 from app.core.database import get_db
 from app.models.organization import Organization
 from app.models.organization_membership import OrganizationMembership
 from app.models.user import User
+from app.schemas.platform_admin import Confirmation, ConfirmationWithReason
+from app.services import platform_admin as service
 
 
 router = APIRouter(
@@ -18,21 +22,14 @@ router = APIRouter(
 
 @router.get("/organizations")
 def list_pending_organizations(
+    status_filter: Literal["pending", "approved", "suspended", "rejected", "all"] = Query("pending", alias="status"),
     current_user: User = Depends(
-        require_platform_role(["platform_admin"])
+        require_platform_admin
     ),
     db: Session = Depends(get_db),
 ):
-    statement = (
-        select(Organization)
-        .where(
-            Organization.is_active.is_(True),
-            Organization.is_verified.is_(False),
-        )
-        .order_by(Organization.created_at.asc())
-    )
-
-    organizations = db.scalars(statement).all()
+    """Organisations by status (default: awaiting review), oldest first."""
+    organizations = service.list_organizations(db, None if status_filter == "all" else status_filter)
 
     results = []
 
@@ -41,7 +38,6 @@ def list_pending_organizations(
             select(OrganizationMembership).where(
                 OrganizationMembership.organization_id == organization.id,
                 OrganizationMembership.role == "company_admin",
-                OrganizationMembership.membership_status == "pending",
             )
         ).all()
 
@@ -49,7 +45,9 @@ def list_pending_organizations(
             {
                 "id": organization.id,
                 "name": organization.name,
+                "status": service.organization_status(organization),
                 "company_email": organization.company_email,
+                "contact_phone": organization.contact_phone,
                 "website": organization.website,
                 "description": organization.description,
                 "created_at": organization.created_at,
@@ -57,6 +55,8 @@ def list_pending_organizations(
                     {
                         "user_id": membership.user_id,
                         "email": db.get(User, membership.user_id).email,
+                        "full_name": db.get(User, membership.user_id).full_name,
+                        "membership_status": membership.membership_status,
                         "email_verified": db.get(
                             User, membership.user_id
                         ).is_verified,
@@ -74,7 +74,7 @@ def list_pending_organizations(
 def approve_organization(
     organization_id: int,
     current_user: User = Depends(
-        require_platform_role(["platform_admin"])
+        require_platform_admin
     ),
     db: Session = Depends(get_db),
 ):
@@ -134,6 +134,7 @@ def approve_organization(
         for membership in memberships:
             membership.membership_status = "active"
 
+        service.record_approval(db, current_user, organization, len(memberships))
         db.commit()
         db.refresh(organization)
 
@@ -154,8 +155,9 @@ def approve_organization(
 @router.post("/organizations/{organization_id}/reject")
 def reject_organization(
     organization_id: int,
+    body: Confirmation,
     current_user: User = Depends(
-        require_platform_role(["platform_admin"])
+        require_platform_admin
     ),
     db: Session = Depends(get_db),
 ):
@@ -192,6 +194,7 @@ def reject_organization(
         for membership in memberships:
             membership.membership_status = "rejected"
 
+        service.record_rejection(db, current_user, organization, len(memberships), body.reason)
         db.commit()
 
     except Exception:
@@ -205,3 +208,135 @@ def reject_organization(
         "is_active": organization.is_active,
         "is_verified": organization.is_verified,
     }
+
+
+# --- Phase 5: suspension, users, audit log, metrics -----------------------------------------
+
+def _run(db: Session, action):
+    """Run a service action and commit, mapping its errors to responses."""
+    try:
+        result = action()
+        db.commit()
+        return result
+    except service.NotFound:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found.")
+    except service.Conflict as conflict:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(conflict))
+    except Exception:
+        db.rollback()
+        raise
+
+
+def _organization_body(organization: Organization) -> dict:
+    return {
+        "organization_id": organization.id,
+        "organization_name": organization.name,
+        "status": service.organization_status(organization),
+        "is_active": organization.is_active,
+        "is_verified": organization.is_verified,
+    }
+
+
+@router.post("/organizations/{organization_id}/suspend")
+def suspend_organization(
+    organization_id: int,
+    body: ConfirmationWithReason,
+    current_user: User = Depends(require_platform_admin),
+    db: Session = Depends(get_db),
+):
+    """Suspend an approved organisation (confirmation and reason
+    required). Its members lose access at their next request."""
+    organization = _run(db, lambda: service.suspend_organization(db, organization_id, current_user, body.reason))
+    return _organization_body(organization)
+
+
+@router.post("/organizations/{organization_id}/reactivate")
+def reactivate_organization(
+    organization_id: int,
+    body: Confirmation,
+    current_user: User = Depends(require_platform_admin),
+    db: Session = Depends(get_db),
+):
+    organization = _run(db, lambda: service.reactivate_organization(db, organization_id, current_user, body.reason))
+    return _organization_body(organization)
+
+
+@router.get("/users")
+def list_users(
+    q: str | None = Query(None, max_length=200, description="Part of an email address or name."),
+    status_filter: Literal["active", "unverified", "suspended"] | None = Query(None, alias="status"),
+    role: Literal["job_seeker", "platform_admin", "company_admin", "recruiter"] | None = None,
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    current_user: User = Depends(require_platform_admin),
+    db: Session = Depends(get_db),
+):
+    users, total = service.list_users(db, q, status_filter, role, limit, offset)
+    return {"total": total, "limit": limit, "offset": offset, "users": [user.__dict__ for user in users]}
+
+
+@router.get("/users/{user_id}")
+def get_user(
+    user_id: int,
+    current_user: User = Depends(require_platform_admin),
+    db: Session = Depends(get_db),
+):
+    try:
+        return service.get_user(db, user_id).__dict__
+    except service.NotFound:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found.")
+
+
+@router.post("/users/{user_id}/suspend")
+def suspend_user(
+    user_id: int,
+    body: ConfirmationWithReason,
+    current_user: User = Depends(require_platform_admin),
+    db: Session = Depends(get_db),
+):
+    """Suspend an account (confirmation and reason required): it cannot
+    sign in and every session ends now. Not for your own account or a
+    platform administrator's."""
+    _run(db, lambda: service.suspend_user(db, user_id, current_user, body.reason))
+    return service.get_user(db, user_id).__dict__
+
+
+@router.post("/users/{user_id}/reactivate")
+def reactivate_user(
+    user_id: int,
+    body: Confirmation,
+    current_user: User = Depends(require_platform_admin),
+    db: Session = Depends(get_db),
+):
+    _run(db, lambda: service.reactivate_user(db, user_id, current_user, body.reason))
+    return service.get_user(db, user_id).__dict__
+
+
+@router.get("/audit-events")
+def list_audit_events(
+    action: str | None = Query(None, max_length=60),
+    organization_id: int | None = None,
+    actor_user_id: int | None = None,
+    subject_user_id: int | None = None,
+    before_id: int | None = Query(None, ge=1),
+    limit: int = Query(50, ge=1, le=200),
+    current_user: User = Depends(require_platform_admin),
+    db: Session = Depends(get_db),
+):
+    """The platform audit trail, newest first. Page with before_id."""
+    events = service.list_audit_events(
+        db, action=action, organization_id=organization_id, actor_user_id=actor_user_id,
+        subject_user_id=subject_user_id, before_id=before_id, limit=limit,
+    )
+    return {"events": events, "next_before_id": events[-1]["id"] if len(events) == limit else None}
+
+
+@router.get("/metrics")
+def platform_metrics(
+    current_user: User = Depends(require_platform_admin),
+    db: Session = Depends(get_db),
+):
+    """Platform counts, read from the database now (nothing estimated)."""
+    return service.metrics(db)
