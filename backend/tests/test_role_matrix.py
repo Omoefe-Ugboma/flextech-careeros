@@ -207,6 +207,7 @@ MATRIX = [
     route("POST", "/candidates/{candidate_id}/cv/{cv_document_id}/approve", CANDIDATE),
     route("POST", "/candidates/{candidate_id}/cv/{cv_document_id}/activate", CANDIDATE),
     route("PATCH", "/candidate-access/requests/{access_request_id}/decision", CANDIDATE),
+    route("GET", "/candidate-access/history/mine", CANDIDATE),
     route("GET", "/candidate-job-matches", CANDIDATE),
     route("POST", "/candidate-job-matches", CANDIDATE),
     route("GET", "/me/skill-gap", CANDIDATE),
@@ -266,6 +267,7 @@ MATRIX = [
     route("GET", "/candidate-access/candidates/{candidate_id}/cvs", ORG_A_MEMBERS),
     route("GET", "/candidate-access/candidates/{candidate_id}/evidence", ORG_A_MEMBERS),
     # Organisation A's administrator only.
+    route("GET", "/candidate-access/history", ORG_A_ADMIN),
     *[
         route(m, "/organizations/{organization_id}" + p, ORG_A_ADMIN)
         for m, p in (
@@ -290,6 +292,7 @@ MATRIX = [
             ("POST", "/users/{user_id}/suspend"),
             ("POST", "/users/{user_id}/reactivate"),
             ("GET", "/audit-events"),
+            ("GET", "/consent-events"),
             ("GET", "/metrics"),
         )
     ],

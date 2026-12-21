@@ -20,6 +20,7 @@ from app.schemas.assistant import AskRequest, AskResponse, JobEvidence
 from app.services.candidate_access_service import get_candidate_for_organization
 from app.services.career.profile import active_approved_cv, require_candidate
 from app.services.rag.answering import ask
+from app.services.consent_history import record_view
 from app.services.rag.evidence import job_evidence
 
 router = APIRouter(tags=["Document assistant"])
@@ -103,4 +104,8 @@ def shared_candidate_evidence(
     cv = active_approved_cv(db, candidate)
     if cv is None:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="The candidate has no approved CV to compare.")
-    return job_evidence(db, cv, job, user_id=current_user.id)
+    evidence = job_evidence(db, cv, job, user_id=current_user.id)
+    record_view(
+        db, candidate_id=candidate_id, organization_id=organization_id, actor_user_id=current_user.id, kind="evidence"
+    )
+    return evidence

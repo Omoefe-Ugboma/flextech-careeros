@@ -10,6 +10,7 @@ from app.schemas.cv_document import CVDocumentRecruiterRead
 
 from app.core.database import get_db
 from app.api.dependencies.authorization import (
+    require_platform_role,
     require_verified_organization_role,
 )
 from app.models.user import User
@@ -43,6 +44,11 @@ from app.services.candidate_access_service import (
     organization_names,
     request_access_by_email,
 )
+
+from datetime import datetime
+
+from app.schemas.consent_history import CandidateConsentHistory, OrganizationConsentHistory
+from app.services import consent_history
 
 router = APIRouter(
     prefix="/api/v1/candidate-access",
@@ -200,13 +206,15 @@ def get_candidate_profile_for_organization(
             organization_id=organization_id,
         )
 
-        return candidate
-
     except ValueError:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Candidate not found or access not granted.",
         )
+    consent_history.record_view(
+        db, candidate_id=candidate_id, organization_id=organization_id, actor_user_id=current_user.id, kind="profile"
+    )
+    return candidate
 
 
 @router.get(
@@ -221,7 +229,7 @@ def get_candidate_approved_cvs_for_organization(
 ):
     try:
         # Confirm that this organization has been granted access.
-        return get_approved_cvs_for_organization(
+        cvs = get_approved_cvs_for_organization(
             db,
             candidate_id=candidate_id,
             organization_id=organization_id,
@@ -232,3 +240,53 @@ def get_candidate_approved_cvs_for_organization(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Candidate not found or access not granted.",
         )
+    consent_history.record_view(
+        db, candidate_id=candidate_id, organization_id=organization_id, actor_user_id=current_user.id, kind="cvs"
+    )
+    return cvs
+
+
+EventType = Query(None, pattern="^(" + "|".join(consent_history.EVENT_TYPES) + ")$")
+
+
+@router.get("/history/mine", response_model=CandidateConsentHistory)
+def my_consent_history(
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    event_type: str | None = EventType,
+    since: datetime | None = None,
+    until: datetime | None = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_platform_role(["job_seeker"])),
+):
+    """Every request, decision and view involving the caller's own
+    candidate record. Organisation staff are not named individually."""
+    page = consent_history.candidate_history(
+        db, user=current_user, limit=limit, offset=offset, event_type=event_type, since=since, until=until
+    )
+    return page.__dict__
+
+
+@router.get("/history", response_model=OrganizationConsentHistory)
+def organization_consent_history(
+    organization_id: int = Query(gt=0),
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    event_type: str | None = EventType,
+    since: datetime | None = None,
+    until: datetime | None = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_verified_organization_role(["company_admin"])),
+):
+    """The organisation's consent history (company admin). A candidate is
+    named only while they currently share with the organisation."""
+    page = consent_history.organization_history(
+        db,
+        organization_id=organization_id,
+        limit=limit,
+        offset=offset,
+        event_type=event_type,
+        since=since,
+        until=until,
+    )
+    return page.__dict__

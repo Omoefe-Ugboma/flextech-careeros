@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import ConsentHistory from "../components/consent/ConsentHistory";
 import { Alert, Badge, Button, Card, EmptyState, Modal, PageHeader, PageSkeleton } from "../components/ui/primitives";
 import { useToast } from "../components/ui/toast-context";
 import {
@@ -12,6 +13,7 @@ import {
   type CandidateAccessRequest,
   type Decision,
 } from "../lib/consentApi";
+import { myConsentHistory } from "../lib/consentHistory";
 import { formatDate } from "../lib/format";
 import { useAsync } from "../lib/useAsync";
 
@@ -117,6 +119,20 @@ export default function SharingPage() {
           )}
         </Card>
       )}
+
+      <ConsentHistory
+        title="History"
+        description="Every request, decision and view of your shared profile. Organisations are named; their staff are not."
+        load={myConsentHistory}
+        deps={[requests.data]}
+        describe={(e) => (
+          <>
+            <span className="text-strong">{e.organization_name}</span>
+            <span className="text-muted"> · by {e.actor_label}</span>
+          </>
+        )}
+        emptyText="When an organisation asks for, receives or views your profile, it is recorded here."
+      />
 
       <Card title="What an organisation sees when you share">
         <ul className="list text-sm">

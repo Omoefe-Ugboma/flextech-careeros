@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 
+import ConsentHistory from "../components/consent/ConsentHistory";
 import EvidenceList from "../components/rag/EvidenceList";
 import { Alert, Badge, Button, Card, EmptyState, Modal, PageHeader, PageSkeleton, Spinner } from "../components/ui/primitives";
 import { useWorkspace } from "../context/workspace-context";
@@ -13,6 +14,7 @@ import {
 } from "../lib/consentApi";
 import { assistantErrorMessage, sharedCandidateEvidence, type JobEvidence } from "../lib/assistantApi";
 import { listOrganizationJobs } from "../lib/employerJobs";
+import { organizationConsentHistory } from "../lib/consentHistory";
 import { formatDate } from "../lib/format";
 import { emailProblem } from "../lib/teamApi";
 import { useAsync } from "../lib/useAsync";
@@ -58,6 +60,23 @@ export default function EmployerCandidatesPage() {
         }
       />
       <Candidates key={organization.id} organizationId={organization.id} />
+      {/* Company admins only: the server refuses recruiters (403). */}
+      {organization.role === "company_admin" && (
+        <ConsentHistory
+          key={`history-${organization.id}`}
+          title="Consent history"
+          description="Requests, decisions and views for your organisation. A candidate is named only while they share with you."
+          load={(query, signal) => organizationConsentHistory(organization.id, query, signal)}
+          deps={[organization.id]}
+          describe={(e) => (
+            <>
+              <span className="text-strong">{e.candidate_label}</span>
+              <span className="text-muted"> · by {e.actor_label}</span>
+            </>
+          )}
+          emptyText="Requests you send, candidates' decisions and your team's views of shared profiles appear here."
+        />
+      )}
     </div>
   );
 }

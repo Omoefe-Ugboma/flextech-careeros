@@ -1,7 +1,9 @@
 import { useState } from "react";
 
+import ConsentHistory from "../../components/consent/ConsentHistory";
 import { Alert, Button, Card, EmptyState, PageHeader, PageSkeleton } from "../../components/ui/primitives";
 import { AUDIT_ACTIONS, auditActionLabel, auditActor, auditDetails, listAuditEvents, type AuditEvent } from "../../lib/adminApi";
+import { platformConsentEvents } from "../../lib/consentHistory";
 import { useAsync } from "../../lib/useAsync";
 
 const PAGE_SIZE = 50;
@@ -107,6 +109,19 @@ export default function AdminAuditPage() {
           </div>
         </Card>
       )}
+
+      <ConsentHistory
+        title="Candidate consent events"
+        description="Requests, decisions and views of shared candidate data across organisations. Identifiers only: no candidate names."
+        load={(query, signal) => platformConsentEvents(query, signal)}
+        describe={(e) => (
+          <>
+            <span className="text-strong">{e.organization_name}</span>
+            <span className="text-muted"> · candidate #{e.candidate_id} · by user #{e.actor_user_id}</span>
+          </>
+        )}
+        emptyText="No organisation has asked a candidate to share yet."
+      />
     </div>
   );
 }

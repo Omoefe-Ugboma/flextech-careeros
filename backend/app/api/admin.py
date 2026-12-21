@@ -10,6 +10,8 @@ from app.models.organization import Organization
 from app.models.organization_membership import OrganizationMembership
 from app.models.user import User
 from app.schemas.platform_admin import Confirmation, ConfirmationWithReason
+from app.schemas.consent_history import PlatformConsentHistory
+from app.services import consent_history
 from app.services import platform_admin as service
 
 
@@ -312,6 +314,23 @@ def list_audit_events(
         limit=limit,
     )
     return {"events": events, "next_before_id": events[-1]["id"] if len(events) == limit else None}
+
+
+@router.get("/consent-events", response_model=PlatformConsentHistory)
+def list_consent_events(
+    organization_id: int | None = Query(None, gt=0),
+    event_type: str | None = Query(None, pattern="^(" + "|".join(consent_history.EVENT_TYPES) + ")$"),
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    current_user: User = Depends(require_platform_admin),
+    db: Session = Depends(get_db),
+):
+    """Consent requests, decisions and views across organisations, newest
+    first. Identifiers only: no candidate names or emails."""
+    page = consent_history.platform_history(
+        db, organization_id=organization_id, event_type=event_type, limit=limit, offset=offset
+    )
+    return page.__dict__
 
 
 @router.get("/metrics")
