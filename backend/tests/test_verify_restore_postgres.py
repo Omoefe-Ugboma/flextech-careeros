@@ -1,0 +1,152 @@
+"""The restore check (scripts/verify_restore.py), end to end on throwaway
+databases: a migrated, populated source; a copy made from it (as a
+restore would); and copies with something lost. Opt-in through
+TEST_DATABASE_URL (needs CREATEDB). Synthetic data only."""
+
+import json
+
+import pytest
+from alembic import command
+from sqlalchemy import create_engine, text
+from sqlalchemy.engine import make_url
+from sqlalchemy.pool import NullPool
+
+from scripts import verify_restore
+from test_processing_postgres import TEST_DATABASE_URL, run_alembic
+
+pytestmark = [
+    pytest.mark.postgres,
+    pytest.mark.skipif(not TEST_DATABASE_URL, reason="TEST_DATABASE_URL is not set (PostgreSQL tests are opt-in)"),
+]
+
+SOURCE = "careeros_restore_source_test"
+COPY = "careeros_restore_copy_test"
+
+
+def url(database):
+    return make_url(TEST_DATABASE_URL).set(database=database).render_as_string(hide_password=False)
+
+
+@pytest.fixture(scope="module")
+def admin():
+    engine = create_engine(TEST_DATABASE_URL, poolclass=NullPool, isolation_level="AUTOCOMMIT")
+    yield engine
+    with engine.connect() as conn:
+        for database in (COPY, SOURCE):
+            conn.execute(text(f"DROP DATABASE IF EXISTS {database} WITH (FORCE)"))
+    engine.dispose()
+
+
+@pytest.fixture(scope="module")
+def source(admin):
+    with admin.connect() as conn:
+        conn.execute(text(f"DROP DATABASE IF EXISTS {SOURCE} WITH (FORCE)"))
+        conn.execute(text(f"CREATE DATABASE {SOURCE}"))
+    engine = create_engine(url(SOURCE), poolclass=NullPool)
+    with engine.begin() as conn:
+        conn.execute(text("CREATE SCHEMA IF NOT EXISTS extensions"))
+        conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA extensions"))
+    run_alembic(engine, command.upgrade, "head")
+    with engine.begin() as conn:
+        for n in range(3):
+            conn.execute(
+                text(
+                    "INSERT INTO users (email, hashed_password, is_active, is_verified, created_at, updated_at) "
+                    "VALUES (:e, 'x', true, true, now(), now())"
+                ),
+                {"e": f"restore{n}@example.com"},
+            )
+        conn.execute(text("INSERT INTO registration_attempts (client_key, created_at) VALUES (NULL, now())"))
+    engine.dispose()
+    return url(SOURCE)
+
+
+def copy_of_source(admin, damage=None):
+    with admin.connect() as conn:
+        conn.execute(text(f"DROP DATABASE IF EXISTS {COPY} WITH (FORCE)"))
+        conn.execute(text(f"CREATE DATABASE {COPY} TEMPLATE {SOURCE}"))
+    if damage:
+        engine = create_engine(url(COPY), poolclass=NullPool)
+        with engine.begin() as conn:
+            conn.execute(text(damage))
+        engine.dispose()
+    return url(COPY)
+
+
+def run(monkeypatch, capsys, *args, env_url):
+    monkeypatch.setenv("CHECK_DB_URL", env_url)
+    code = verify_restore.main(list(args) + ["--url-env", "CHECK_DB_URL"])
+    out = capsys.readouterr()
+    return code, out.out + out.err
+
+
+@pytest.fixture
+def manifest(source, tmp_path, monkeypatch, capsys):
+    path = tmp_path / "before.json"
+    code, output = run(monkeypatch, capsys, "manifest", "--out", str(path), env_url=source)
+    assert code == 0 and "manifest written" in output
+    return path
+
+
+def test_manifest_holds_counts_not_data(manifest):
+    data = json.loads(manifest.read_text(encoding="utf-8"))
+    assert data["tables"]["users"] == 3 and data["tables"]["registration_attempts"] == 1
+    assert data["alembic_revision"] and "vector" in data["extensions"]
+    assert {"audit_events.guard_audit_events", "audit_events.guard_truncate_audit_events"} <= set(data["triggers"])
+    assert "restore0@example.com" not in manifest.read_text(encoding="utf-8")
+
+
+def test_an_exact_copy_is_verified(admin, manifest, monkeypatch, capsys):
+    code, output = run(monkeypatch, capsys, "verify", "--manifest", str(manifest), env_url=copy_of_source(admin))
+    assert code == 0 and "restore verified" in output
+
+
+@pytest.mark.parametrize(
+    "damage, expected",
+    [
+        ("DELETE FROM registration_attempts", "row count differs: registration_attempts has 0, expected 1"),
+        ("DROP TABLE legal_holds", "table missing: legal_holds"),
+        (
+            "DROP TRIGGER guard_candidate_access_audit_events ON candidate_access_audit_events",
+            "trigger missing: candidate_access_audit_events.guard_candidate_access_audit_events",
+        ),
+        ("UPDATE alembic_version SET version_num = 'c4e7a1b9d2f5'", "alembic revision is c4e7a1b9d2f5"),
+    ],
+)
+def test_a_damaged_restore_is_refused(admin, manifest, monkeypatch, capsys, damage, expected):
+    code, output = run(
+        monkeypatch, capsys, "verify", "--manifest", str(manifest), env_url=copy_of_source(admin, damage)
+    )
+    assert code == 1 and "RESTORE NOT VERIFIED" in output
+    assert expected in output
+
+
+def test_newer_rows_need_the_point_in_time_flag(admin, manifest, monkeypatch, capsys):
+    newer = copy_of_source(admin, "INSERT INTO registration_attempts (client_key, created_at) VALUES (NULL, now())")
+    code, output = run(monkeypatch, capsys, "verify", "--manifest", str(manifest), env_url=newer)
+    assert code == 1
+    code, output = run(monkeypatch, capsys, "verify", "--manifest", str(manifest), "--allow-newer-rows", env_url=newer)
+    assert code == 0
+
+
+def test_the_check_is_read_only_and_never_prints_the_url(admin, manifest, monkeypatch, capsys):
+    restored = copy_of_source(admin)
+    code, output = run(monkeypatch, capsys, "verify", "--manifest", str(manifest), env_url=restored)
+    assert code == 0
+    password = make_url(TEST_DATABASE_URL).password or "unused-placeholder"
+    assert password not in output and "postgresql" not in output
+    # A write inside the script's transaction would fail: READ ONLY.
+    engine = create_engine(restored, poolclass=NullPool)
+    with engine.connect() as conn:
+        conn.execute(text("SET TRANSACTION READ ONLY"))
+        with pytest.raises(Exception) as caught:
+            conn.execute(text("DELETE FROM registration_attempts"))
+        assert "read-only" in str(caught.value).lower()
+    engine.dispose()
+
+
+def test_a_bad_connection_reports_the_error_class_only(monkeypatch, capsys, tmp_path):
+    bad = make_url(TEST_DATABASE_URL).set(database="careeros_does_not_exist_test").render_as_string(hide_password=False)
+    code, output = run(monkeypatch, capsys, "manifest", "--out", str(tmp_path / "x.json"), env_url=bad)
+    assert code == 2 and "could not read the database (OperationalError)" in output
+    assert "careeros_does_not_exist_test" not in output
