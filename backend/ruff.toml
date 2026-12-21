@@ -1,0 +1,24 @@
+# Ruff: lint and format settings for the backend (CI runs both checks).
+target-version = "py312"
+line-length = 120
+extend-exclude = ["storage"]
+
+[lint]
+# Correctness-focused: syntax and runtime errors, pyflakes, likely bugs.
+select = ["E4", "E7", "E9", "F", "B"]
+ignore = [
+    "B008",  # FastAPI dependencies are declared as Depends(...) defaults
+    "B904",  # handlers deliberately re-raise HTTP errors without chaining
+]
+
+[lint.per-file-ignores]
+# Tests: fixtures imported from other test modules; thread bodies defined in
+# loops run within the same iteration (joined before the loop moves on).
+"tests/**" = ["F811", "F401", "B011", "E402", "B023", "B905", "B007"]
+"scripts/**" = ["E402"]  # scripts adjust sys.path before importing the app
+"migrations/**" = ["E402", "F401"]  # applied revisions are left untouched
+"app/models/__init__.py" = ["F401"]
+"app/main.py" = ["E402"]  # logging is configured before the routers are imported
+
+[format]
+quote-style = "double"

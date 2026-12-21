@@ -130,7 +130,7 @@ def evaluate(live: bool, answers: bool) -> dict:
         "retrieval_mrr": round(sum(reciprocal) / len(reciprocal), 3),
         "unanswerable_with_no_retrieval": round(sum(refused) / len(refused), 3),
         "evidence_accuracy": round(sum(correct) / len(correct), 3),
-        "evidence_errors": [item.requirement for item, ok in zip(evidence.requirements, correct) if not ok],
+        "evidence_errors": [item.requirement for item, ok in zip(evidence.requirements, correct, strict=True) if not ok],
     }
 
     if answers:

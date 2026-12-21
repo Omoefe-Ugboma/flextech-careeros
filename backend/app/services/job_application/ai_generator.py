@@ -23,7 +23,6 @@ from typing import Any
 
 from app.core.config import settings
 from app.integrations.openai_client import (
-    InvalidAIResponseError,
     call_with_deadline,  # noqa: F401  (kept for importers)
     parse_structured,
     get_openai_client,

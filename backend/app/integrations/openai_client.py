@@ -495,7 +495,7 @@ def call_with_deadline(
         started = _monotonic()
 
         try:
-            result = _run_with_hard_limit(lambda: call(timeout), remaining, slot)
+            result = _run_with_hard_limit(lambda: call(timeout), remaining, slot)  # noqa: B023 (runs in this iteration)
 
         except (AIDeadlineExceededError, ProcessingCancelledError) as exc:
             log_ai_attempt(
