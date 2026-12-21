@@ -31,6 +31,7 @@ from app.schemas.job_description import JobDescriptionExtraction
 from app.services.cv import ai_extractor as cv_ai
 from app.services.job_application import ai_generator
 from app.services.job_description import ai_extractor as job_ai
+from app.services import ai_safety
 
 from test_application_generation import generate, good_output, state
 from test_job_applications import add_approval, create, events_for, job_seeker  # noqa: F401
@@ -183,7 +184,7 @@ def test_input_is_never_cut(monkeypatch):
     install(monkeypatch, responses)
     text = "y" * 59_000
     cv_ai.extract_candidate_information(text)
-    assert responses.calls[0]["input"][1]["content"] == text
+    assert ai_safety.unwrap_document(responses.calls[0]["input"][1]["content"]) == text
 
 
 # =====================================================================

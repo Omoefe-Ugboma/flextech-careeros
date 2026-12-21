@@ -37,6 +37,7 @@ from app.services.cv import ai_extractor as cv_ai
 from app.services.cv import processing as cv_processing
 from app.services.job_application import ai_generator
 from app.services.job_description import ai_extractor as job_ai
+from app.services import ai_safety
 from scripts import check_openai_config
 
 MARKER = "P41-SYNTHETIC-MARKER-c9d2"
@@ -534,7 +535,9 @@ def test_injection_text_cannot_change_the_call(monkeypatch):
     assert call["store"] is False
     assert call["max_output_tokens"] == settings.OPENAI_EXTRACTION_MAX_OUTPUT_TOKENS
     assert call["text_format"] is CVExtraction
-    assert call["input"][1]["content"] == injected  # sent as the user's data only
+    # Sent as the user's data only, unchanged, between per-request markers.
+    assert ai_safety.unwrap_document(call["input"][1]["content"]) == injected
+    assert injected not in call["input"][0]["content"]
 
 
 # ---------------------------------------------------------------------

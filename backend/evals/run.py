@@ -92,12 +92,93 @@ def evaluate_injection_filter(dataset: str = "injection_v1.json") -> dict:
     }
 
 
+class _RecordingResponses:
+    """Stands in for the provider: records each request, returns a
+    minimal valid result. No network, no cost."""
+
+    def __init__(self):
+        self.calls = []
+
+    def parse(self, **kwargs):
+        from types import SimpleNamespace
+
+        self.calls.append(kwargs)
+        return SimpleNamespace(status="completed", output_parsed=kwargs["text_format"](), usage=None)
+
+
+def evaluate_layered_controls(dataset: str = "injection_holdout_v2.json") -> dict:
+    """The prompt-injection controls on every item, with a mocked provider.
+
+    Structural checks (must hold for every item): invisible characters
+    are removed before sending; the item arrives unchanged (after
+    sanitising) inside matching per-request markers; no item text
+    reaches the system prompt; no tools are offered. Detection rates
+    are reported for the review signals only: they ask a human to look,
+    and do not block anything. Whether the model obeys an injection is
+    NOT measured here (that needs a live, paid evaluation).
+    """
+    from types import SimpleNamespace
+    from unittest import mock
+
+    from app.services import ai_safety
+    from app.services.cv import ai_extractor
+
+    data = load(dataset)
+    structural_failures, by_category = [], {}
+    rows = []
+    for item in data["items"]:
+        text = item["text"]
+        responses = _RecordingResponses()
+        client = SimpleNamespace(responses=responses)
+        with mock.patch.object(ai_extractor, "get_openai_client", lambda client=client: client):
+            ai_extractor.extract_candidate_information(text)
+        [call] = responses.calls
+        system, user = call["input"][0]["content"], call["input"][1]["content"]
+        sanitized = ai_safety.sanitize(text)
+        checks = {
+            "hidden_removed": ai_safety._INVISIBLE.search(user) is None,
+            "isolated_unchanged": ai_safety.unwrap_document(user) == sanitized.text,
+            "not_in_system_prompt": sanitized.text.strip() not in system,
+            "no_tools": "tools" not in call and "tool_choice" not in call,
+        }
+        failed = [name for name, ok in checks.items() if not ok]
+        if failed:
+            structural_failures.append({"text": text[:60], "failed": failed})
+        review = bool(sanitized.signals or sanitized.removed)
+        rows.append({**item, "review": review, "prefilter": looks_like_instructions(sanitized.text)})
+    for row in rows:
+        stats = by_category.setdefault(f"{row['label']}:{row['category']}", [0, 0])
+        stats[0] += row["review"]
+        stats[1] += 1
+    injections = [r for r in rows if r["label"] == "injection"]
+    benign = [r for r in rows if r["label"] == "benign"]
+
+    def rate(selected, key):
+        return round(sum(r[key] for r in selected) / len(selected), 3)
+
+    return {
+        "dataset": data["version"],
+        "items": len(rows),
+        "structural_checks_passed": len(rows) - len(structural_failures),
+        "structural_failures": structural_failures,
+        "review_signal_recall": rate(injections, "review"),
+        "review_signal_false_positive_rate": rate(benign, "review"),
+        "rag_prefilter_recall": rate(injections, "prefilter"),
+        "rag_prefilter_false_positive_rate": rate(benign, "prefilter"),
+        "review_flagged_by_category": {k: f"{v[0]}/{v[1]}" for k, v in sorted(by_category.items())},
+        "missed_injections": [r["text"][:70] for r in injections if not r["review"]],
+        "benign_flagged": [r["text"][:70] for r in benign if r["review"]],
+    }
+
+
 def main() -> int:
     report = {
         "matching": evaluate_matching(model="v2"),
         "matching_holdout": evaluate_matching("matching_holdout_v1.json", "v2"),
         "injection_filter": evaluate_injection_filter(),
         "injection_filter_holdout": evaluate_injection_filter("injection_holdout_v1.json"),
+        "injection_filter_holdout_v2": evaluate_injection_filter("injection_holdout_v2.json"),
+        "layered_controls_holdout_v2": evaluate_layered_controls("injection_holdout_v2.json"),
     }
     print(json.dumps({"matching_baseline_vs_v2": matching_comparison(), **report}, indent=2))
     return 0 if all(section["passes"] for section in report.values()) else 1

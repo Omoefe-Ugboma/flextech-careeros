@@ -34,6 +34,7 @@ from sqlalchemy.orm import Session
 from app.core.cancellation import ProcessingCancelledError, check_cancelled
 from app.integrations.openai_client import log_ai_failure
 from app.models.job_description import JobDescription
+from app.services import ai_safety
 from app.services.job_description.ai_extractor import extract_job_requirements
 from app.services.processing.claims import log_stale_result, write_if_owner
 from app.services.processing.history import record_outcome
@@ -58,7 +59,9 @@ def run_job_description_extraction(
     try:
         information = extract_job_requirements(description)
         result = {
-            "extracted_data": information.model_dump(mode="json"),
+            "extracted_data": ai_safety.with_review(
+                information.model_dump(mode="json"), description, ai_safety.job_values
+            ),
             "processing_status": "processed",
             "processing_failure_reason": None,
         }

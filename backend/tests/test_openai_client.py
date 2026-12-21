@@ -14,6 +14,7 @@ from app.models.organization import Organization
 from app.models.organization_membership import OrganizationMembership
 from app.schemas.cv_extraction import CVExtraction
 from app.schemas.job_description import JobDescriptionExtraction
+from app.services import ai_safety
 from app.services.cv import ai_extractor as cv_ai_extractor
 from app.services.cv.ai_extractor import extract_candidate_information
 from app.services.job_description import ai_extractor as job_ai_extractor
@@ -249,10 +250,9 @@ def test_cv_extraction_with_mocked_client(monkeypatch):
     assert kwargs["model"] == settings.OPENAI_MODEL
     assert kwargs["text_format"] is CVExtraction
     assert kwargs["input"][0]["role"] == "system"
-    assert kwargs["input"][1] == {
-        "role": "user",
-        "content": "Jane Doe\nPython developer",
-    }
+    assert kwargs["input"][1]["role"] == "user"
+    # Isolated between matching per-request markers, otherwise unchanged.
+    assert ai_safety.unwrap_document(kwargs["input"][1]["content"]) == "Jane Doe\nPython developer"
 
 
 def test_job_extraction_with_mocked_client(monkeypatch):
@@ -267,7 +267,8 @@ def test_job_extraction_with_mocked_client(monkeypatch):
     kwargs = parse.call_args.kwargs
     assert kwargs["model"] == settings.OPENAI_MODEL
     assert kwargs["text_format"] is JobDescriptionExtraction
-    assert kwargs["input"][1] == {"role": "user", "content": JOB_TEXT}
+    assert kwargs["input"][1]["role"] == "user"
+    assert ai_safety.unwrap_document(kwargs["input"][1]["content"]) == JOB_TEXT
 
 
 def test_cv_extraction_rejects_unparsed_output(monkeypatch):

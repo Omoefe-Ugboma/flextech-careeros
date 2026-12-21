@@ -36,6 +36,7 @@ from sqlalchemy.orm import Session
 from app.core.cancellation import ProcessingCancelledError, check_cancelled
 from app.integrations.openai_client import log_ai_failure
 from app.models.cv_document import CVDocument
+from app.services import ai_safety
 from app.services.cv.ai_extractor import extract_candidate_information
 from app.services.cv.text_extractor import DocumentParseError, extract_cv_text
 from app.services.processing.history import record_outcome
@@ -208,7 +209,9 @@ def run_cv_ai_extraction(
     try:
         information = extract_candidate_information(extracted_text)
         result = {
-            "extracted_data": information.model_dump(mode="json"),
+            "extracted_data": ai_safety.with_review(
+                information.model_dump(mode="json"), extracted_text, ai_safety.cv_values
+            ),
             "processing_status": "processed",
             "processing_failure_reason": None,
         }

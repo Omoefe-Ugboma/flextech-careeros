@@ -22,6 +22,7 @@ import {
   type JobDraft,
   type WorkspaceOrganization,
 } from "../lib/employerJobs";
+import ExtractionReviewNote from "../components/ai/ExtractionReviewNote";
 import ExtractionRetry from "../components/processing/ExtractionRetry";
 import { jobRetryStatus, retryJob } from "../lib/extractionRetry";
 import type { Job } from "../types/job";
@@ -295,6 +296,7 @@ export default function EmployerJobsPage() {
                     <p className="employer-meta">
                       {job.location ?? "Location not specified"} · {statusLabel(job)}
                     </p>
+                    <ExtractionReviewNote data={job.extracted_data} subject="job's extracted requirements" />
                     {job.extracted_data && (
                       <dl className="employer-extracted">
                         <dt>Required skills</dt>

@@ -2,6 +2,8 @@
 import { useState, type FormEvent } from "react";
 import axios from "axios";
 
+import ExtractionReviewNote from "../components/ai/ExtractionReviewNote";
+import { withoutReview } from "../lib/extractionReview";
 import { Button, Modal } from "../components/ui/primitives";
 import api from "../lib/api";
 import type {
@@ -20,7 +22,8 @@ interface CVReviewFormProps {
 
 function createReviewData(data: CVExtraction): CVExtraction {
   return {
-    ...data,
+    // The review block (what to check) is shown, never sent back as data.
+    ...withoutReview(data),
     education: data.education ?? [],
     work_experience: data.work_experience ?? [],
     projects: data.projects ?? [],
@@ -257,6 +260,8 @@ export default function CVReviewForm({
           every section before approving it.
         </p>
       </div>
+
+      <ExtractionReviewNote data={document.extracted_data} subject="extraction" />
 
       <h4>1. Personal information</h4>
 
