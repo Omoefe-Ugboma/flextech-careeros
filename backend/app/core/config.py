@@ -32,6 +32,9 @@ RECOVERY_TIMEOUT_MARGIN_SECONDS = 30.0
 # Phase 4.1: an OpenAI model name as accepted by the settings.
 MODEL_NAME = re.compile(r"[A-Za-z0-9._:-]{1,100}")
 
+# HS256 signs with this key: production refuses anything shorter.
+JWT_SECRET_MIN_LENGTH = 32
+
 DEFAULT_CORS_ORIGINS = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
@@ -370,6 +373,23 @@ class Settings(BaseSettings):
     def check_test_only_switches(self):
         if self.APP_ENV != "test" and (self.AI_PROVIDER != "openai" or self.EMAIL_SINK_DIR):
             raise ValueError("AI_PROVIDER=fake and EMAIL_SINK_DIR are allowed only when APP_ENV=test.")
+        return self
+
+    @model_validator(mode="after")
+    def check_production_secrets(self):
+        """A deployment that declares APP_ENV=production (fly.toml does)
+        refuses to start with a guessable signing key or insecure
+        cookies. APP_ENV also defaults to production when unset; that
+        default is not checked here, so local runs and tests that leave
+        it unset keep their short throwaway keys."""
+        if self.APP_ENV == "production" and "APP_ENV" in self.model_fields_set:
+            if len(self.JWT_SECRET_KEY) < JWT_SECRET_MIN_LENGTH:
+                raise ValueError(
+                    f"JWT_SECRET_KEY must be at least {JWT_SECRET_MIN_LENGTH} characters in production "
+                    '(generate one with: python -c "import secrets; print(secrets.token_urlsafe(48))").'
+                )
+            if not self.COOKIE_SECURE:
+                raise ValueError("COOKIE_SECURE must be true in production.")
         return self
 
     @model_validator(mode="after")

@@ -41,7 +41,7 @@ def test_switches_are_allowed_in_test():
 
 
 def test_default_provider_is_openai():
-    assert Settings(_env_file=None, APP_ENV="production", **BASE).AI_PROVIDER == "openai"
+    assert Settings(_env_file=None, APP_ENV="production", COOKIE_SECURE=True, **BASE).AI_PROVIDER == "openai"
 
 
 @pytest.fixture
