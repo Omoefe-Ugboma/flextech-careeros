@@ -233,3 +233,25 @@ Changed behaviour on existing routes:
 - `GET /candidate-access/requests` can return `access_status: "paused"` (a candidate with a scheduled deletion; no identity).
 - The consented profile, CV and evidence reads now record a view event and return 404 for a paused candidate.
 - Requests by email or id silently skip, or return 404 for, a paused candidate.
+
+## Routes added by Enterprise Readiness Phase 2 (2026-12-21, not deployed)
+
+**116 API routes** (6 added), plus the new `/health/ready`. Every one is in `backend/tests/test_role_matrix.py`, which lists 119 entries (the API routes, `/`, `/health` and `/health/ready`).
+
+| Workstream | Method | Path | Handler | Access | Input | Frontend |
+|---|---|---|---|---|---|---|
+| Sessions | GET | `/api/v1/auth/sessions` | `list_my_sessions` (auth.py) | Signed in; own sessions only | — | lib/sessions.ts (Settings, "Signed-in devices") |
+| Sessions | DELETE | `/api/v1/auth/sessions/{session_id}` | `revoke_my_session` | Signed in; 404 for another user's or an inactive session; clears the cookie when it is the current one | — | lib/sessions.ts |
+| Sessions | POST | `/api/v1/auth/sessions/revoke-others` | `revoke_my_other_sessions` | Signed in; 409 if the access token carries no session id | — | lib/sessions.ts |
+| Legal hold | GET | `/api/v1/admin/users/{user_id}/legal-hold` | `get_legal_hold` (admin.py) | Platform admin | — | lib/adminApi.ts |
+| Legal hold | POST | `/api/v1/admin/users/{user_id}/legal-hold` | `place_legal_hold` | Platform admin; not on their own account; 409 if already held | body: `ConfirmationWithReason` | lib/adminApi.ts (AdminUsersPage) |
+| Legal hold | POST | `/api/v1/admin/users/{user_id}/legal-hold/release` | `release_legal_hold` | Platform admin; 409 if not held | body: `ConfirmationWithReason` | lib/adminApi.ts |
+| Ops | GET | `/health/ready` | `readiness_check` (main.py) | Public; 200 or 503, no detail | — | — (for monitors) |
+
+Changed behaviour on existing routes:
+
+- Access tokens carry the refresh family id (`sid`). A token whose session was revoked, signed out, rotated away by a password change or past its absolute expiry is refused (401) at once, not at expiry. Tokens without `sid` (issued before this release) are still accepted until they expire (15 minutes).
+- Sign-in records a coarse device label ("Chrome on Windows"), never the raw user agent or the address.
+- Job create, update, publish and archive write audit events (`job.created`, `job.updated`, `job.published`, `job.archived`).
+- Organisation approve, reject, suspend and reactivate, and a company admin's email verification while their organisation is pending, email the organisation's company admins (never the admin's reason).
+- `GET /admin/users` returns `legal_hold` on each user.
