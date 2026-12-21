@@ -187,10 +187,12 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .grid-3 { display: grid; gap: var(--space-4); grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .grid-4 { display: grid; gap: var(--space-4); grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .grid-main-side { display: grid; gap: var(--space-5); grid-template-columns: minmax(0, 1fr) 340px; align-items: start; }
+/* The list on the left, details on the right (one column on narrow screens below). */
+.grid-main-side.grid-side-main { grid-template-columns: 340px minmax(0, 1fr); }
 
 @media (max-width: 1100px) {
   .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .grid-main-side { grid-template-columns: minmax(0, 1fr); }
+  .grid-main-side, .grid-main-side.grid-side-main { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 720px) {
@@ -403,6 +405,11 @@ button, input, select, textarea { font: inherit; color: inherit; }
   padding: var(--space-4) var(--space-5);
   border-bottom: 1px solid var(--border);
 }
+/* Title first; actions (badges, buttons) wrap below it on narrow screens
+   instead of squeezing the title and pushing the page sideways. */
+.card-header { flex-wrap: wrap; }
+.card-header > div:first-child { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.card-header > :not(:first-child) { max-width: 100%; }
 .card-header h2 { font-size: var(--text-md); }
 .card-header p { color: var(--text-muted); font-size: var(--text-sm); margin-top: 2px; }
 .card-footer { padding: var(--space-3) var(--space-5); border-top: 1px solid var(--border); background: var(--surface-muted); border-radius: 0 0 var(--radius-lg) var(--radius-lg); }

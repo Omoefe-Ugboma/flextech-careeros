@@ -237,7 +237,7 @@ export default function CVPage() {
 
       {error && <div style={{ marginBottom: 16 }}><Alert tone="error">{error}</Alert></div>}
 
-      <div className="grid-main-side" style={{ gridTemplateColumns: "340px minmax(0, 1fr)" }}>
+      <div className="grid-main-side grid-side-main">
         <Card title="Your documents" description={`${documents.length} uploaded`} bodyClassName="">
           {documents.length === 0 ? (
             <EmptyState icon="file" title="No CV uploaded yet">Upload your first CV to build your career profile.</EmptyState>
