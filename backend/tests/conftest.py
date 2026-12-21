@@ -120,11 +120,16 @@ def disable_real_email_delivery(monkeypatch):
     # attempt is recorded and fails the test afterwards.
     attempts = []
 
-    def provider_blocked(params):
+    def provider_blocked(params, options=None):
         attempts.append(params.get("subject"))
         raise RuntimeError("The real email provider is blocked in tests.")
 
     monkeypatch.setattr("app.services.email.resend.Emails.send", provider_blocked)
+    # One delivery attempt by default: the existing tests describe a single
+    # send. tests/test_email_retry.py covers retries with the real defaults.
+    from app.core.config import settings as _email_settings
+
+    monkeypatch.setattr(_email_settings, "EMAIL_SEND_ATTEMPTS", 1)
     yield
     assert attempts == [], f"A test tried to call the real email provider: {attempts}"
 

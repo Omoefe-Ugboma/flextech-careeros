@@ -1,6 +1,10 @@
 import logging
+import time
+import uuid
 from urllib.parse import urlencode
+
 import resend
+import resend.exceptions
 from app.core.config import settings
 
 
@@ -151,20 +155,82 @@ def send_email(
     if not settings.RESEND_API_KEY:
         raise EmailNotConfiguredError("Email delivery is not configured.")
 
-    try:
-        resend.api_key = settings.RESEND_API_KEY
+    resend.api_key = settings.RESEND_API_KEY
+    _ensure_http_client()
+    # One key for every attempt: the provider sends the message at most
+    # once, so a retry after a lost response cannot duplicate it.
+    options = {"idempotency_key": f"careeros-{uuid.uuid4()}"}
+    params = {
+        "from": settings.EMAIL_FROM,
+        "to": [recipient],
+        "subject": subject,
+        "html": html_content,
+    }
+    deadline = time.monotonic() + settings.EMAIL_SEND_DEADLINE_SECONDS
+    attempts = settings.EMAIL_SEND_ATTEMPTS
 
-        resend.Emails.send(
-            {
-                "from": settings.EMAIL_FROM,
-                "to": [recipient],
-                "subject": subject,
-                "html": html_content,
-            }
-        )
+    for attempt in range(1, attempts + 1):
+        try:
+            resend.Emails.send(params, options)
+            return
+        except Exception as exc:
+            delay = settings.EMAIL_RETRY_BACKOFF_SECONDS * (2 ** (attempt - 1))
+            retry = (
+                attempt < attempts
+                and _is_transient(exc)
+                and time.monotonic() + delay + settings.EMAIL_TIMEOUT_SECONDS <= deadline
+            )
+            if not retry:
+                raise EmailDeliveryError("The email provider could not send the message.") from exc
+            # Safe metadata only: never the exception message (it can
+            # echo addresses or request details).
+            _logger.warning(
+                "Email delivery attempt failed; retrying",
+                extra={"attempt": attempt, "error_type": type(exc).__name__, "provider_status_code": _status(exc)},
+            )
+            _sleep(delay)
 
-    except Exception as exc:
-        raise EmailDeliveryError("The email provider could not send the message.") from exc
+
+# Permanent provider errors: retrying cannot help.
+_PERMANENT = (
+    resend.exceptions.ValidationError,
+    resend.exceptions.InvalidApiKeyError,
+    resend.exceptions.MissingApiKeyError,
+    resend.exceptions.MissingRequiredFieldsError,
+)
+_logger = logging.getLogger(__name__)
+_sleep = time.sleep
+_http_client_timeout: int | None = None
+
+
+def _status(exc: Exception) -> int | None:
+    code = getattr(exc, "code", None)
+    if isinstance(code, int) or (isinstance(code, str) and code.isdigit()):
+        return int(code)
+    return None
+
+
+def _is_transient(exc: Exception) -> bool:
+    """Short-term rate limits, provider 5xx errors and network failures."""
+    if isinstance(exc, _PERMANENT):
+        return False
+    if isinstance(exc, resend.exceptions.RateLimitError):
+        # Daily or monthly quota exhaustion is not cured by waiting seconds.
+        return getattr(exc, "error_type", None) == "rate_limit_exceeded"
+    status = _status(exc)
+    if isinstance(exc, resend.exceptions.ResendError):
+        return status is not None and status >= 500
+    return True  # not a provider answer: a connection error or timeout
+
+
+def _ensure_http_client() -> None:
+    """Bound each attempt (the SDK default is 30 seconds)."""
+    global _http_client_timeout
+    if _http_client_timeout != settings.EMAIL_TIMEOUT_SECONDS:
+        from resend.http_client_requests import RequestsClient
+
+        resend.default_http_client = RequestsClient(timeout=settings.EMAIL_TIMEOUT_SECONDS)
+        _http_client_timeout = settings.EMAIL_TIMEOUT_SECONDS
 
 
 def log_email_delivery_failure(

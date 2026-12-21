@@ -13,7 +13,7 @@ from app.services.email import (
 def test_send_email_successfully(monkeypatch):
     captured_payload = {}
 
-    def mock_send(payload):
+    def mock_send(payload, options=None):
         captured_payload.update(payload)
         return {"id": "test-email-id"}
 
@@ -59,7 +59,7 @@ def test_send_email_fails_without_api_key(monkeypatch):
 
 
 def test_send_email_wraps_provider_errors(monkeypatch):
-    def mock_send(payload):
+    def mock_send(payload, options=None):
         raise RuntimeError("Simulated provider failure")
 
     monkeypatch.setattr(
@@ -261,7 +261,7 @@ def test_missing_api_key_raises_email_not_configured(monkeypatch):
 
 
 def test_provider_failure_is_not_reported_as_not_configured(monkeypatch):
-    def mock_send(payload):
+    def mock_send(payload, options=None):
         raise RuntimeError("Simulated provider failure")
 
     monkeypatch.setattr(settings, "RESEND_API_KEY", "test-resend-api-key")

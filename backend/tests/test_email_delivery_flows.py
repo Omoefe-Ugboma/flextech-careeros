@@ -41,7 +41,7 @@ def provider(monkeypatch):
     monkeypatch.setattr(settings, "FRONTEND_URL", "https://careeros.test")
     state = {"calls": [], "refuse": None}
 
-    def fake_send(payload):
+    def fake_send(payload, options=None):
         state["calls"].append(payload)
         if state["refuse"] is not None:
             raise state["refuse"]

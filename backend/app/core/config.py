@@ -257,10 +257,27 @@ class Settings(BaseSettings):
     # the proxy, so limiting by the peer address would let one attacker
     # lock everyone out. Never name a header a client can set freely.
     CLIENT_IP_HEADER: str | None = Field(default=None, max_length=64)
+    # Database pool (Phase 3; PostgreSQL only). Defaults equal
+    # SQLAlchemy's, plus recycling. Per process: with N workers the server
+    # sees up to N * (DB_POOL_SIZE + DB_MAX_OVERFLOW) connections.
+    DB_POOL_SIZE: int = Field(default=5, ge=1, le=50)
+    DB_MAX_OVERFLOW: int = Field(default=10, ge=0, le=100)
+    DB_POOL_TIMEOUT_SECONDS: int = Field(default=30, ge=1, le=300)
+    DB_POOL_RECYCLE_SECONDS: int = Field(default=1800, ge=60, le=86400)
+    # Per-transaction statement timeout in milliseconds (0: off, the
+    # default). Turning it on in production is the owner's decision.
+    DB_STATEMENT_TIMEOUT_MS: int = Field(default=0, ge=0, le=600000)
     COOKIE_SECURE: bool = False
 
     # Email. Delivery is disabled while RESEND_API_KEY is blank.
     RESEND_API_KEY: str | None = Field(default=None, repr=False)
+    # Delivery reliability (Phase 3): transient failures (rate limit,
+    # provider 5xx, network) are retried with exponential backoff under
+    # one idempotency key, within EMAIL_SEND_DEADLINE_SECONDS in total.
+    EMAIL_SEND_ATTEMPTS: int = Field(default=3, ge=1, le=5)
+    EMAIL_RETRY_BACKOFF_SECONDS: float = Field(default=0.5, ge=0, le=10)
+    EMAIL_TIMEOUT_SECONDS: int = Field(default=10, ge=1, le=60)
+    EMAIL_SEND_DEADLINE_SECONDS: int = Field(default=20, ge=1, le=120)
     EMAIL_FROM: str = "FlexTech CareerOS <onboarding@resend.dev>"
     FRONTEND_URL: str = "http://localhost:5173"
 

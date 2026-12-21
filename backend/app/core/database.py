@@ -1,6 +1,6 @@
 from collections.abc import Generator
 
-from sqlalchemy import create_engine, make_url
+from sqlalchemy import create_engine, event, make_url
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.core.config import settings
@@ -24,18 +24,54 @@ def connect_args_for(url: str) -> dict:
     return {"prepare_threshold": None} if "-pooler" in host else {}
 
 
-engine = create_engine(
-    settings.DATABASE_URL,
-    pool_pre_ping=True,
-    hide_parameters=True,
-    connect_args=connect_args_for(settings.DATABASE_URL),
-)
+def engine_options(config=settings) -> dict:
+    """Pool settings (Phase 3). The defaults equal SQLAlchemy's, except
+    that connections are recycled after DB_POOL_RECYCLE_SECONDS so one
+    closed by the server or the pooler is replaced, not reused. SQLite
+    (tests) uses its own pool and takes none of these."""
+    options = {
+        "pool_pre_ping": True,
+        "hide_parameters": True,
+        "connect_args": connect_args_for(config.DATABASE_URL),
+    }
+    if make_url(config.DATABASE_URL).get_backend_name() == "postgresql":
+        options |= {
+            "pool_size": config.DB_POOL_SIZE,
+            "max_overflow": config.DB_MAX_OVERFLOW,
+            "pool_timeout": config.DB_POOL_TIMEOUT_SECONDS,
+            "pool_recycle": config.DB_POOL_RECYCLE_SECONDS,
+        }
+    return options
+
+
+engine = create_engine(settings.DATABASE_URL, **engine_options())
 
 SessionLocal = sessionmaker(
     bind=engine,
     autoflush=False,
     autocommit=False,
 )
+
+
+def install_statement_timeout(session_factory, milliseconds: int):
+    """Every session transaction on PostgreSQL starts with SET LOCAL
+    statement_timeout, so one runaway query cannot hold a connection
+    indefinitely. SET LOCAL lasts only for the transaction, which keeps
+    it correct behind a transaction-mode pooler (PgBouncer, Neon's
+    "-pooler" hosts), where a session-level SET would leak to other
+    clients. 0 turns it off. Returns the listener, or None when off."""
+    if milliseconds <= 0:
+        return None
+
+    @event.listens_for(session_factory, "after_begin")
+    def _set_timeout(session, transaction, connection):
+        if connection.dialect.name == "postgresql":
+            connection.exec_driver_sql(f"SET LOCAL statement_timeout = {int(milliseconds)}")
+
+    return _set_timeout
+
+
+install_statement_timeout(SessionLocal, settings.DB_STATEMENT_TIMEOUT_MS)
 
 
 class Base(DeclarativeBase):

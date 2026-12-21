@@ -1550,7 +1550,7 @@ LEAKED_TOKEN = "leakedtoken-9f8e7d6c5b4a"
 LEAKED_ADVICE = "Verify a domain at resend.com/domains"
 
 
-def provider_failure(payload):
+def provider_failure(payload, options=None):
     raise ResendError(
         code=403,
         error_type="validation_error",
@@ -1563,7 +1563,7 @@ def provider_failure(payload):
     )
 
 
-def unexpected_send(payload):
+def unexpected_send(payload, options=None):
     raise AssertionError("No email may be sent while email is not configured.")
 
 
