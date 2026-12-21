@@ -2,12 +2,14 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
+from sqlalchemy.orm import Session
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
+from app.core.database import get_db
 from app.core.errors import register_exception_handlers
 from app.core.logging_config import configure_logging
 from app.core.request_context import REQUEST_ID_HEADER, RequestContextMiddleware
@@ -142,15 +144,12 @@ def health_check():
 
 
 @app.get("/health/ready")
-def readiness_check():
+def readiness_check(db: Session = Depends(get_db)):
     """Readiness: can this instance reach its database? ``/health`` stays
     a pure liveness check (Fly restarts a machine that fails it, which
     would not help when the database is down). Never reports why."""
-    from app.core.database import engine
-
     try:
-        with engine.connect() as connection:
-            connection.execute(text("SELECT 1"))
+        db.execute(text("SELECT 1"))
     except Exception:
         logger.warning("Readiness check: database unreachable")
         return JSONResponse(status_code=503, content={"status": "unavailable"})
