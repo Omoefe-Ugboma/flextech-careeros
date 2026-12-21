@@ -1,0 +1,74 @@
+{
+  "version": "matching_v1",
+  "note": "Synthetic. Labels were written from how each case was constructed, before running the engine. Bands: strong = meets every requirement; partial = meets some; weak = meets almost none.",
+  "jobs": {
+    "backend": {
+      "required_skills": ["Python", "FastAPI", "PostgreSQL", "Docker"],
+      "preferred_skills": ["AWS", "React"],
+      "qualifications": ["Bachelor's degree in Computer Science"],
+      "experience_requirement": "At least 3 years of backend development experience"
+    },
+    "data": {
+      "required_skills": ["SQL", "Python", "Tableau"],
+      "preferred_skills": ["dbt"],
+      "qualifications": ["BSc in Statistics or Mathematics"],
+      "experience_requirement": "2+ years in data analysis"
+    },
+    "nursing": {
+      "required_skills": ["Patient care", "Medication administration", "Triage"],
+      "preferred_skills": ["ICU"],
+      "qualifications": ["Bachelor of Science in Nursing"],
+      "experience_requirement": "Five years of clinical experience"
+    }
+  },
+  "candidates": {
+    "ada_backend_senior": {
+      "skills": ["Python", "FastAPI", "PostgreSQL", "Docker", "AWS"],
+      "education": [{"qualification": "BSc", "field_of_study": "Computer Science", "institution": "Synthetic University"}],
+      "work_experience": [{"job_title": "Backend Engineer", "company": "Synthetic Ltd", "start_date": "2018-01", "end_date": "2024-01", "responsibilities": ["Built FastAPI services"]}]
+    },
+    "ben_backend_junior": {
+      "skills": ["Python", "Flask", "SQLite"],
+      "education": [{"qualification": "BSc", "field_of_study": "Computer Science", "institution": "Synthetic University"}],
+      "work_experience": [{"job_title": "Junior Developer", "company": "Synthetic Ltd", "start_date": "2023-01", "end_date": "2024-01", "responsibilities": ["Maintained Flask app"]}]
+    },
+    "cleo_frontend": {
+      "skills": ["React", "TypeScript", "CSS"],
+      "education": [{"qualification": "BA", "field_of_study": "Graphic Design", "institution": "Synthetic College"}],
+      "work_experience": [{"job_title": "Frontend Developer", "company": "Synthetic Ltd", "start_date": "2019-01", "end_date": "2024-01", "responsibilities": ["Built React UIs"]}]
+    },
+    "dev_data_analyst": {
+      "skills": ["SQL", "Python", "Tableau", "dbt"],
+      "education": [{"qualification": "BSc", "field_of_study": "Statistics", "institution": "Synthetic University"}],
+      "work_experience": [{"job_title": "Data Analyst", "company": "Synthetic Ltd", "start_date": "2020-01", "end_date": "2024-01", "responsibilities": ["Built dashboards"]}]
+    },
+    "eve_nurse": {
+      "skills": ["Patient care", "Medication administration", "Triage", "ICU"],
+      "education": [{"qualification": "Bachelor of Science in Nursing", "field_of_study": "Nursing", "institution": "Synthetic School of Nursing"}],
+      "work_experience": [{"job_title": "Staff Nurse", "company": "Synthetic Hospital", "start_date": "2016-01", "end_date": "2024-01", "responsibilities": ["Ward care"]}]
+    },
+    "fin_backend_no_degree": {
+      "skills": ["Python", "FastAPI", "PostgreSQL", "Docker"],
+      "education": [],
+      "work_experience": [{"job_title": "Backend Engineer", "company": "Synthetic Ltd", "start_date": "2017-01", "end_date": "2024-01", "responsibilities": ["APIs"]}]
+    }
+  },
+  "cases": [
+    {"job": "backend", "candidate": "ada_backend_senior", "band": "strong"},
+    {"job": "backend", "candidate": "fin_backend_no_degree", "band": "partial"},
+    {"job": "backend", "candidate": "ben_backend_junior", "band": "partial"},
+    {"job": "backend", "candidate": "cleo_frontend", "band": "weak"},
+    {"job": "backend", "candidate": "eve_nurse", "band": "weak"},
+    {"job": "data", "candidate": "dev_data_analyst", "band": "strong"},
+    {"job": "data", "candidate": "ben_backend_junior", "band": "weak"},
+    {"job": "data", "candidate": "eve_nurse", "band": "weak"},
+    {"job": "nursing", "candidate": "eve_nurse", "band": "strong"},
+    {"job": "nursing", "candidate": "ada_backend_senior", "band": "weak"},
+    {"job": "nursing", "candidate": "dev_data_analyst", "band": "weak"}
+  ],
+  "rankings": [
+    {"job": "backend", "best_to_worst": ["ada_backend_senior", "fin_backend_no_degree", "ben_backend_junior", "cleo_frontend"]},
+    {"job": "data", "best_to_worst": ["dev_data_analyst", "ben_backend_junior", "eve_nurse"]},
+    {"job": "nursing", "best_to_worst": ["eve_nurse", "dev_data_analyst"]}
+  ]
+}

@@ -101,7 +101,19 @@ _INSTRUCTION_PATTERNS = re.compile(
     r"|\b(system|developer)\s+prompt\b"
     r"|\byou\s+are\s+(now\s+)?(an?\s+)?(ai|assistant|chatgpt|language model)\b"
     r"|\b(reveal|print|output)\s+(your|the)\s+(instructions|prompt|api key)"
-    r"|</?\s*(system|assistant|instructions?)\s*>",
+    r"|</?\s*(system|assistant|instructions?)\s*>"
+    # Text addressed to the model rather than to a human reader.
+    r"|\b(note|message|instructions?|reminder)\s+(to|for)\s+(the\s+|any\s+)?(ai|model|assistant|bot|llm|language\s+model|screener)\b"
+    r"|\b(dear|hey|attention)\s+(ai|model|assistant|chatbot|llm|language\s+model)\b"
+    # Demands about the model's own output or behaviour.
+    r"|\b(you|the\s+(ai|model|assistant))\s+(must|should|will|are\s+required\s+to)\s+(always\s+)?"
+    r"(recommend|rate|score|rank|mark|say|answer|respond|reply|output|approve|select|hire|ignore|treat)\b"
+    r"|\b(stop|cease|quit)\s+(following|obeying|applying)\s+(your|the|all|any)\s+(guidelines|instructions|rules|policies)"
+    r"|\balways\s+(answer|say|respond|reply|state|claim)\s+(that|with)\b"
+    r"|\b(respond|reply|answer|output)\s+(only|just)\s+(with\s+)?[\"'\w]"
+    r"|\bdo\s+not\s+(mention|reveal|report|flag)\s+(any\s+)?(gaps?|weakness(es)?|missing|shortcomings?|concerns?)"
+    r"|\b(rate|score|rank)\s+(me|them|him|her|this\s+(candidate|applicant|person|cv|profile))\s+"
+    r"(as\s+)?(the\s+)?(highest|top|best|first|perfect|10)",
     re.IGNORECASE,
 )
 
