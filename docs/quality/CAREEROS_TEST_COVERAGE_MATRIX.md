@@ -2,7 +2,37 @@
 
 Every implemented feature mapped to the tests that exercise it, with the results of the runs made for this audit on 2026-12-21 (branch `rebuild-v2`, `69f4741`), and the production acceptance result. Test kinds: **Unit/API** = pytest on SQLite with the FastAPI test client; **PG** = pytest against PostgreSQL 16 + pgvector (`careeros_rebuild_test`); **FE** = Vitest logic tests (node, no DOM); **Live** = real OpenAI, opt-in; **Prod** = acceptance against `https://fextechcareeros.com`. AI calls in Unit/API and PG tests use fake clients and are not counted as provider integration tests.
 
-## Suite results
+## Update 2026-12-21: enterprise completion programme (commits `2c5c850` to `8cdf718`, not deployed)
+
+| Suite | Result |
+|---|---|
+| Backend on SQLite | **2184 passed, 0 failed, 177 skipped** (172 opt-in PostgreSQL + 5 opt-in live-provider tests); keys empty |
+| Backend on PostgreSQL | **172 passed, 0 failed** (PostgreSQL 16 + pgvector, `careeros_rebuild_test`; includes the 3 new migration round trips and the schema-drift check) |
+| Ruff lint and format | clean (309 files) |
+| Frontend Vitest | **324 passed of 324** in 26 files |
+| Frontend ESLint, `tsc -b`, build | clean |
+| Playwright (synthetic `_e2e` stack) | **33 passed of 33**: 13 desktop journeys, 16 responsive (4 roles × 1440/768/430/375), 4 role-access |
+| Role matrix | 113 passed (110 routes) |
+
+The rows below supersede the ones further down for O07, O10, N01, N03, N05 and N06.
+
+| ID | Feature | Status | Unit/API and PG tests (result) | FE tests | Browser (Playwright) | Missing test |
+|---|---|---|---|---|---|---|
+| O07 | Job editing | IMPLEMENTED AND TESTED | `test_job_descriptions.py` 25 passed | `employerJobs.test.ts` 17/17<br>`EmployerJobsEdit.test.tsx` 5/5 | `jobs.spec.ts`: edit/re-extract/publish/re-edit; cross-organisation isolation | Audit events for edit and publish (not built) |
+| O10 | Consent audit trail and history | IMPLEMENTED AND TESTED | `test_consent_history.py` 18 passed<br>`test_consent_history_postgres.py` 2 passed | `ConsentHistory.test.tsx` 7/7 | `consent.spec.ts`: each audience's history | — |
+| C17 | Personal data export | IMPLEMENTED AND TESTED | `test_account_export.py` 8 passed | `SettingsExport.test.tsx` 3/3 | `account.spec.ts`: candidate and recruiter ZIPs | — |
+| C18 | Staged account deletion | IMPLEMENTED AND TESTED (purge locked) | `test_account_deletion.py` 15 passed<br>`test_account_deletion_postgres.py` 3 passed | `SettingsDeletion.test.tsx` 5/5 | `deletion.spec.ts`: request, sign-out, cancel; wrong password; sole admin refused | Purge in a deployed environment (locked by policy) |
+| N03 | Organisation profile editing | IMPLEMENTED AND TESTED | `test_organization_profile.py` 25 passed<br>`test_organization_profile_postgres.py` 3 passed | `OrganisationProfile.test.tsx` 8/8 | `organisation.spec.ts`: edit, review, approve, propagation; recruiter read-only | — |
+| N05 | Retry failed extraction | IMPLEMENTED AND TESTED | `test_extraction_retry.py` 26 passed<br>`test_extraction_retry_postgres.py` 3 passed (8-thread claim race) | `ExtractionRetry.test.tsx` 8/8 | `jobs.spec.ts`: failed job retried successfully | CV retry in the browser |
+| X11 | CI and browser acceptance | IMPLEMENTED AND TESTED (locally) | `test_e2e_tooling.py` 10 passed<br>`test_fake_ai.py` 14 passed | `App.routes.test.tsx` 19/19<br>`LoginPage.test.tsx` 6/6 | 33/33 | First run on GitHub Actions |
+| T2 | Page rendering tests | Partly closed | — | 8 page and component files | `responsive.spec.ts` | Pages not yet covered: Profile, Skills, Assistant, Applications, Interviews, Analytics |
+
+Still without automated coverage:
+- O04 transfer and email-change scripts;
+- production email receipt (T4);
+- the live OpenAI path (opt-in, billable).
+
+## Suite results (original audit, 2026-12-21 morning)
 
 | Suite | Result |
 |---|---|

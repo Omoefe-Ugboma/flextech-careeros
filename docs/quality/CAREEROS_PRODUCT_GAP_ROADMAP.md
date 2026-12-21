@@ -1,10 +1,34 @@
 # CareerOS product gap roadmap
 
-Status: **proposal for review**. No gap below has been implemented. Written 2026-12-21 from the audit in [CAREEROS_GAP_ANALYSIS.md](CAREEROS_GAP_ANALYSIS.md) and a second reading of the code named in each section (branch `rebuild-v2`, `6cbfa2d`).
+Status: **implemented locally, not deployed (update 2026-12-21).** All seven gaps were built on `rebuild-v2` in commits `2c5c850` to `8cdf718`, with tests; see the status table below and the [completion report](CAREEROS_ENGINEERING_COMPLETION_REPORT.md). The account purge (Gap 3, stage B) is built but **locked** until the owner approves the [retention and deletion policy](../privacy/retention-and-deletion-policy.md). The original proposal text follows unchanged, for reference.
+
+Originally: **proposal for review**. No gap below had been implemented. Written 2026-12-21 from the audit in [CAREEROS_GAP_ANALYSIS.md](CAREEROS_GAP_ANALYSIS.md) and a second reading of the code named in each section (branch `rebuild-v2`, `6cbfa2d`).
 
 Ground rules for every gap: keep the modular monolith (FastAPI routers → services → SQLAlchemy models; React pages → `lib/*Api.ts`); enforce access on the server, never only in the UI; additive, reversible Alembic migrations behind the existing release approval gate; synthetic data only; no change to production until each gap is reviewed and approved for release.
 
 Effort is in developer-days for one engineer who knows the codebase, including tests and documentation. S ≤ 2 days, M 3–5 days, L 6–10 days.
+
+## Status 2026-12-21
+
+| Gap | Status | Where it differs from the proposal |
+|---|---|---|
+| 7 CI | Done: `.github/workflows/ci.yml`. First GitHub run follows the push of these commits | It also runs Playwright with a synthetic seed and the fake AI provider |
+| 6A component foundation | Done: RTL and jsdom helpers, 8 page and component test files, Playwright scaffold | — |
+| 2 consent history | Done | Views are now recorded (`viewed_profile`, `viewed_cvs`, `viewed_evidence`, de-duplicated over 10 min). Organisation history is shown to company admins only |
+| 3A export | Done | 3 an hour |
+| 1 job editing | Done | Editing a published job returns it to draft (existing backend rule), and the UI says so |
+| 5 retry | Done | Cooldown is configurable (`EXTRACTION_RETRY_COOLDOWN_SECONDS`, default 60 s) |
+| 4 organisation profile | Done | An approved name is also copied to the organisation's job postings |
+| 3B deletion | Request, cancel and pause done; purge built, tested and **locked** | Organisations see "paused" rather than revoked, so a cancel restores sharing exactly |
+| 6B role journeys | Done: 33 Playwright tests, including 16 responsive (4 roles × 4 widths) and 4 role-access | They found and fixed two layout bugs (CV page and card headers on phones) |
+
+Still open:
+- N02 sessions list;
+- N04 organisation emails;
+- auditing of job edit, publish and archive;
+- a CV retry browser test;
+- legal hold;
+- scheduling the purge after approval.
 
 ## Recommended sequence
 

@@ -2,7 +2,7 @@
 
 Generated on 2026-12-21 from the application code itself: every route was read from the FastAPI routers in `backend/app/api/`, its dependency tree walked for authorisation checks, and every handler that relies only on sign-in was read for its own ownership or membership check. Frontend callers were found by searching `frontend/src` for each path, then checked by hand where paths are built from pieces.
 
-**93 routes** in 16 router modules, plus `/health` and the single-page-app fallback. Code: branch `rebuild-v2` at `69f4741`; production (Fly v19) runs `65fb297`, whose application code is identical.
+**93 routes** in 16 router modules, plus `/health` and the single-page-app fallback. **Update 2026-12-21: 110 routes** (17 added, 2 new router modules, `account.py` and `organization_profile.py`). See "Routes added by the enterprise completion programme" at the end. They are not deployed. Code: branch `rebuild-v2` at `69f4741`; production (Fly v19) runs `65fb297`, whose application code is identical.
 
 ## Access levels (server-enforced)
 
@@ -43,7 +43,7 @@ Every route is also listed with its expected access in `backend/tests/test_role_
 | POST | `/api/v1/job-descriptions` | `create_job_description` (line 38) | Company admin or recruiter of a verified organisation | query: organization_id; body: `JobDescriptionCreate` | lib/employerJobs.ts |
 | GET | `/api/v1/job-descriptions` | `list_job_descriptions` (line 125) | Company admin or recruiter of a verified organisation | query: organization_id | lib/employerJobs.ts |
 | GET | `/api/v1/job-descriptions/{job_description_id}` | `get_job_description` (line 145) | Company admin or recruiter of a verified organisation | query: organization_id | — (no screen) |
-| PATCH | `/api/v1/job-descriptions/{job_description_id}` | `update_job_description` (line 171) | Company admin or recruiter of a verified organisation | query: organization_id; body: `JobDescriptionUpdate` | — **no screen (gap G1)** |
+| PATCH | `/api/v1/job-descriptions/{job_description_id}` | `update_job_description` (line 171) | Company admin or recruiter of a verified organisation | query: organization_id; body: `JobDescriptionUpdate` | lib/employerJobs.ts `updateJob` (EmployerJobsPage edit form; gap G1 closed 2026-12-21) |
 | POST | `/api/v1/job-descriptions/{job_description_id}/publish` | `publish_job_description` (line 277) | Company admin or recruiter of a verified organisation | query: organization_id | lib/employerJobs.ts |
 | POST | `/api/v1/job-descriptions/{job_description_id}/archive` | `archive_job_description` (line 339) | Company admin or recruiter of a verified organisation | query: organization_id | lib/employerJobs.ts |
 
@@ -202,3 +202,34 @@ Every route is also listed with its expected access in `backend/tests/test_role_
 
 - `PATCH /api/v1/job-descriptions/{id}` and `GET /api/v1/job-descriptions/{id}`: job editing exists and is tested in the API, but the employer screen cannot edit a job (gap G1).
 - `GET /api/v1/candidates/me/completeness`, `GET /api/v1/candidates/{id}/cv/{cv_id}`, `GET /api/v1/admin/users/{id}`: the screens get the same data from other endpoints; not gaps.
+
+
+## Routes added by the enterprise completion programme (2026-12-21, not deployed)
+
+Each one is listed in `backend/tests/test_role_matrix.py`, which calls it as every role: 113 tests, all passed. Line numbers are omitted because the files are still changing; search for the handler name.
+
+| Feature | Method | Path | Handler | Access | Inputs | Frontend caller |
+|---|---|---|---|---|---|---|
+| B consent history | GET | `/api/v1/candidate-access/history/mine` | `my_consent_history` (candidate_access.py) | Candidate; own events only | query: limit, offset, event_type, since, until | lib/consentHistory.ts (SharingPage) |
+| B | GET | `/api/v1/candidate-access/history` | `organization_consent_history` | Company admin of a verified organisation | query: organization_id + filters | lib/consentHistory.ts (EmployerCandidatesPage) |
+| B | GET | `/api/v1/admin/consent-events` | `list_consent_events` (admin.py) | Platform admin | query: organization_id, candidate_id, filters | lib/consentHistory.ts (AdminAuditPage) |
+| C data export | GET | `/api/v1/account/export` | `export_my_data` (account.py) | Signed in; own data only; 3 an hour (429 + Retry-After) | — | lib/accountApi.ts (SettingsPage) |
+| H deletion | GET | `/api/v1/account/deletion` | `deletion_status` | Signed in | — | lib/accountApi.ts |
+| H | POST | `/api/v1/account/deletion` | `request_deletion` | Signed in; refused (409) for platform admins and sole company admins; 400 for a wrong password or phrase | body: password, confirmation | lib/accountApi.ts |
+| H | DELETE | `/api/v1/account/deletion` | `cancel_deletion` | Signed in; 404 if none is scheduled | — | lib/accountApi.ts |
+| E retry | GET | `/api/v1/candidates/me/cvs/{cv_document_id}/extraction` | `my_cv_extraction_status` (candidates.py) | Candidate; own CV only (404 otherwise) | — | lib/extractionRetry.ts |
+| E | POST | `/api/v1/candidates/me/cvs/{cv_document_id}/retry` | `retry_my_cv` | Candidate; own CV; 409 refused, 429 cooldown, 503 AI unavailable | — | lib/extractionRetry.ts (CVPage) |
+| E | GET | `/api/v1/job-descriptions/{job_description_id}/extraction` | `job_extraction_status` (job_descriptions.py) | Company admin or recruiter of the job's verified organisation | query: organization_id | lib/extractionRetry.ts |
+| E | POST | `/api/v1/job-descriptions/{job_description_id}/retry-extraction` | `retry_job_extraction` | As above; 409, 429, 503 | query: organization_id | lib/extractionRetry.ts (EmployerJobsPage) |
+| D profile | GET | `/api/v1/organizations/{organization_id}/profile` | `get_profile` (organization_profile.py) | Company admin or recruiter of the organisation | — | lib/organizationProfile.ts |
+| D | PATCH | `/api/v1/organizations/{organization_id}/profile` | `update_profile` | Company admin; extra fields refused (422); 409 on a concurrent pending change | body: name, website, contact_phone, description | lib/organizationProfile.ts |
+| D | DELETE | `/api/v1/organizations/{organization_id}/profile/pending-change` | `withdraw_pending_change` | Company admin | — | lib/organizationProfile.ts |
+| D | GET | `/api/v1/admin/organization-profile-changes` | `list_profile_changes` (admin.py) | Platform admin | query: status (pending, all) | lib/organizationProfile.ts (ProfileChangeReview) |
+| D | POST | `/api/v1/admin/organization-profile-changes/{change_id}/approve` | `approve_profile_change` | Platform admin | body: confirm, reason (optional) | lib/organizationProfile.ts |
+| D | POST | `/api/v1/admin/organization-profile-changes/{change_id}/reject` | `reject_profile_change` | Platform admin | body: confirm, reason (required) | lib/organizationProfile.ts |
+
+Changed behaviour on existing routes:
+
+- `GET /candidate-access/requests` can return `access_status: "paused"` (a candidate with a scheduled deletion; no identity).
+- The consented profile, CV and evidence reads now record a view event and return 404 for a paused candidate.
+- Requests by email or id silently skip, or return 404 for, a paused candidate.

@@ -14,7 +14,30 @@ Code: branch `rebuild-v2` at `69f4741`. Production: Fly v19, image `rel-65fb297`
 | NOT IMPLEMENTED | 6 |
 | BLOCKED BY AN EXTERNAL DEPENDENCY | 1 |
 
-Total: 64 features. Related documents: [API inventory](CAREEROS_API_INVENTORY.md), [test coverage matrix](CAREEROS_TEST_COVERAGE_MATRIX.md), [gap analysis](CAREEROS_GAP_ANALYSIS.md).
+Total: 64 features.
+
+### Update 2026-12-21: enterprise completion programme
+
+Entries O07, O10, N01, N03, N05 and N06 were changed, and C17, C18 and X11 were added. They reflect commits `2c5c850` to `8cdf718` on `rebuild-v2`. **None of it is deployed:** production stays at v19 (`c4e7a1b9d2f5`). Three new migrations are prepared for review and are not applied: `5c2d7e9a1f03`, `7a1e4c8b2d56` and `9d3b6f2a8c41`. Results are from local runs on synthetic data:
+
+- SQLite;
+- PostgreSQL `careeros_rebuild_test`;
+- Vitest;
+- Playwright against a throwaway `careeros_rebuild_e2e` database.
+
+**Correction:** O10 previously said views were recorded. They were not until this update; profile, CV and evidence views are recorded now.
+
+Updated summary (65 features: N01 is replaced by C17 and C18, N06 by X11):
+
+| Classification | Features |
+|---|---|
+| IMPLEMENTED AND TESTED | 60 |
+| IMPLEMENTED BUT NOT FULLY TESTED | 2 |
+| PARTIALLY IMPLEMENTED | 0 |
+| NOT IMPLEMENTED | 2 (N02 sessions list, N04 organisation emails) |
+| BLOCKED BY AN EXTERNAL DEPENDENCY | 1 |
+
+The account purge (C18) is built and tested but **locked until the product owner approves** the [retention policy](../privacy/retention-and-deletion-policy.md). Related documents: [API inventory](CAREEROS_API_INVENTORY.md), [test coverage matrix](CAREEROS_TEST_COVERAGE_MATRIX.md), [gap analysis](CAREEROS_GAP_ANALYSIS.md).
 
 ## Accounts
 
@@ -326,18 +349,18 @@ Total: 64 features. Related documents: [API inventory](CAREEROS_API_INVENTORY.md
 
 ### O07 Job editing
 
-- **Status:** PARTIALLY IMPLEMENTED
-- **Description:** Edit a draft job; re-extraction when the description changes; organisation-scoped.
-- **Backend:** api/job_descriptions.py `update_job_description`
+- **Status:** IMPLEMENTED AND TESTED
+- **Description:** Edit a job's title, company, location, employment type, salary and description. Only changed fields are sent. A changed description re-extracts requirements. Editing a published job returns it to draft, and the UI says so. Organisation-scoped.
+- **Backend:** api/job_descriptions.py `update_job_description` (now clears `processing_failure_reason`)
 - **API:** GET, PATCH /job-descriptions/{id}
 - **Tables:** job_descriptions
-- **Frontend:** **none**
+- **Frontend:** pages/EmployerJobsPage.tsx (shared `JobFields`, edit form), lib/employerJobs.ts (`updateJob`, `changedFields`, `canEdit`)
 - **Roles:** Company admin, recruiter
-- **Dependencies:** OpenAI
-- **Tests:** `test_job_descriptions.py`
-- **Results 2026-12-21:** `test_job_descriptions.py` 25 passed
-- **Production acceptance:** API PASS (edit draft, other organisation refused)
-- **Note:** Backend complete; no frontend screen (G1).
+- **Dependencies:** OpenAI (fake provider in tests)
+- **Tests:** `test_job_descriptions.py`; `lib/employerJobs.test.ts`; `pages/__tests__/EmployerJobsEdit.test.tsx`; `e2e/jobs.spec.ts`
+- **Results 2026-12-21:** `test_job_descriptions.py` 25 passed; `employerJobs.test.ts` 17/17; `EmployerJobsEdit.test.tsx` 5/5; Playwright: edit/re-extract/publish/re-edit, and another organisation's admin neither sees nor can edit Northwind's jobs: passed
+- **Production acceptance:** API PASS earlier; the UI is not deployed
+- **Note:** Edit, publish and archive are still not written to `audit_events` (roadmap follow-up).
 
 ### O08 Candidate access requests
 
@@ -369,18 +392,20 @@ Total: 64 features. Related documents: [API inventory](CAREEROS_API_INVENTORY.md
 
 ### O10 Consent audit trail
 
-- **Status:** PARTIALLY IMPLEMENTED
-- **Description:** Every request, decision and view recorded with actor and organisation.
-- **Backend:** models/candidate_access_audit_event.py; services/candidate_access_service.py
-- **API:** — (no read route)
+- **Status:** IMPLEMENTED AND TESTED
+- **Description:** Requests, grants, rejections and revocations, and (new) views of the profile, CVs and CV evidence (`viewed_profile`, `viewed_cvs`, `viewed_evidence`, de-duplicated per 10 minutes). Each audience sees only what it may see:
+  - the candidate sees their own history, naming the organisation but not the staff member;
+  - company admins see their organisation's history, naming candidates only while they share;
+  - platform admins see all events.
+- **Backend:** services/consent_history.py; api/candidate_access.py (`/history/mine`, `/history`), api/admin.py (`/admin/consent-events`); `record_view` in candidate_access.py and assistant.py
+- **API:** GET /candidate-access/history/mine; GET /candidate-access/history?organization_id; GET /admin/consent-events
 - **Tables:** candidate_access_audit_events
-- **Frontend:** **none**
-- **Roles:** —
+- **Frontend:** components/consent/ConsentHistory.tsx in SharingPage ("History"), EmployerCandidatesPage ("Consent history", company admins only) and AdminAuditPage ("Candidate consent events")
+- **Roles:** Candidate, company admin, platform admin
 - **Dependencies:** —
-- **Tests:** `test_candidate_access.py`, `test_consent_and_insights.py`
-- **Results 2026-12-21:** `test_candidate_access.py` 23 passed; `test_consent_and_insights.py` 13 passed
-- **Production acceptance:** PASS (rows written)
-- **Note:** Recorded but not viewable by anyone in the app (G6).
+- **Tests:** `test_consent_history.py`, `test_consent_history_postgres.py`, `ConsentHistory.test.tsx`, `e2e/consent.spec.ts`
+- **Results 2026-12-21:** 18 passed; PostgreSQL 2 passed; component 7/7; Playwright: request, grant, view, revoke and history for each audience passed
+- **Production acceptance:** not deployed
 
 ## Candidate
 
@@ -611,6 +636,43 @@ Total: 64 features. Related documents: [API inventory](CAREEROS_API_INVENTORY.md
 - **Tests:** `test_candidate_access.py`, `test_consent_and_insights.py`, `lib/consentApi.test.ts`
 - **Results 2026-12-21:** `test_candidate_access.py` 23 passed; `test_consent_and_insights.py` 13 passed; `lib/consentApi.test.ts` 10/10
 - **Production acceptance:** PASS (grant, revoke, access ends)
+
+### C17 Personal data export
+
+- **Status:** IMPLEMENTED AND TESTED
+- **Description:** "Download my data": a ZIP containing `README.txt`, `data.json` and the user's CV files.
+  - It holds only the caller's own data. Secrets, internal paths, staff identities and search chunks are excluded.
+  - At most 3 exports per hour (429 with Retry-After).
+  - Audited as `user.data_exported`, with counts only.
+- **Backend:** services/account_export.py; api/account.py
+- **API:** GET /account/export
+- **Tables:** reads only; audit_events
+- **Frontend:** SettingsPage `DataExportCard`; lib/accountApi.ts
+- **Roles:** Any signed-in user
+- **Tests:** `test_account_export.py`, `SettingsExport.test.tsx`, `e2e/account.spec.ts`
+- **Results 2026-12-21:** 8 passed; component 3/3; Playwright: candidate and recruiter each download their ZIP, passed
+
+### C18 Staged account deletion
+
+- **Status:** IMPLEMENTED AND TESTED (purge LOCKED pending policy approval)
+- **Description:** Requesting deletion needs the password and the phrase `DELETE MY ACCOUNT`.
+  - Every session is signed out.
+  - Organisations stop seeing the candidate at once (shown as "paused"; new requests cannot reach them). Stored consent is unchanged, so a cancel restores sharing exactly.
+  - The user can sign back in and cancel during the 30-day grace period.
+  - Platform admins and the only admin of an active organisation are refused.
+  - The purge (`scripts/purge_deleted_accounts.py`) is a dry run by default. `--execute` needs `ACCOUNT_PURGE_ENABLED`, which configuration refuses outside `APP_ENV=test`.
+  - The purge deletes the candidate (with cascades) and the CV files (only inside the CV store), anonymises the user, and keeps application and consent audit with references set to NULL.
+- **Backend:** services/account_deletion.py; api/account.py; scripts/purge_deleted_accounts.py; the paused filter in candidate_access_service.py, consent_history.py and organization_insights.py
+- **API:** GET, POST, DELETE /account/deletion
+- **Tables:** account_deletion_requests (new, migration `9d3b6f2a8c41`)
+- **Frontend:** SettingsPage `DeleteAccountCard`; lib/accountApi.ts; "Not sharing at present" status in EmployerCandidatesPage
+- **Roles:** Any signed-in user except platform admins and sole company admins
+- **Tests:** `test_account_deletion.py`, `test_account_deletion_postgres.py`, `SettingsDeletion.test.tsx`, `e2e/deletion.spec.ts`
+- **Results 2026-12-21:** 15 passed; PostgreSQL 3 passed (including a purge against the real foreign keys and the Phase 3.8 append-only guards); component 5/5; Playwright 3 passed
+- **Limitations:**
+  - No legal-hold flag.
+  - Organisation invitation rows keep the invitee's email.
+  - No scheduled purge job; it waits for policy approval.
 
 ## AI
 
@@ -857,22 +919,27 @@ Total: 64 features. Related documents: [API inventory](CAREEROS_API_INVENTORY.md
 - **Production acceptance:** PASS: v19 deployed and healthy
 - **Note:** No CI (T3); restricted DB role not applied (O1).
 
+### X11 CI and automated acceptance
+
+- **Status:** IMPLEMENTED AND TESTED (locally; its first GitHub run follows the push of these commits)
+- **Description:** GitHub Actions `.github/workflows/ci.yml`:
+  - a guard job refusing production-like URLs;
+  - Ruff lint and format;
+  - backend unit tests on SQLite;
+  - PostgreSQL integration (a service container with pgvector);
+  - frontend lint, TypeScript, Vitest and build;
+  - Playwright against a throwaway `_e2e` database with the fake AI provider and the file email sink.
+
+  Actions are pinned by SHA. Credentials are synthetic only, and there are no secrets.
+- **Files:** `.github/workflows/ci.yml`, `.github/scripts/junit_summary.py`, `backend/scripts/e2e_server.py`, `backend/scripts/seed_e2e.py`, `frontend/playwright.config.ts`, `frontend/e2e/*`
+- **Tests:** `test_e2e_tooling.py` 10, `test_fake_ai.py` 14; Playwright 33 (13 desktop journeys, 16 responsive at 1440/768/430/375 px, 4 role-access)
+- **Results 2026-12-21:** all passed locally
+
 ## Gaps
 
 ### N01 Account deletion and data export
 
-- **Status:** NOT IMPLEMENTED
-- **Description:** Delete an account or export personal data; retention jobs.
-- **Backend:** —
-- **API:** —
-- **Tables:** —
-- **Frontend:** —
-- **Roles:** —
-- **Dependencies:** —
-- **Tests:** none
-- **Results 2026-12-21:** —
-- **Production acceptance:** —
-- **Note:** Blocks real data (P-0, G2).
+- **Status:** IMPLEMENTED AND TESTED. Moved to C17 (export) and C18 (deletion); see those entries.
 
 ### N02 Session list and sign out other devices
 
@@ -891,18 +958,23 @@ Total: 64 features. Related documents: [API inventory](CAREEROS_API_INVENTORY.md
 
 ### N03 Organisation profile editing
 
-- **Status:** NOT IMPLEMENTED
-- **Description:** —
-- **Backend:** —
-- **API:** —
-- **Tables:** organizations
-- **Frontend:** —
-- **Roles:** —
+- **Status:** IMPLEMENTED AND TESTED
+- **Description:**
+  - Company admins edit the contact phone and description; these changes apply at once.
+  - Name and website are material: a change waits for a platform admin, and the current details stay until it is approved. One change can be pending per organisation, and a newer request supersedes it.
+  - The admin can withdraw a pending change.
+  - An approved name is copied to the organisation's job postings.
+  - Validation: website must be `https://` with a dotted host and no userinfo; the company email cannot be edited.
+  - Recruiters can only read the profile.
+- **Backend:** services/organizations/profile.py; api/organization_profile.py; api/admin.py (review routes); schemas/organization_profile.py
+- **API:** GET, PATCH /organizations/{id}/profile; DELETE /organizations/{id}/profile/pending-change; GET /admin/organization-profile-changes; POST /admin/organization-profile-changes/{id}/approve|reject
+- **Tables:** organizations, organization_profile_changes (new, migration `7a1e4c8b2d56`), job_descriptions (company_name on approval)
+- **Frontend:** pages/OrganisationProfilePage.tsx (`/organisation/profile`), pages/admin/ProfileChangeReview.tsx in AdminOrganisationsPage, lib/organizationProfile.ts
+- **Roles:** Company admin (edit), recruiter (read), platform admin (review)
 - **Dependencies:** —
-- **Tests:** none
-- **Results 2026-12-21:** —
-- **Production acceptance:** —
-- **Note:** G4
+- **Tests:** `test_organization_profile.py`, `test_organization_profile_postgres.py`, `OrganisationProfile.test.tsx`, `e2e/organisation.spec.ts`
+- **Results 2026-12-21:** 25 passed; PostgreSQL 3 passed; component 8/8; Playwright: profile edit, review, approval and propagation, and recruiter read-only with the candidate kept out: passed
+- **Production acceptance:** not deployed
 
 ### N04 Emails to organisations on approval, rejection or suspension
 
@@ -921,30 +993,25 @@ Total: 64 features. Related documents: [API inventory](CAREEROS_API_INVENTORY.md
 
 ### N05 Re-process a failed CV or job
 
-- **Status:** NOT IMPLEMENTED
-- **Description:** —
-- **Backend:** —
-- **API:** —
-- **Tables:** —
-- **Frontend:** —
-- **Roles:** —
-- **Dependencies:** —
-- **Tests:** none
-- **Results 2026-12-21:** —
-- **Production acceptance:** —
-- **Note:** G7
+- **Status:** IMPLEMENTED AND TESTED
+- **Description:** Retry a failed CV or job extraction.
+  - At most 3 user retries, with a cooldown between them (60 s by default, `EXTRACTION_RETRY_COOLDOWN_SECONDS`).
+  - Permanent failures (unreadable file, empty text) are not retryable.
+  - Approved or archived items are refused, so approved data is never overwritten; a CV retry writes `extracted_data` only.
+  - Each attempt is recorded with its trigger, outcome and failure reason.
+  - Duplicate processing is prevented by the claim (one conditional UPDATE).
+  - AI usage is reserved and refunded when the claim is lost.
+  - Errors: 409 refused, 429 with Retry-After for the cooldown, 503 when AI is unavailable.
+- **Backend:** services/processing/retry.py, history.py, claims.py (`claim_for_retry`); cv/processing.py and job_description/processing.py record outcomes; recovery records `processing_interrupted`
+- **API:** GET /candidates/me/cvs/{id}/extraction; POST /candidates/me/cvs/{id}/retry; GET /job-descriptions/{id}/extraction; POST /job-descriptions/{id}/retry-extraction
+- **Tables:** extraction_attempts (new); `processing_failure_reason` on cv_documents and job_descriptions (migration `5c2d7e9a1f03`)
+- **Frontend:** components/processing/ExtractionRetry.tsx in CVPage and EmployerJobsPage; lib/extractionRetry.ts
+- **Roles:** Candidate (own CVs), company admin and recruiter (own organisation's jobs)
+- **Dependencies:** OpenAI (fake provider in tests)
+- **Tests:** `test_extraction_retry.py`, `test_extraction_retry_postgres.py` (including an 8-thread claim race), `ExtractionRetry.test.tsx`, `e2e/jobs.spec.ts`
+- **Results 2026-12-21:** 26 passed; PostgreSQL 3 passed; component 8/8; Playwright: a failed job extraction shows its reason and succeeds on retry, passed
+- **Limitation:** the CV retry has no browser test (it is covered by the backend and component tests).
 
 ### N06 Automated browser E2E and component tests; CI
 
-- **Status:** NOT IMPLEMENTED
-- **Description:** —
-- **Backend:** —
-- **API:** —
-- **Tables:** —
-- **Frontend:** —
-- **Roles:** —
-- **Dependencies:** —
-- **Tests:** none
-- **Results 2026-12-21:** —
-- **Production acceptance:** —
-- **Note:** T1–T3
+- **Status:** IMPLEMENTED AND TESTED (see X11)
