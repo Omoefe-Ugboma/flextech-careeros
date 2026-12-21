@@ -7,6 +7,7 @@ import { PageHeader } from "../components/ui/primitives";
 import { useToast } from "../components/ui/toast-context";
 import { useAuth } from "../context/useAuth";
 import { useWorkspace } from "../context/workspace-context";
+import { downloadMyData, EXPORT_LIMIT_MESSAGE } from "../lib/accountApi";
 import { changePassword, errorMessage, getNotificationPreferences, saveNotificationPreferences } from "../lib/careerApi";
 import { formatDate } from "../lib/format";
 import type { NotificationPreferences } from "../types/career";
@@ -121,6 +122,38 @@ function NotificationCard() {
   );
 }
 
+function DataExportCard() {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function download() {
+    setBusy(true);
+    setError("");
+    try {
+      const filename = await downloadMyData();
+      toast.show(`Your data was downloaded as ${filename}.`, "success");
+    } catch (err) {
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      setError(status === 429 ? EXPORT_LIMIT_MESSAGE : errorMessage(err, "We could not prepare your data. Please try again."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card title="Your data" description="Download a copy of everything CareerOS holds about you: your profile, CVs and their files, applications, sharing decisions and history.">
+      <div className="stack-sm">
+        <p className="text-sm text-muted" style={{ margin: 0 }}>
+          The download is a ZIP file. It never includes passwords or security tokens, or the names of other people.
+        </p>
+        <div><Button icon="download" variant="secondary" loading={busy} onClick={() => void download()}>Download my data</Button></div>
+        {error && <Alert tone="error">{error}</Alert>}
+      </div>
+    </Card>
+  );
+}
+
 export default function SettingsPage() {
   const { user } = useAuth();
 
@@ -141,6 +174,7 @@ export default function SettingsPage() {
           </Card>
           <PasswordCard />
           <NotificationCard />
+          <DataExportCard />
         </div>
         <div className="stack-lg">
           <Card title="Integrations" description="These depend on how the server is configured by your administrator. The browser cannot confirm them.">

@@ -208,6 +208,7 @@ MATRIX = [
     route("POST", "/candidates/{candidate_id}/cv/{cv_document_id}/activate", CANDIDATE),
     route("PATCH", "/candidate-access/requests/{access_request_id}/decision", CANDIDATE),
     route("GET", "/candidate-access/history/mine", CANDIDATE),
+    route("GET", "/account/export", SIGNED_IN),
     route("GET", "/candidate-job-matches", CANDIDATE),
     route("POST", "/candidate-job-matches", CANDIDATE),
     route("GET", "/me/skill-gap", CANDIDATE),

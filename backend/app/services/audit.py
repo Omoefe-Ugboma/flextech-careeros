@@ -30,6 +30,8 @@ AUDIT_ACTIONS = frozenset(
         "user.reactivated",
         "platform_admin.granted",
         "platform_admin.revoked",
+        # Personal data rights.
+        "user.data_exported",
     }
 )
 

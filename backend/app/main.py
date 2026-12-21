@@ -18,6 +18,7 @@ from app.api.job_descriptions import router as job_descriptions_router
 from app.api.candidate_job_matches import (
     router as candidate_job_matches_router,
 )
+from app.api.account import router as account_router
 from app.api.auth import router as auth_router
 from app.api.candidate_access import router as candidate_access_router
 from app.api.jobs import router as jobs_router
@@ -104,6 +105,7 @@ app.include_router(candidates_router)
 app.include_router(job_descriptions_router)
 app.include_router(candidate_job_matches_router)
 app.include_router(auth_router)
+app.include_router(account_router)
 app.include_router(candidate_access_router)
 app.include_router(jobs_router)
 app.include_router(admin_router)
