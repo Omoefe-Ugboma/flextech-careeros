@@ -1,6 +1,6 @@
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -12,6 +12,7 @@ from app.models.user import User
 from app.schemas.platform_admin import Confirmation, ConfirmationWithReason
 from app.schemas.consent_history import PlatformConsentHistory
 from app.schemas.organization_profile import AdminProfileChange
+from app.services.organizations import notifications as organization_notices
 from app.services.organizations import profile as profile_service
 from app.services import consent_history
 from app.services import platform_admin as service
@@ -72,6 +73,7 @@ def list_pending_organizations(
 @router.post("/organizations/{organization_id}/approve")
 def approve_organization(
     organization_id: int,
+    background: BackgroundTasks,
     current_user: User = Depends(require_platform_admin),
     db: Session = Depends(get_db),
 ):
@@ -127,6 +129,8 @@ def approve_organization(
         db.rollback()
         raise
 
+    organization_notices.schedule(background, db, organization.id, "approved")
+
     return {
         "message": "Organization approved successfully.",
         "organization_id": organization.id,
@@ -141,6 +145,7 @@ def approve_organization(
 def reject_organization(
     organization_id: int,
     body: Confirmation,
+    background: BackgroundTasks,
     current_user: User = Depends(require_platform_admin),
     db: Session = Depends(get_db),
 ):
@@ -179,6 +184,8 @@ def reject_organization(
     except Exception:
         db.rollback()
         raise
+
+    organization_notices.schedule(background, db, organization.id, "rejected")
 
     return {
         "message": "Organization rejected successfully.",
@@ -223,12 +230,14 @@ def _organization_body(organization: Organization) -> dict:
 def suspend_organization(
     organization_id: int,
     body: ConfirmationWithReason,
+    background: BackgroundTasks,
     current_user: User = Depends(require_platform_admin),
     db: Session = Depends(get_db),
 ):
     """Suspend an approved organisation (confirmation and reason
     required). Its members lose access at their next request."""
     organization = _run(db, lambda: service.suspend_organization(db, organization_id, current_user, body.reason))
+    organization_notices.schedule(background, db, organization.id, "suspended")
     return _organization_body(organization)
 
 
@@ -236,10 +245,12 @@ def suspend_organization(
 def reactivate_organization(
     organization_id: int,
     body: Confirmation,
+    background: BackgroundTasks,
     current_user: User = Depends(require_platform_admin),
     db: Session = Depends(get_db),
 ):
     organization = _run(db, lambda: service.reactivate_organization(db, organization_id, current_user, body.reason))
+    organization_notices.schedule(background, db, organization.id, "reactivated")
     return _organization_body(organization)
 
 

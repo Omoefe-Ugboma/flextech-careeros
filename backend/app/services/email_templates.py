@@ -232,3 +232,50 @@ def invitation_email_template(
     </body>
     </html>
     """
+
+
+def organization_status_email_template(
+    organization_name: str,
+    heading: str,
+    paragraphs: list[str],
+    action_label: str | None = None,
+    action_url: str | None = None,
+) -> str:
+    """A plain organisation-status notice. Every value is escaped."""
+    safe_org = escape(organization_name)
+    body = "\n".join(f"<p>{escape(p)}</p>" for p in paragraphs)
+    button = ""
+    if action_label and action_url:
+        button = f"""
+            <a
+                href="{escape(action_url, quote=True)}"
+                style="
+                    display: inline-block;
+                    padding: 12px 24px;
+                    background-color: #2563eb;
+                    color: white;
+                    text-decoration: none;
+                    border-radius: 6px;
+                "
+            >
+                {escape(action_label)}
+            </a>"""
+
+    return f"""
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <meta charset="UTF-8">
+        <title>{escape(heading)}</title>
+    </head>
+    <body style="font-family: Arial, sans-serif; color: #333;">
+        <div style="max-width: 600px; margin: auto; padding: 30px;">
+            <h2>{escape(heading)}</h2>
+            <p><strong>{safe_org}</strong></p>
+            {body}
+            {button}
+            <p>FlexTech CareerOS Team</p>
+        </div>
+    </body>
+    </html>
+    """

@@ -9,6 +9,7 @@ import logging
 
 from fastapi import (
     APIRouter,
+    BackgroundTasks,
     Depends,
     HTTPException,
     Request,
@@ -22,7 +23,10 @@ from sqlalchemy.orm import Session
 from app.api.dependencies.auth import AuthContext, get_auth_context, get_current_user
 from app.core.config import settings
 from app.core.database import get_db
+from app.models.organization import Organization
+from app.models.organization_membership import OrganizationMembership
 from app.models.user import User
+from app.services.organizations import notifications as organization_notices
 from app.schemas.auth import (
     RegistrationAccepted,
     ChangePasswordRequest,
@@ -269,6 +273,7 @@ def register_company_endpoint(
 )
 def verify_user_email(
     verification_data: EmailVerificationRequest,
+    background: BackgroundTasks,
     db: Session = Depends(get_db),
 ):
     try:
@@ -276,14 +281,29 @@ def verify_user_email(
             db,
             verification_data.token,
         )
-
-        return user
-
     except InvalidVerificationTokenError:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Verification link is invalid or expired.",
         )
+
+    # A company administrator whose organisation awaits review is told so.
+    pending_organization_id = db.scalar(
+        select(OrganizationMembership.organization_id)
+        .join(Organization, Organization.id == OrganizationMembership.organization_id)
+        .where(
+            OrganizationMembership.user_id == user.id,
+            OrganizationMembership.role == "company_admin",
+            OrganizationMembership.membership_status == "pending",
+            Organization.is_active.is_(True),
+            Organization.is_verified.is_(False),
+        )
+        .limit(1)
+    )
+    if pending_organization_id is not None:
+        organization_notices.schedule(background, db, pending_organization_id, "under_review", only_user_id=user.id)
+
+    return user
 
 
 @router.post(
