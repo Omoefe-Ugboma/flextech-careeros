@@ -9,7 +9,7 @@ import {
 } from "axios";
 
 export type Reply =
-  | { status: number; data?: unknown }
+  | { status: number; data?: unknown; headers?: Record<string, string> }
   | "network" // no response (connection reset, DNS, offline)
   | "hang"; // never answers until aborted (or released by the test)
 
@@ -35,7 +35,7 @@ function respond(
     data: reply.data ?? {},
     status: reply.status,
     statusText: "",
-    headers: {},
+    headers: reply.headers ?? {},
     config,
   };
   if (reply.status >= 200 && reply.status < 300) return Promise.resolve(response);
