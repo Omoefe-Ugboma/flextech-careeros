@@ -131,7 +131,7 @@ curl.exe https://careeros-demo.fly.dev/health
 
 ## 6. Switch the app to the restricted role (you)
 
-1. In the Neon SQL editor, connected as `neondb_owner`, run `deploy/neon-app-role.sql`. The final query should show only `INSERT, SELECT` on `job_application_approvals` and `job_application_events`.
+1. In the Neon SQL editor, connected as `neondb_owner`, run `deploy/neon-app-role.sql`. The final query should show only `INSERT, SELECT` on the four audit tables (`audit_events`, `candidate_access_audit_events`, `job_application_approvals`, `job_application_events`) and only `SELECT` on `alembic_version`. Re-run it after every release that runs a migration (see `docs/deployment-database-roles.md`).
 2. Build the **app** connection string: the **pooled** (`-pooler`) host and database, with user `careeros_app` and its password, and `?sslmode=require`.
 3. Point the app at it. Use the runbook's pooled `DATABASE_URL` command (section 2, "Database URLs") and paste the `careeros_app` string at the hidden prompt. It is staged, so apply it, which restarts the app:
 

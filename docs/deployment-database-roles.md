@@ -1,71 +1,58 @@
 # Deployment: database roles and the audit guards
 
-Phase 3.8. **Documentation only:** nothing here has been run. No role, credential, privilege or environment file has been created or changed.
+Phase 3.8 design; **Phase 3 (2026-12-22): implemented as `deploy/neon-app-role.sql` and tested end to end** by `backend/tests/test_database_roles_postgres.py` (38 tests) on a throwaway local database. **Nothing has been run against production:** no production role, credential or privilege has been created or changed. Production still connects as the owner role (gap O1, release condition S-1).
 
 ## What the database guards guarantee
 
-Migration `3f8a1c2d9b47` adds triggers that refuse direct `UPDATE`, `DELETE` and `TRUNCATE` on `job_application_approvals` and `job_application_events` (see `docs/data-retention.md`).
+Append-only guard triggers refuse direct `UPDATE`, `DELETE` and `TRUNCATE` on the four audit tables, allowing only the foreign-key cascades their design permits:
 
-**They hold only against a role that is neither the owner of those tables nor a superuser.**
-- The **table owner** can run `ALTER TABLE … DISABLE TRIGGER` (demonstrated in the Phase 3.8 experiment).
-- A **superuser** can do that, and can also set `session_replication_role = replica`, which skips ordinary triggers.
+| Table | Migration | Cascade allowed |
+|---|---|---|
+| `job_application_approvals` | `3f8a1c2d9b47` | rows deleted with their application |
+| `job_application_events` | `3f8a1c2d9b47` | `application_id` / `actor_user_id` set to NULL |
+| `audit_events` | `8b4e2f6a9c17` and later | none (no foreign keys) |
+| `candidate_access_audit_events` (consent history) | `e2b7d4a9c3f1` (Phase 3) | `candidate_id` / `organization_id` / `actor_user_id` set to NULL |
 
-**Today's development and test role, `careeros_rebuild`, is a superuser and owns every table.** Until the roles below are deployed, the guards protect against application bugs and mistaken SQL, **not** against anyone holding these credentials. The statement-level `TRUNCATE` guard is a second line of defence; the first is that the application role has no `TRUNCATE` privilege.
+**Triggers hold only against a role that is neither the table owner nor a superuser.** The owner can `ALTER TABLE … DISABLE TRIGGER`; a superuser can also set `session_replication_role = replica`. Today's local development role is a superuser, and production connects as `neondb_owner`. Until the application role below is in use, the guards protect against application bugs and mistaken SQL, not against anyone holding those credentials.
 
-## Intended roles
+## Roles
 
-### Owner/migration role (for example `careeros_owner`)
-- Owns the schema, every table, sequence, function and trigger.
-- Runs Alembic only: set `ALEMBIC_DATABASE_URL` to this role's URL when running migrations. When it is unset, Alembic uses `DATABASE_URL`.
+### Owner/migration role (`neondb_owner` on Neon)
+- Owns the schema and every table, sequence, function and trigger.
+- Runs Alembic only (`ALEMBIC_DATABASE_URL`), and runs `deploy/neon-app-role.sql`.
 - Never used by the running application or the recovery worker.
-- Is the only role that may carry out an authorised purge (`docs/data-retention.md`).
+- Migrations need no superuser: the test migrates to head as a non-superuser owner. pgvector must already be available to it (Neon allows this; locally a superuser creates the extension in a schema the owner owns).
 
-### Restricted application role (for example `careeros_app`)
-- `LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS`; owns nothing.
-- `USAGE` on the schema.
-- `SELECT, INSERT, UPDATE, DELETE` on ordinary tables.
-- **Only `SELECT, INSERT` on `job_application_approvals` and `job_application_events`.**
-- `USAGE, SELECT` on sequences.
-- **Never `TRUNCATE`, `TRIGGER` or `REFERENCES` on any table.**
-- Used in `DATABASE_URL` by the application and the recovery worker.
+### Application role (`careeros_app`)
+`LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS`. It owns nothing. It is used in `DATABASE_URL` by the app and the recovery worker.
 
-### Deployment SQL (to run at deployment, as a superuser; not run now)
-```sql
--- Roles (passwords set by the operator, never committed)
-CREATE ROLE careeros_owner LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
-CREATE ROLE careeros_app   LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+| Object | Privileges |
+|---|---|
+| schemas `public`, `extensions` | `USAGE` only: it cannot create tables or functions |
+| ordinary tables | `SELECT, INSERT, UPDATE, DELETE` |
+| every audit table (found from its guard triggers) | `SELECT, INSERT` only |
+| `alembic_version` | `SELECT` only |
+| any table | never `TRUNCATE`, `TRIGGER` or `REFERENCES` |
+| sequences | `USAGE, SELECT` |
 
--- Ownership: the owner role owns the database objects
-ALTER SCHEMA public OWNER TO careeros_owner;
--- (and ALTER TABLE / SEQUENCE / FUNCTION ... OWNER TO careeros_owner for every existing object)
+## Applying it (owner's decision; not done)
 
--- Application role privileges
-REVOKE ALL ON SCHEMA public FROM PUBLIC;
-GRANT USAGE ON SCHEMA public TO careeros_app;
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO careeros_app;
-REVOKE UPDATE, DELETE, TRUNCATE, TRIGGER, REFERENCES
-  ON job_application_approvals, job_application_events FROM careeros_app;
-GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO careeros_app;
+1. Create `careeros_app` (Neon console: Roles → New role). The password is shown once and goes straight into the Fly secret; it is never committed.
+2. Connected as `neondb_owner`, run `deploy/neon-app-role.sql`. Its final query must show `INSERT, SELECT` for the four audit tables and `SELECT` for `alembic_version`.
+3. Set `DATABASE_URL` to the `careeros_app` pooled URL; keep `ALEMBIC_DATABASE_URL` as the owner's direct URL.
+4. **Re-run the script after every release that runs a migration.** Default privileges make new tables usable at once; re-running restricts any new audit table (the test checks that every guarded table is covered).
 
--- Future objects created by the owner (migrations) follow the same rules
-ALTER DEFAULT PRIVILEGES FOR ROLE careeros_owner IN SCHEMA public
-  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO careeros_app;
-ALTER DEFAULT PRIVILEGES FOR ROLE careeros_owner IN SCHEMA public
-  GRANT USAGE, SELECT ON SEQUENCES TO careeros_app;
-```
-New audit-style tables added later must have their `UPDATE`/`DELETE` grants revoked explicitly, as above.
+**Not for the shared test database.** The script sets default privileges tied to schema `public`, and `backend/tests/pg_cleanup.py` refuses to run while any exist (AC-39). The roles test therefore uses its own throwaway database and roles, and drops them afterwards.
 
-**Not for the test database.** The `ALTER DEFAULT PRIVILEGES … IN SCHEMA public` statements create default privileges tied to schema `public`. The PostgreSQL test clean-up (`backend/tests/pg_cleanup.py`) drops and rebuilds `public` before each test, which would lose them, so it **refuses to run** while any exist (acceptance criterion AC-39). Apply this SQL to deployed databases only, never to `careeros_rebuild_test`.
+## What the test proves (as the application role)
 
-## Cascades under the restricted role (not yet verified here)
-
-Foreign-key actions (`ON DELETE CASCADE`, `SET NULL`) run with the rights of the **referencing table's owner**, not of the role that issued the delete. That is documented PostgreSQL behaviour, so the application role needs no `UPDATE` or `DELETE` on the audit tables for deletions to cascade. It was **not tested** in Phase 3.8, because creating roles was out of scope.
-
-**Check to run once the roles exist** (on a test database, as `careeros_app`):
-1. Delete an application that has approvals and events: it must succeed; the approvals are deleted and the events kept with `application_id` NULL.
-2. `DELETE FROM job_application_events WHERE id = …`: must fail with *permission denied* (privilege), before the guard is even reached.
-3. `TRUNCATE job_application_events`: must fail with *permission denied*.
-4. `ALTER TABLE job_application_events DISABLE TRIGGER ALL`: must fail (*must be owner*).
+- It is not privileged and owns nothing.
+- On each audit table: `UPDATE`, `DELETE`, `TRUNCATE`, `ALTER TABLE … DISABLE TRIGGER`, `ALTER TABLE … OWNER` and `DROP TABLE` all fail with *insufficient privilege* (SQLSTATE 42501).
+- `SET session_replication_role = replica` fails, so triggers cannot be skipped.
+- It cannot create tables or functions, or change `alembic_version`.
+- It can append audit events and run the sign-in and registration throttles, which delete expired rows from ordinary tables.
+- **Cascades run as the table owner:** deleting an application removes its approvals and keeps its events with `application_id` NULL; deleting a candidate keeps the consent history with `candidate_id` NULL and the snapshot ids intact.
+- The script holds no credential, creates no role, and can be run again.
 
 ## Running migration 3f8a1c2d9b47: locks and impact
 
