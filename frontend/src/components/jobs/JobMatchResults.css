@@ -241,3 +241,34 @@
     padding: 6px;
   }
 }
+
+/* Model v2 (Phase 3): fit band, outcomes, reasons and gaps. */
+.match-fit {
+  display: inline-block;
+  margin-top: 0.25rem;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.match-fit-strong { background: #dcfce7; color: #166534; }
+.match-fit-partial { background: #fef3c7; color: #92400e; }
+.match-fit-weak { background: #fee2e2; color: #991b1b; }
+.match-fit-unassessed { background: #e5e7eb; color: #374151; }
+.match-reason {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.85rem;
+  color: #4b5563;
+}
+.match-outcome-verified_match,
+.match-outcome-not_required { background: #dcfce7; color: #166534; }
+.match-outcome-partial_match,
+.match-outcome-not_assessable { background: #fef3c7; color: #92400e; }
+.match-outcome-missing_evidence,
+.match-outcome-unmet_mandatory { background: #fee2e2; color: #991b1b; }
+.match-review {
+  padding: 0.5rem 0.75rem;
+  border-left: 3px solid #d97706;
+  background: #fffbeb;
+}

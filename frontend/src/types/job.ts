@@ -40,11 +40,31 @@ export type MatchCriterionStatus =
   | "unknown"
   | "not_required";
 
+// Model v2 (backend/app/services/matching/explainable.py): one outcome
+// per criterion. Absent on assessments saved by the v1 model.
+export type MatchOutcome =
+  | "verified_match"
+  | "partial_match"
+  | "missing_evidence"
+  | "unmet_mandatory"
+  | "not_assessable"
+  | "not_required";
+
+export type MatchFit = "strong" | "partial" | "weak" | "unassessed";
+
 export interface MatchCriterionScore {
   weight: number;
   assessment: number | null;
   weighted_score: number | null;
   status: MatchCriterionStatus;
+  outcome?: MatchOutcome;
+  reason?: string;
+}
+
+export interface MatchGap {
+  criterion: MatchCriterionName;
+  outcome: MatchOutcome;
+  reason: string;
 }
 
 export interface MatchScoring {
@@ -55,6 +75,12 @@ export interface MatchScoring {
   assessment_completeness: number;
   status: "complete" | "incomplete" | "unassessed";
   criteria: Partial<Record<MatchCriterionName, MatchCriterionScore>>;
+  // v2 only.
+  model_version?: string;
+  fit?: MatchFit;
+  requires_review?: boolean;
+  mandatory_gaps?: MatchGap[];
+  explanations?: string[];
 }
 
 export interface CandidateJobMatchResults {
