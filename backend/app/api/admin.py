@@ -15,6 +15,7 @@ from app.schemas.organization_profile import AdminProfileChange
 from app.services.organizations import notifications as organization_notices
 from app.services.organizations import profile as profile_service
 from app.services import consent_history
+from app.services import legal_hold
 from app.services import platform_admin as service
 
 
@@ -303,6 +304,58 @@ def reactivate_user(
 ):
     _run(db, lambda: service.reactivate_user(db, user_id, current_user, body.reason))
     return service.get_user(db, user_id).__dict__
+
+
+@router.get("/users/{user_id}/legal-hold")
+def get_legal_hold(
+    user_id: int,
+    current_user: User = Depends(require_platform_admin),
+    db: Session = Depends(get_db),
+):
+    """The account's active legal hold, or {"hold": null}."""
+    if db.get(User, user_id) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found.")
+    return {"hold": legal_hold.describe(legal_hold.active_hold(db, user_id))}
+
+
+def _run_hold(db: Session, action) -> dict:
+    try:
+        hold = action()
+        db.commit()
+    except legal_hold.HoldNotFound:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found.")
+    except legal_hold.HoldConflict as conflict:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(conflict))
+    except Exception:
+        db.rollback()
+        raise
+    return {"hold": legal_hold.describe(hold if hold.released_at is None else None)}
+
+
+@router.post("/users/{user_id}/legal-hold")
+def place_legal_hold(
+    user_id: int,
+    body: ConfirmationWithReason,
+    current_user: User = Depends(require_platform_admin),
+    db: Session = Depends(get_db),
+):
+    """Pause erasure of an account (confirmation and reason required).
+    The deletion purge skips it until the hold is released. Audited."""
+    return _run_hold(db, lambda: legal_hold.place_hold(db, user_id, current_user, body.reason))
+
+
+@router.post("/users/{user_id}/legal-hold/release")
+def release_legal_hold(
+    user_id: int,
+    body: ConfirmationWithReason,
+    current_user: User = Depends(require_platform_admin),
+    db: Session = Depends(get_db),
+):
+    """Release the account's legal hold (confirmation and reason
+    required). A due deletion then proceeds at the next purge. Audited."""
+    return _run_hold(db, lambda: legal_hold.release_hold(db, user_id, current_user, body.reason))
 
 
 @router.get("/audit-events")

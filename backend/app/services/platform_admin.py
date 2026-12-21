@@ -21,6 +21,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
+from app.models.legal_hold import LegalHold
 from app.models.audit_event import AuditEvent
 from app.models.organization import Organization
 from app.models.organization_invitation import OrganizationInvitation
@@ -143,17 +144,23 @@ class UserSummary:
     created_at: datetime
     platform_roles: list[str]
     memberships: list[dict]
+    # An active legal hold: the deletion purge skips this account.
+    legal_hold: bool = False
 
 
 def _summaries(db: Session, users: list[User]) -> list[UserSummary]:
     ids = [user.id for user in users]
     roles: dict[int, list[str]] = {user_id: [] for user_id in ids}
+    held: set[int] = set()
     memberships: dict[int, list[dict]] = {user_id: [] for user_id in ids}
     if ids:
         for user_id, role in db.execute(
             select(UserRole.user_id, UserRole.role).where(UserRole.user_id.in_(ids)).order_by(UserRole.role)
         ):
             roles[user_id].append(role)
+        held = set(
+            db.scalars(select(LegalHold.user_id).where(LegalHold.user_id.in_(ids), LegalHold.released_at.is_(None)))
+        )
         for membership, organization in db.execute(
             select(OrganizationMembership, Organization)
             .join(Organization, Organization.id == OrganizationMembership.organization_id)
@@ -178,6 +185,7 @@ def _summaries(db: Session, users: list[User]) -> list[UserSummary]:
             created_at=user.created_at,
             platform_roles=roles[user.id],
             memberships=memberships[user.id],
+            legal_hold=user.id in held,
         )
         for user in users
     ]

@@ -62,3 +62,4 @@ __all__ = [
 from app.models.extraction_attempt import ExtractionAttempt
 from app.models.organization_profile_change import OrganizationProfileChange
 from app.models.account_deletion_request import AccountDeletionRequest
+from app.models.legal_hold import LegalHold

@@ -42,7 +42,7 @@ from app.models import (
     UserRole,
 )
 from app.models.user_preference import UserPreference
-from app.services import audit
+from app.services import audit, legal_hold
 from app.services.auth.password import hash_password, verify_password
 from app.services.auth.refresh import revoke_user_sessions
 from app.services.cv.file_service import CV_STORAGE_DIR
@@ -232,6 +232,8 @@ def cancel_deletion(db: Session, user: User) -> bool:
 @dataclass
 class PurgeReport:
     due: int = 0
+    # Due requests whose account is under a legal hold (never purged).
+    held: int = 0
     completed: list[int] = field(default_factory=list)  # request ids
     skipped: dict[int, str] = field(default_factory=dict)  # request id -> reason
 
@@ -321,6 +323,7 @@ def purge(db: Session, *, execute: bool, now: datetime | None = None) -> PurgeRe
     report = PurgeReport()
     due = due_requests(db, now)
     report.due = len(due)
+    report.held = sum(1 for request in due if request.user_id is not None and legal_hold.is_held(db, request.user_id))
     if not execute:
         return report
     for request in due:
@@ -331,7 +334,23 @@ def purge(db: Session, *, execute: bool, now: datetime | None = None) -> PurgeRe
         )
         if locked is None:
             continue  # cancelled or completed meanwhile
-        user = db.get(User, locked.user_id) if locked.user_id else None
+        # The user row is locked before the hold is checked: placing a hold
+        # locks it too, so a hold placed now either commits first (and is
+        # seen here) or waits until this purge has finished.
+        user = (
+            db.scalar(
+                select(User)
+                .where(User.id == locked.user_id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+            if locked.user_id
+            else None
+        )
+        if user is not None and legal_hold.is_held(db, user.id):
+            report.skipped[locked.id] = "legal_hold"
+            db.rollback()
+            continue
         reason = blocked_reason(db, user) if user is not None else None
         if reason is not None:
             # Became a platform admin or the only admin since the request.

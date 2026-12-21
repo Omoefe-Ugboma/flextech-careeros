@@ -37,6 +37,9 @@ AUDIT_ACTIONS = frozenset(
         "user.deletion_completed",
         # A user ending their own signed-in sessions.
         "user.sessions_revoked",
+        # Legal holds (platform administrators): the purge skips held accounts.
+        "user.legal_hold_placed",
+        "user.legal_hold_released",
         # Job postings (company admins and recruiters).
         "job.created",
         "job.updated",

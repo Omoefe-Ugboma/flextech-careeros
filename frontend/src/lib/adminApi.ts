@@ -36,6 +36,8 @@ export interface AdminUser {
   created_at: string;
   platform_roles: string[];
   memberships: { organization_id: number; organization_name: string; role: string; status: string }[];
+  // An active legal hold: the account-deletion purge skips this account.
+  legal_hold: boolean;
 }
 
 export interface UserPage {
@@ -111,6 +113,10 @@ export type UserAction = "suspend" | "reactivate";
 export async function actOnOrganization(id: number, action: OrganizationAction, reason?: string): Promise<void> {
   const body = action === "approve" ? undefined : confirmation(reason);
   await api.post(`${ADMIN}/organizations/${id}/${action}`, body);
+}
+
+export async function setLegalHold(id: number, hold: boolean, reason: string): Promise<void> {
+  await api.post(`${ADMIN}/users/${id}/legal-hold${hold ? "" : "/release"}`, confirmation(reason));
 }
 
 export async function actOnUser(id: number, action: UserAction, reason?: string): Promise<AdminUser> {
@@ -202,6 +208,8 @@ export const AUDIT_ACTIONS: Record<string, string> = {
   "user.deletion_cancelled": "Account deletion cancelled",
   "user.deletion_completed": "Account deleted",
   "user.sessions_revoked": "Signed out of other devices",
+  "user.legal_hold_placed": "Legal hold placed",
+  "user.legal_hold_released": "Legal hold released",
   "job.created": "Job posting created",
   "job.updated": "Job posting edited",
   "job.published": "Job posting published",

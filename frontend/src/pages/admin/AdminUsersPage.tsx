@@ -8,6 +8,7 @@ import {
   adminErrorMessage,
   canChangeUserStatus,
   listUsers,
+  setLegalHold,
   userStatus,
   type AdminUser,
   type UserAction,
@@ -35,6 +36,7 @@ export default function AdminUsersPage() {
   const [role, setRole] = useState<UserFilters["role"]>();
   const [offset, setOffset] = useState(0);
   const [pending, setPending] = useState<{ user: AdminUser; action: UserAction } | null>(null);
+  const [holdFor, setHoldFor] = useState<AdminUser | null>(null);
 
   // Search as the person types, after a short pause.
   useEffect(() => {
@@ -60,6 +62,19 @@ export default function AdminUsersPage() {
     }
     toast.show(pending.action === "suspend" ? `${pending.user.email} is suspended and signed out everywhere.` : `${pending.user.email} is active again.`, "success");
     setPending(null);
+    await state.reload();
+  }
+
+  async function changeHold(reason: string) {
+    if (!holdFor) return;
+    const placing = !holdFor.legal_hold;
+    try {
+      await setLegalHold(holdFor.id, placing, reason);
+    } catch (err) {
+      throw new Error(adminErrorMessage(err, "That did not work. Please try again."), { cause: err });
+    }
+    toast.show(placing ? `Legal hold placed on ${holdFor.email}.` : `Legal hold released for ${holdFor.email}.`, "success");
+    setHoldFor(null);
     await state.reload();
   }
 
@@ -137,7 +152,10 @@ export default function AdminUsersPage() {
                         {u.full_name && <div className="text-xs text-muted">{u.email}</div>}
                       </td>
                       <td className="text-sm">{roles.length ? roles.map((r) => <div key={r}>{r}</div>) : <span className="text-muted">None</span>}</td>
-                      <td><Badge tone={s.tone}>{s.label}</Badge></td>
+                      <td>
+                        <Badge tone={s.tone}>{s.label}</Badge>
+                        {u.legal_hold && <div style={{ marginTop: 4 }}><Badge tone="violet">Legal hold</Badge></div>}
+                      </td>
                       <td className="text-sm">{formatDate(u.created_at)}</td>
                       <td style={{ textAlign: "right" }}>
                         {canChangeUserStatus(u, me?.id) && (
@@ -146,6 +164,11 @@ export default function AdminUsersPage() {
                           ) : (
                             <Button variant="ghost" size="sm" onClick={() => setPending({ user: u, action: "reactivate" })}>Reactivate</Button>
                           )
+                        )}
+                        {u.id !== me?.id && (
+                          <Button variant="ghost" size="sm" onClick={() => setHoldFor(u)}>
+                            {u.legal_hold ? "Release hold" : "Legal hold"}
+                          </Button>
                         )}
                       </td>
                     </tr>
@@ -170,6 +193,22 @@ export default function AdminUsersPage() {
           reason={pending.action === "suspend" ? "required" : "optional"}
           onConfirm={run}
           onClose={() => setPending(null)}
+        />
+      )}
+
+      {holdFor && (
+        <ConfirmActionModal
+          title={holdFor.legal_hold ? `Release the legal hold on ${holdFor.email}?` : `Place a legal hold on ${holdFor.email}?`}
+          description={
+            holdFor.legal_hold
+              ? "If this account's deletion is due, the next purge will erase it. The reason is kept in the audit log."
+              : "While held, this account is never erased by the deletion purge, even if its deletion is due. Nothing else changes and the user is not told. The reason is kept in the audit log."
+          }
+          confirmLabel={holdFor.legal_hold ? "Release hold" : "Place hold"}
+          danger={holdFor.legal_hold}
+          reason="required"
+          onConfirm={changeHold}
+          onClose={() => setHoldFor(null)}
         />
       )}
     </div>

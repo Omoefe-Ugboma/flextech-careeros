@@ -72,7 +72,8 @@ Cancel: sign in during the grace period and cancel on the Settings page (`user.d
 ## 5. Account recovery and legal holds
 
 - **Recovery:** possible only during the grace period, by signing in and cancelling. After the purge the account cannot be recovered, including by support.
-- **Legal hold (not implemented, proposal):** if CareerOS receives a legal claim or a regulator's request involving an account, the operator must pause its purge. Proposed mechanism: a `legal_hold` flag on the deletion request that the purge skips. **Owner and legal to decide** whether this is needed before enabling the purge.
+- **Legal hold (mechanism implemented 2026-12-22; use is a legal decision):** a platform administrator can place a hold on an account (Admin → Users → Legal hold, reason required) and release it the same way. Both are audited with the reason. While a hold is active, the purge skips the account even when its deletion is due; the dry run reports how many due requests are held. Nothing else changes: the user can still sign in, export, and request or cancel deletion, and is **not told** about the hold. The hold applies whether it was placed before or after the deletion request. It has no expiry: it lasts until released.
+  **Owner and legal to decide:** who may place holds, what evidence is required, whether and when the user is told, and how holds are reviewed. The code does not set any period.
 - **Data subject requests:** a personal data export (Settings → Download my data) is available at any time before the purge.
 
 ## 6. Organisations (out of scope for automatic deletion)
@@ -90,6 +91,6 @@ Its jobs with applications cannot be deleted while candidates' applications refe
 
 1. Approve or change each retention period in section 2, especially: the consent audit history (6 years); application audit events (indefinitely versus 6 years); archived jobs (24 months); backup window (7 days).
 2. Approve the 30-day grace period.
-3. Decide whether a legal-hold mechanism is required before the purge is enabled.
+3. Approve the legal-hold procedure (who places holds, evidence, review, disclosure to the user). The mechanism exists; the procedure does not.
 4. Confirm the provider (Resend) email retention setting.
 5. Approve enabling the purge in production (a code change to the configuration lock, then a scheduled job), after a dry run against production that reports counts only.
