@@ -95,6 +95,21 @@ class TokenResponse(BaseModel):
     token_type: str = "bearer"
 
 
+class SignedInSession(BaseModel):
+    """One of the user's signed-in sessions (a device or browser)."""
+
+    id: int
+    device_label: str
+    created_at: datetime
+    last_used_at: datetime | None = None
+    expires_at: datetime
+    current: bool
+
+
+class SessionsRevoked(BaseModel):
+    revoked: int
+
+
 class EmailVerificationRequest(BaseModel):
     token: str = Field(min_length=1, max_length=256)
 

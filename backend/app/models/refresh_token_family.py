@@ -15,6 +15,8 @@ FAMILY_REVOKED_REASONS = (
     "password_reset",
     "user_inactive",
     "migrated",
+    # The user ended this session from their list of signed-in devices.
+    "user_revoked",
 )
 
 
@@ -71,5 +73,20 @@ class RefreshTokenFamily(Base):
 
     revoked_reason: Mapped[str | None] = mapped_column(
         String(32),
+        nullable=True,
+    )
+
+    # Last successful refresh (about every access-token lifetime), for
+    # the user's list of signed-in devices. NULL until the first refresh.
+    last_used_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    # A coarse label such as "Chrome on Windows", derived from the
+    # User-Agent at sign-in. Neither the raw User-Agent nor the IP address
+    # is stored.
+    device_label: Mapped[str | None] = mapped_column(
+        String(64),
         nullable=True,
     )

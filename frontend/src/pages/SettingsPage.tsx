@@ -17,6 +17,7 @@ import {
   requestDeletion,
 } from "../lib/accountApi";
 import { useAsync } from "../lib/useAsync";
+import { lastActive, listSessions, revokeOtherSessions, revokeSession, type SignedInSession } from "../lib/sessions";
 import { changePassword, errorMessage, getNotificationPreferences, saveNotificationPreferences } from "../lib/careerApi";
 import { formatDate } from "../lib/format";
 import type { NotificationPreferences } from "../types/career";
@@ -126,6 +127,72 @@ function NotificationCard() {
             </li>
           ))}
         </ul>
+      )}
+    </Card>
+  );
+}
+
+function SessionsCard() {
+  const toast = useToast();
+  const state = useAsync((signal) => listSessions(signal), [], "Could not load your signed-in devices.");
+  const [busy, setBusy] = useState<number | "others" | null>(null);
+
+  async function signOut(session: SignedInSession) {
+    setBusy(session.id);
+    try {
+      await revokeSession(session.id);
+      toast.show(`${session.device_label} was signed out.`, "success");
+      await state.reload();
+    } catch (err) {
+      toast.show(errorMessage(err, "That device could not be signed out. Please try again."), "error");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function signOutOthers() {
+    setBusy("others");
+    try {
+      const count = await revokeOtherSessions();
+      toast.show(count === 1 ? "1 other device was signed out." : `${count} other devices were signed out.`, "success");
+      await state.reload();
+    } catch (err) {
+      toast.show(errorMessage(err, "Other devices could not be signed out. Please try again."), "error");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const sessions = state.data ?? [];
+  const others = sessions.filter((session) => !session.current);
+  return (
+    <Card title="Signed-in devices" description="Where your account is signed in. Sign out any device you do not recognise, then change your password.">
+      {state.error && !state.data && <p className="text-sm" role="alert">{state.error}</p>}
+      {state.data && (
+        <div className="stack-sm">
+          <ul className="stack-sm" style={{ listStyle: "none", margin: 0, padding: 0 }} aria-label="Signed-in devices">
+            {sessions.map((session) => (
+              <li key={session.id} className="card-header" style={{ margin: 0 }}>
+                <div>
+                  <div style={{ fontWeight: 600 }}>
+                    {session.device_label} {session.current && <Badge tone="green">This device</Badge>}
+                  </div>
+                  <div className="text-sm text-muted">
+                    Signed in {formatDate(session.created_at)} · last active {formatDate(lastActive(session))}
+                  </div>
+                </div>
+                {!session.current && (
+                  <Button size="sm" variant="secondary" loading={busy === session.id} disabled={busy !== null} onClick={() => void signOut(session)} aria-label={`Sign out ${session.device_label}`}>
+                    Sign out
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+          {others.length > 0 && (
+            <div><Button variant="secondary" loading={busy === "others"} disabled={busy !== null} onClick={() => void signOutOthers()}>Sign out all other devices</Button></div>
+          )}
+        </div>
       )}
     </Card>
   );
@@ -275,6 +342,7 @@ export default function SettingsPage() {
             </dl>
           </Card>
           <PasswordCard />
+          <SessionsCard />
           <NotificationCard />
           <DataExportCard />
           <DeleteAccountCard />

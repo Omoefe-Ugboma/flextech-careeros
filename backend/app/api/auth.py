@@ -19,7 +19,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.dependencies.auth import get_current_user
+from app.api.dependencies.auth import AuthContext, get_auth_context, get_current_user
 from app.core.config import settings
 from app.core.database import get_db
 from app.models.user import User
@@ -34,7 +34,10 @@ from app.schemas.auth import (
     ResendVerificationRequest,
     ForgotPasswordRequest,
     ResetPasswordRequest,
+    SessionsRevoked,
+    SignedInSession,
 )
+from app.services.auth.devices import UNKNOWN as UNKNOWN_DEVICE, device_label
 from app.services.auth.registration import (
     register_user,
     display_name,
@@ -489,6 +492,7 @@ def login(
             db,
             authenticated.user.id,
             authenticated.verified_hash,
+            device_label(request.headers.get("user-agent")),
         )
     except SessionCredentialsChanged:
         # A password changed after it was verified gets the same answer
@@ -622,3 +626,73 @@ def change_password(
     _clear_refresh_cookie(response)
     response.status_code = status.HTTP_204_NO_CONTENT
     return response
+
+
+# --- Signed-in devices ------------------------------------------------------
+
+
+@router.get(
+    "/sessions",
+    response_model=list[SignedInSession],
+)
+def list_my_sessions(
+    db: Session = Depends(get_db),
+    context: AuthContext = Depends(get_auth_context),
+):
+    """The caller's active sign-in sessions, newest first. Only the
+    caller's own sessions are ever listed."""
+
+    return [
+        SignedInSession(
+            id=family.id,
+            device_label=family.device_label or UNKNOWN_DEVICE,
+            created_at=family.created_at,
+            last_used_at=family.last_used_at,
+            expires_at=family.absolute_expires_at,
+            current=family.id == context.session_id,
+        )
+        for family in refresh_service.list_active_sessions(db, context.user.id)
+    ]
+
+
+@router.delete(
+    "/sessions/{session_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def revoke_my_session(
+    session_id: int,
+    response: Response,
+    db: Session = Depends(get_db),
+    context: AuthContext = Depends(get_auth_context),
+):
+    """Sign out one of the caller's own sessions. Another user's session,
+    an unknown id and an already ended session all answer 404."""
+
+    if not refresh_service.revoke_own_session(db, context.user.id, session_id):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Session not found.",
+        )
+    if session_id == context.session_id:
+        _clear_refresh_cookie(response)
+    response.status_code = status.HTTP_204_NO_CONTENT
+    return response
+
+
+@router.post(
+    "/sessions/revoke-others",
+    response_model=SessionsRevoked,
+)
+def revoke_my_other_sessions(
+    db: Session = Depends(get_db),
+    context: AuthContext = Depends(get_auth_context),
+):
+    """Sign out every other device; this session stays signed in."""
+
+    if context.session_id is None:
+        # Without a bound session there is no "this device" to keep.
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Sign in again before signing out other devices.",
+        )
+    return SessionsRevoked(revoked=refresh_service.revoke_other_sessions(db, context.user.id, context.session_id))

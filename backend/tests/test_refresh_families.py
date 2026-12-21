@@ -88,8 +88,13 @@ def test_schema_has_family_table_and_token_columns(test_db):
         "absolute_expires_at",
         "revoked_at",
         "revoked_reason",
+        # Signed-in devices list (migration b3e8f1c6a2d9): optional metadata.
+        "last_used_at",
+        "device_label",
     }
     assert family_columns["absolute_expires_at"]["nullable"] is False
+    assert family_columns["last_used_at"]["nullable"] is True
+    assert family_columns["device_label"]["nullable"] is True
 
     token_columns = {c["name"]: c for c in inspector.get_columns("refresh_tokens")}
     for name in ("family_id", "parent_id", "state", "confirmed_at", "rotated_at", "superseded_at", "is_revoked"):

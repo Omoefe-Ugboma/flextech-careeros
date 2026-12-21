@@ -39,6 +39,7 @@ from app.core.config import settings
 from app.models.refresh_token import RefreshToken
 from app.models.refresh_token_family import RefreshTokenFamily
 from app.models.user import User
+from app.services import audit
 from app.services.auth.token import create_access_token
 
 
@@ -173,11 +174,14 @@ def _insert_token(
     return raw, token
 
 
-def _create_family(db: Session, user_id: int, now: datetime) -> tuple[RefreshTokenFamily, str]:
+def _create_family(
+    db: Session, user_id: int, now: datetime, device_label: str | None = None
+) -> tuple[RefreshTokenFamily, str]:
     family = RefreshTokenFamily(
         user_id=user_id,
         created_at=now,
         absolute_expires_at=now + timedelta(days=settings.REFRESH_FAMILY_MAX_DAYS),
+        device_label=device_label,
     )
     db.add(family)
     db.flush()
@@ -314,7 +318,7 @@ def revoke_user_sessions(db: Session, user_id: int, reason: str) -> int:
 # --- Operations (commit once) ---------------------------------------------
 
 
-def start_session(db: Session, user_id: int, verified_hash: str) -> tuple[str, str]:
+def start_session(db: Session, user_id: int, verified_hash: str, device_label: str | None = None) -> tuple[str, str]:
     """
     Create a sign-in session after verify_password succeeded against
     verified_hash. Returns (access token, raw refresh token).
@@ -339,8 +343,8 @@ def start_session(db: Session, user_id: int, verified_hash: str) -> tuple[str, s
         ):
             raise SessionCredentialsChanged()
 
-        _, raw = _create_family(db, user_id, utc_now())
-        access = create_access_token(user_id)
+        family, raw = _create_family(db, user_id, utc_now(), device_label)
+        access = create_access_token(user_id, family.id)
         db.commit()
         return access, raw
     except Exception:
@@ -430,7 +434,8 @@ def _decide(db: Session, raw_token: str, now: datetime) -> RefreshOutcome | _Rev
     if pending and (now - _aware(pending[0].created_at)).total_seconds() > settings.REFRESH_REPEAT_WINDOW_SECONDS:
         return _revoke(db, family, "reuse_stale_parent", token, now)
 
-    access = create_access_token(user.id)
+    family.last_used_at = now
+    access = create_access_token(user.id, family.id)
     if len(pending) >= settings.REFRESH_MAX_PENDING:
         return RefreshOutcome(access, None, None)
 
@@ -461,6 +466,93 @@ def end_session(db: Session, raw_token: str) -> bool:
         _revoke_family_rows(db, family.id, "logout", utc_now())
         db.commit()
         return True
+    except Exception:
+        db.rollback()
+        raise
+
+
+# --- The user's own list of signed-in devices ------------------------------
+
+
+def list_active_sessions(db: Session, user_id: int) -> list[RefreshTokenFamily]:
+    """The user's unrevoked, unexpired sessions, newest first."""
+    now = utc_now()
+    families = db.scalars(
+        select(RefreshTokenFamily)
+        .where(RefreshTokenFamily.user_id == user_id, RefreshTokenFamily.revoked_at.is_(None))
+        .order_by(RefreshTokenFamily.created_at.desc(), RefreshTokenFamily.id.desc())
+    ).all()
+    return [family for family in families if now < _aware(family.absolute_expires_at)]
+
+
+def revoke_own_session(db: Session, user_id: int, family_id: int) -> bool:
+    """
+    End one of the user's own sessions. False (nothing changed) if the
+    session is not the user's, does not exist or is already revoked: the
+    caller answers 404 in every case, so another user's session ids are
+    not disclosed. Commits once.
+    """
+    try:
+        _set_lock_timeout(db)
+        if (
+            db.execute(select(User.id).where(User.id == user_id).with_for_update(read=True, key_share=True)).first()
+            is None
+        ):
+            db.rollback()
+            return False
+        family = _lock_family(db, family_id)
+        if family is None or family.user_id != user_id or family.revoked_at is not None:
+            db.rollback()
+            return False
+        _revoke_family_rows(db, family.id, "user_revoked", utc_now())
+        audit.record(
+            db,
+            "user.sessions_revoked",
+            actor_user_id=user_id,
+            subject_user_id=user_id,
+            details={"scope": "one", "session_id": family.id, "count": 1},
+        )
+        db.commit()
+        return True
+    except Exception:
+        db.rollback()
+        raise
+
+
+def revoke_other_sessions(db: Session, user_id: int, keep_family_id: int | None) -> int:
+    """
+    End every unrevoked session of the user except keep_family_id (the
+    caller's own). Families are locked in ascending id order, like
+    revoke_user_sessions. Returns how many were ended. Commits once.
+    """
+    try:
+        _set_lock_timeout(db)
+        now = utc_now()
+        # Lock order: the user row before the family rows, as everywhere.
+        if (
+            db.execute(select(User.id).where(User.id == user_id).with_for_update(read=True, key_share=True)).first()
+            is None
+        ):
+            db.rollback()
+            return 0
+        query = select(RefreshTokenFamily.id).where(
+            RefreshTokenFamily.user_id == user_id, RefreshTokenFamily.revoked_at.is_(None)
+        )
+        if keep_family_id is not None:
+            query = query.where(RefreshTokenFamily.id != keep_family_id)
+        family_ids = db.scalars(query.order_by(RefreshTokenFamily.id).with_for_update()).all()
+        for family_id in family_ids:
+            _revoke_family_rows(db, family_id, "user_revoked", now)
+        if family_ids:
+            audit.record(
+                db,
+                "user.sessions_revoked",
+                actor_user_id=user_id,
+                subject_user_id=user_id,
+                details={"scope": "others", "count": len(family_ids)},
+            )
+        db.commit()
+        return len(family_ids)
     except Exception:
         db.rollback()
         raise

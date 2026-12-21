@@ -9,9 +9,13 @@ from app.core.config import settings
 ALGORITHM = "HS256"
 
 
-def create_access_token(user_id: int) -> str:
+def create_access_token(user_id: int, session_id: int | None = None) -> str:
     """
     Create a signed JWT access token for an authenticated user.
+
+    session_id (the refresh-token family) is set by sign-in and refresh:
+    get_current_user then refuses the token as soon as that session is
+    revoked, instead of letting it run until it expires.
     """
 
     now = datetime.now(timezone.utc)
@@ -24,6 +28,8 @@ def create_access_token(user_id: int) -> str:
         "exp": expires_at,
         "type": "access",
     }
+    if session_id is not None:
+        payload["sid"] = session_id
 
     return jwt.encode(
         payload,

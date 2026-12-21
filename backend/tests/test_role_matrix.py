@@ -113,6 +113,7 @@ def world(test_db):
         "preparation_id": 9999,
         "invitation_id": 9999,
         "change_id": 9999,
+        "session_id": 9999,
     }
     return headers, ids
 
@@ -184,6 +185,9 @@ MATRIX = [
     # Any signed-in person, for their own account only.
     route("GET", "/auth/me", SIGNED_IN),
     route("POST", "/auth/change-password", SIGNED_IN),
+    route("GET", "/auth/sessions", SIGNED_IN),
+    route("DELETE", "/auth/sessions/{session_id}", SIGNED_IN),
+    route("POST", "/auth/sessions/revoke-others", SIGNED_IN),
     route("GET", "/me/workspace", SIGNED_IN),
     route("GET", "/me/notifications", SIGNED_IN),
     route("POST", "/me/notifications/read", SIGNED_IN),

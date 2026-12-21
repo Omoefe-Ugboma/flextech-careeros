@@ -16,6 +16,7 @@ describe("Settings: delete account", () => {
     const server = mockApi({
       "GET /api/v1/me/preferences/notifications": { status: 200, data: prefs.data },
       "GET /api/v1/account/deletion": { status: 200, data: none },
+      "GET /api/v1/auth/sessions": { status: 200, data: [] },
       "POST /api/v1/account/deletion": { status: 200, data: scheduled },
     });
     renderPage(<SettingsPage />, { auth: { logout } });
@@ -44,6 +45,7 @@ describe("Settings: delete account", () => {
     mockApi({
       "GET /api/v1/me/preferences/notifications": prefs,
       "GET /api/v1/account/deletion": { status: 200, data: none },
+      "GET /api/v1/auth/sessions": { status: 200, data: [] },
       "POST /api/v1/account/deletion": { status: 400, data: { detail: "Your password is not correct." } },
     });
     renderPage(<SettingsPage />, { auth: { logout } });
@@ -62,6 +64,7 @@ describe("Settings: delete account", () => {
     mockApi({
       "GET /api/v1/me/preferences/notifications": prefs,
       "GET /api/v1/account/deletion": () => ({ status: 200, data: state }),
+      "GET /api/v1/auth/sessions": { status: 200, data: [] },
       "DELETE /api/v1/account/deletion": () => {
         state = none;
         return { status: 200, data: none };
@@ -81,6 +84,7 @@ describe("Settings: delete account", () => {
     mockApi({
       "GET /api/v1/me/preferences/notifications": prefs,
       "GET /api/v1/account/deletion": { status: 200, data: { ...none, can_request: false, blocked_reason: reason } },
+      "GET /api/v1/auth/sessions": { status: 200, data: [] },
     });
     renderPage(<SettingsPage />);
     expect(await screen.findByText(text)).toBeInTheDocument();

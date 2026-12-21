@@ -35,6 +35,8 @@ AUDIT_ACTIONS = frozenset(
         "user.deletion_requested",
         "user.deletion_cancelled",
         "user.deletion_completed",
+        # A user ending their own signed-in sessions.
+        "user.sessions_revoked",
         # Organisation profile editing (Feature D).
         "organization.profile_updated",
         "organization.profile_change_requested",
