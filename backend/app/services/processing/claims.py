@@ -110,6 +110,58 @@ def claim(
     return token, row
 
 
+def claim_for_retry(
+    db: Session,
+    model,
+    record_id: int,
+    *,
+    from_statuses: tuple[str, ...],
+    resume_status: str,
+    extra_where: tuple = (),
+    returning: tuple = (),
+) -> tuple[str, Any] | None:
+    """Atomically claim a FAILED record for a user-requested retry.
+
+    Like ``claim``, one conditional UPDATE: the record must be in one of
+    ``from_statuses`` and unclaimed (plus ``extra_where``). It is moved
+    to ``resume_status`` with a new token, so a crash during the retry
+    leaves an ordinary claim that recovery resumes. The failure reason
+    is cleared. Concurrent retries: exactly one gets a row back.
+    """
+
+    token = new_token()
+
+    statement = (
+        update(model)
+        .where(
+            model.id == record_id,
+            model.processing_status.in_(from_statuses),
+            model.processing_token.is_(None),
+            *extra_where,
+        )
+        .values(
+            processing_status=resume_status,
+            processing_failure_reason=None,
+            processing_token=token,
+            processing_started_at=utc_now(),
+            processing_attempts=model.processing_attempts + 1,
+        )
+        .returning(model.id, *returning)
+        .execution_options(synchronize_session=False)
+    )
+
+    row = db.execute(statement).first()
+
+    if row is None:
+        # Roll back anything the caller added (an AI usage reservation):
+        # a refused retry costs nothing.
+        db.rollback()
+        return None
+
+    db.commit()
+    return token, row
+
+
 def write_if_owner(
     db: Session,
     model,

@@ -199,6 +199,8 @@ MATRIX = [
     route("GET", "/jobs/{job_id}/evidence", CANDIDATE),
     route("PUT", "/candidates/me/details", CANDIDATE),
     route("GET", "/candidates/me/cvs/{cv_document_id}/download", CANDIDATE),
+    route("GET", "/candidates/me/cvs/{cv_document_id}/extraction", CANDIDATE),
+    route("POST", "/candidates/me/cvs/{cv_document_id}/retry", CANDIDATE),
     route("DELETE", "/candidates/me/cvs/{cv_document_id}", CANDIDATE),
     route("GET", "/candidates/{candidate_id}", CANDIDATE),
     route("PUT", "/candidates/{candidate_id}", CANDIDATE),
@@ -258,6 +260,8 @@ MATRIX = [
             ("PATCH", "/{job_description_id}"),
             ("POST", "/{job_description_id}/publish"),
             ("POST", "/{job_description_id}/archive"),
+            ("GET", "/{job_description_id}/extraction"),
+            ("POST", "/{job_description_id}/retry-extraction"),
         )
     ],
     route("POST", "/candidate-access/requests", ORG_A_MEMBERS),

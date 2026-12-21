@@ -55,3 +55,23 @@ test("another organisation's admin neither sees nor can edit Northwind's jobs", 
   await expect(page.getByRole("heading", { name: "Contoso Support Engineer" })).toBeVisible();
   await expect(page.getByRole("heading", { name: /Backend Engineer|Data Analyst|Platform Engineer/ })).toHaveCount(0);
 });
+
+test("a failed extraction shows its reason and succeeds on retry", async ({ page }) => {
+  await signIn(page, ACCOUNTS.recruiter);
+  await page.goto("/employer/jobs");
+  await page.getByLabel("Job title").fill("Site Reliability Engineer");
+  await page.getByLabel("Job description").fill(
+    "Keep our platform healthy and fast. [[fail-ai:2]]\nRequired skills: Linux, Prometheus\nPreferred skills: Go",
+  );
+  await page.getByRole("button", { name: "Save job" }).click();
+  await expect(page.getByRole("status")).toContainText("could not be extracted yet");
+
+  const card = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Site Reliability Engineer" }) });
+  await expect(card.getByText("The AI service could not be reached.")).toBeVisible();
+  // A short wait after the failure, then the retry is offered by itself.
+  await expect(card.getByText("3 of 3 retries left.")).toBeVisible({ timeout: 15_000 });
+  await card.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("status")).toContainText('The requirements of "Site Reliability Engineer" were extracted.');
+  await expect(card).toContainText("Linux, Prometheus");
+  await expect(card.getByRole("button", { name: "Publish" })).toBeVisible();
+});

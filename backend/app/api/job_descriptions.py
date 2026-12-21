@@ -22,6 +22,8 @@ from app.services.job_description.processing import (
 )
 from app.services import ai_usage
 from app.services.processing.claims import new_claim_values
+from app.schemas.cv_document import RetryStatus
+from app.services.processing import retry as extraction_retry
 
 logger = logging.getLogger(__name__)
 
@@ -224,6 +226,7 @@ def update_job_description(
 
         job_description.extracted_data = None
         job_description.processing_status = "pending"
+        job_description.processing_failure_reason = None
 
         for column, value in claim_values.items():
             setattr(job_description, column, value)
@@ -373,3 +376,42 @@ def archive_job_description(
         )
 
     return job_description
+
+
+def _organization_job(db: Session, job_description_id: int, organization_id: int) -> JobDescription:
+    job_description = db.scalar(
+        select(JobDescription).where(
+            JobDescription.id == job_description_id,
+            JobDescription.organization_id == organization_id,
+        )
+    )
+    if job_description is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job description not found.")
+    return job_description
+
+
+@router.get("/{job_description_id}/extraction", response_model=RetryStatus)
+def job_extraction_status(
+    job_description_id: int,
+    organization_id: int,
+    current_user: User = Depends(require_company_access),
+    db: Session = Depends(get_db),
+):
+    """Whether a failed job extraction can be retried now, and its history."""
+    job_description = _organization_job(db, job_description_id, organization_id)
+    return extraction_retry.state(db, JobDescription, job_description, extraction_retry.JOB_FAILED).__dict__
+
+
+@router.post("/{job_description_id}/retry-extraction", response_model=JobDescriptionRead)
+def retry_job_extraction(
+    job_description_id: int,
+    organization_id: int,
+    current_user: User = Depends(require_company_access),
+    db: Session = Depends(get_db),
+):
+    """Retry a failed requirements extraction (policy in
+    app.services.processing.retry). The job stays a draft."""
+    job_description = _organization_job(db, job_description_id, organization_id)
+    extraction_retry.retry_job(db, current_user, job_description, organization_id)
+    db.expire_all()
+    return db.get(JobDescription, job_description_id)

@@ -46,6 +46,8 @@ class JobDescriptionRead(BaseModel):
     original_description: str
     extracted_data: dict | None
     processing_status: str
+    # A fixed reason code while extraction has failed (Feature E).
+    processing_failure_reason: str | None = None
     visibility_status: str
     source: str = "manual"
     created_at: datetime

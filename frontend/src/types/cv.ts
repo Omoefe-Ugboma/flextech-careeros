@@ -57,6 +57,7 @@ export interface CVDocument {
   file_size: number;
 
   processing_status: string;
+  processing_failure_reason?: string | null;
 
   extracted_data: CVExtraction | null;
   approved_data: CVExtraction | null;

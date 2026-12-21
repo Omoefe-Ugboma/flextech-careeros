@@ -22,7 +22,8 @@ from app.schemas.candidate import (
     CandidateRead,
     CandidateUpdate,
 )
-from app.schemas.cv_document import CVDocumentRead
+from app.schemas.cv_document import CVDocumentRead, RetryStatus
+from app.services.processing import retry as extraction_retry
 from app.schemas.cv_extraction import CVExtraction
 from app.services.cv.file_service import CV_STORAGE_DIR, save_cv_file
 from app.models import JobApplication
@@ -636,6 +637,31 @@ def download_my_cv(
         content_disposition_type="attachment",
         headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"},
     )
+
+
+@router.get("/me/cvs/{cv_document_id}/extraction", response_model=RetryStatus)
+def my_cv_extraction_status(
+    cv_document_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Whether a failed CV can be retried now, and its attempt history."""
+    cv_document = _owned_cv(db, current_user, cv_document_id)
+    return extraction_retry.state(db, CVDocument, cv_document, extraction_retry.CV_FAILED).__dict__
+
+
+@router.post("/me/cvs/{cv_document_id}/retry", response_model=CVDocumentRead)
+def retry_my_cv(
+    cv_document_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Retry a failed CV extraction (see app.services.processing.retry
+    for the policy). Runs in the request and returns the CV's new state."""
+    cv_document = _owned_cv(db, current_user, cv_document_id)
+    extraction_retry.retry_cv(db, current_user, cv_document)
+    db.expire_all()
+    return db.get(CVDocument, cv_document_id)
 
 
 @router.delete("/me/cvs/{cv_document_id}", status_code=status.HTTP_204_NO_CONTENT)

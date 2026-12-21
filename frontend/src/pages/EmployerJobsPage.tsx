@@ -22,6 +22,8 @@ import {
   type JobDraft,
   type WorkspaceOrganization,
 } from "../lib/employerJobs";
+import ExtractionRetry from "../components/processing/ExtractionRetry";
+import { jobRetryStatus, retryJob } from "../lib/extractionRetry";
 import type { Job } from "../types/job";
 import "./EmployerJobsPage.css";
 
@@ -302,6 +304,26 @@ export default function EmployerJobsPage() {
                         <dt>Experience</dt>
                         <dd>{job.extracted_data.experience_requirement ?? "Not stated"}</dd>
                       </dl>
+                    )}
+                    {job.processing_status === "extraction_failed" && job.visibility_status !== "archived" && organizationId !== null && editing?.job.id !== job.id && (
+                      <ExtractionRetry
+                        title="Requirements could not be extracted"
+                        reason={job.processing_failure_reason}
+                        fallback="Edit the description and save it to try again."
+                        version={`${job.id}-${job.processing_status}-${job.processing_failure_reason}`}
+                        loadStatus={(signal) => jobRetryStatus(organizationId, job.id, signal)}
+                        retry={async () => {
+                          setError(null);
+                          setMessage(null);
+                          const result = await retryJob(organizationId, job.id);
+                          setMessage(
+                            result.processing_status === "processed"
+                              ? `The requirements of "${result.job_title}" were extracted. Review them, then publish.`
+                              : `The requirements of "${result.job_title}" still could not be extracted.`,
+                          );
+                          await loadJobs(organizationId);
+                        }}
+                      />
                     )}
                     {editing?.job.id === job.id ? (
                       <form onSubmit={handleUpdate} noValidate aria-label={`Edit ${job.job_title}`} className="employer-edit">

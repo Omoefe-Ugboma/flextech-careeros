@@ -36,6 +36,7 @@ from app.integrations.openai_client import log_ai_failure
 from app.models.job_description import JobDescription
 from app.services.job_description.ai_extractor import extract_job_requirements
 from app.services.processing.claims import log_stale_result, write_if_owner
+from app.services.processing.history import record_outcome
 
 
 logger = logging.getLogger(__name__)
@@ -48,6 +49,8 @@ def run_job_description_extraction(
     description: str,
     *,
     organization_id: int | None = None,
+    trigger: str = "automatic",
+    requested_by_user_id: int | None = None,
 ) -> None:
     """Extract requirements for ``description`` and save them if
     ``token`` still owns the record."""
@@ -57,13 +60,14 @@ def run_job_description_extraction(
         result = {
             "extracted_data": information.model_dump(mode="json"),
             "processing_status": "processed",
+            "processing_failure_reason": None,
         }
 
     except ProcessingCancelledError:
         raise  # a shutdown, not an AI failure: write nothing
 
     except Exception as exc:
-        log_ai_failure(
+        reason = log_ai_failure(
             logger,
             "job_description_extraction",
             exc,
@@ -74,6 +78,7 @@ def run_job_description_extraction(
         result = {
             "extracted_data": None,
             "processing_status": "extraction_failed",
+            "processing_failure_reason": reason,
         }
 
     check_cancelled()
@@ -83,3 +88,14 @@ def run_job_description_extraction(
             "job_description_extraction",
             job_description_id=job_description_id,
         )
+        return
+
+    record_outcome(
+        db,
+        JobDescription,
+        job_description_id,
+        outcome=result["processing_status"],
+        failure_reason=result["processing_failure_reason"],
+        trigger=trigger,
+        requested_by_user_id=requested_by_user_id,
+    )

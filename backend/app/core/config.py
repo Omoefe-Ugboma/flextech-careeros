@@ -182,6 +182,9 @@ class Settings(BaseSettings):
     PROCESSING_RECOVERY_BATCH_SIZE: int = Field(default=10, ge=1, le=100)
     # Attempts started per record content (1 = the initial run).
     PROCESSING_MAX_ATTEMPTS: int = Field(default=3, ge=1, le=10)
+    # Feature E: the wait between a failed extraction attempt and a
+    # user-requested retry (app.services.processing.retry).
+    EXTRACTION_RETRY_COOLDOWN_SECONDS: int = Field(default=60, ge=0, le=3600)
     PROCESSING_RECOVERY_SHUTDOWN_GRACE_SECONDS: float = Field(default=5.0, ge=0)
 
     # Authentication.

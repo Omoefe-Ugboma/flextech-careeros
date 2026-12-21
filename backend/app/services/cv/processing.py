@@ -38,6 +38,7 @@ from app.integrations.openai_client import log_ai_failure
 from app.models.cv_document import CVDocument
 from app.services.cv.ai_extractor import extract_candidate_information
 from app.services.cv.text_extractor import DocumentParseError, extract_cv_text
+from app.services.processing.history import record_outcome
 from app.services.processing.claims import (
     claim,
     log_already_claimed,
@@ -96,6 +97,8 @@ def run_cv_processing(
     file_path: str,
     file_type: str,
     candidate_id: int,
+    trigger: str = "automatic",
+    requested_by_user_id: int | None = None,
 ) -> None:
     """Extract text, then AI data, for a document ``token`` owns."""
 
@@ -107,20 +110,21 @@ def run_cv_processing(
             raise ValueError(NO_READABLE_TEXT_MESSAGE)
 
     except Exception as exc:
+        # Phase 4.1: a fixed code from the bounded parser.
+        reason = (
+            exc.reason
+            if isinstance(exc, DocumentParseError)
+            else "no_readable_text"
+            if isinstance(exc, ValueError) and str(exc) == NO_READABLE_TEXT_MESSAGE
+            else "unreadable_document"
+        )
         # Only the exception type is logged: parser messages can
         # quote document content.
         logger.warning(
             "CV text extraction failed",
             extra={
                 "operation": "cv_text_extraction",
-                "failure_reason": (
-                    # Phase 4.1: a fixed code from the bounded parser.
-                    exc.reason
-                    if isinstance(exc, DocumentParseError)
-                    else "no_readable_text"
-                    if isinstance(exc, ValueError) and str(exc) == NO_READABLE_TEXT_MESSAGE
-                    else "unreadable_document"
-                ),
+                "failure_reason": reason,
                 "error_type": type(exc).__name__,
                 "cv_document_id": document_id,
                 "candidate_id": candidate_id,
@@ -137,8 +141,19 @@ def run_cv_processing(
             token,
             release=True,
             processing_status="failed",
+            processing_failure_reason=reason,
         ):
             log_stale_result("cv_text_extraction", cv_document_id=document_id)
+        else:
+            record_outcome(
+                db,
+                CVDocument,
+                document_id,
+                outcome="failed",
+                failure_reason=reason,
+                trigger=trigger,
+                requested_by_user_id=requested_by_user_id,
+            )
 
         return
 
@@ -162,7 +177,15 @@ def run_cv_processing(
         log_stale_result("cv_text_extraction", cv_document_id=document_id)
         return
 
-    run_cv_ai_extraction(db, document_id, token, extracted_text, candidate_id=candidate_id)
+    run_cv_ai_extraction(
+        db,
+        document_id,
+        token,
+        extracted_text,
+        candidate_id=candidate_id,
+        trigger=trigger,
+        requested_by_user_id=requested_by_user_id,
+    )
 
 
 def run_cv_ai_extraction(
@@ -172,8 +195,14 @@ def run_cv_ai_extraction(
     extracted_text: str,
     *,
     candidate_id: int,
+    trigger: str = "automatic",
+    requested_by_user_id: int | None = None,
 ) -> None:
-    """AI extraction for a text_extracted document ``token`` owns."""
+    """AI extraction for a text_extracted document ``token`` owns.
+
+    Writes extracted_data only: approved_data and review_status are
+    never touched, so a retry can never overwrite approved information.
+    """
 
     # Stage 2: AI extraction (no transaction open).
     try:
@@ -181,13 +210,14 @@ def run_cv_ai_extraction(
         result = {
             "extracted_data": information.model_dump(mode="json"),
             "processing_status": "processed",
+            "processing_failure_reason": None,
         }
 
     except ProcessingCancelledError:
         raise  # a shutdown, not an AI failure: write nothing
 
     except Exception as exc:
-        log_ai_failure(
+        reason = log_ai_failure(
             logger,
             "cv_extraction",
             exc,
@@ -199,9 +229,21 @@ def run_cv_ai_extraction(
         result = {
             "extracted_data": None,
             "processing_status": "extraction_failed",
+            "processing_failure_reason": reason,
         }
 
     check_cancelled()
 
     if not write_if_owner(db, CVDocument, document_id, token, release=True, **result):
         log_stale_result("cv_extraction", cv_document_id=document_id)
+        return
+
+    record_outcome(
+        db,
+        CVDocument,
+        document_id,
+        outcome=result["processing_status"],
+        failure_reason=result["processing_failure_reason"],
+        trigger=trigger,
+        requested_by_user_id=requested_by_user_id,
+    )

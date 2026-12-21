@@ -90,6 +90,11 @@ class JobDescription(Base):
         nullable=False,
     )
 
+    # Why the current failure happened: a fixed reason code, NULL unless
+    # processing_status is a failure (Feature E). History is in
+    # extraction_attempts.
+    processing_failure_reason: Mapped[str | None] = mapped_column(String(40), nullable=True)
+
     visibility_status: Mapped[str] = mapped_column(
         String(30),
         default="draft",

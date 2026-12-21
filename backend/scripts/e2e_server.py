@@ -82,6 +82,11 @@ def main() -> None:
         "JWT_SECRET_KEY": os.environ.get("E2E_JWT_SECRET", "e2e-only-signing-key-0000000000000000000000000"),
         "AI_PROVIDER": "fake",
         "OPENAI_API_KEY": "fake-ai-test-mode",
+        # One provider retry per AI call: e2e failure markers ([[fail-ai:N]])
+        # count on it (N = 2 fails one whole extraction).
+        "OPENAI_MAX_RETRIES": "1",
+        # A short retry cooldown so browser tests need not wait a minute.
+        "EXTRACTION_RETRY_COOLDOWN_SECONDS": "3",
         "RESEND_API_KEY": "",
         "EMAIL_SINK_DIR": str(sink),
         "FRONTEND_URL": f"http://127.0.0.1:{port}",

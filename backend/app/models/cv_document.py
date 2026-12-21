@@ -134,6 +134,11 @@ class CVDocument(Base):
         nullable=False,
     )
 
+    # Why the current failure happened: a fixed reason code, NULL unless
+    # processing_status is a failure (Feature E). History is in
+    # extraction_attempts.
+    processing_failure_reason: Mapped[str | None] = mapped_column(String(40), nullable=True)
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),

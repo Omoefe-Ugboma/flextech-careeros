@@ -82,6 +82,7 @@ from app.services.job_description.processing import (
     run_job_description_extraction,
 )
 from app.services.processing.claims import new_token, utc_now
+from app.services.processing.history import record_outcome
 
 
 logger = logging.getLogger(__name__)
@@ -311,6 +312,10 @@ def finalize(db: Session, candidate: AbandonedRecord, cutoff: datetime) -> bool:
     if stage.final_status == "extraction_failed":
         values["extracted_data"] = None  # never leave partial AI output
 
+    recorded = stage.model in (CVDocument, JobDescription)
+    if recorded:
+        values["processing_failure_reason"] = "processing_interrupted"
+
     statement = (
         update(stage.model)
         .where(*_exactly_as_read(candidate, cutoff))
@@ -320,6 +325,15 @@ def finalize(db: Session, candidate: AbandonedRecord, cutoff: datetime) -> bool:
 
     written = db.execute(statement).rowcount == 1
     db.commit()
+
+    if written and recorded:
+        record_outcome(
+            db,
+            stage.model,
+            candidate.record_id,
+            outcome=stage.final_status,
+            failure_reason="processing_interrupted",
+        )
 
     return written
 

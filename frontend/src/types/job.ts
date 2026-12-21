@@ -16,6 +16,7 @@ export interface Job {
   original_description: string;
   extracted_data: JobExtraction | null;
   processing_status: string;
+  processing_failure_reason?: string | null;
   visibility_status: string;
   created_at: string;
 }

@@ -59,3 +59,4 @@ __all__ = [
     "AIUsageEvent",
     "DocumentChunk",
 ]
+from app.models.extraction_attempt import ExtractionAttempt

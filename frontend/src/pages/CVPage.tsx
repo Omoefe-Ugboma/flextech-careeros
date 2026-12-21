@@ -3,11 +3,13 @@ import { Link } from "react-router-dom";
 
 import Icon from "../components/ui/Icon";
 import { Alert, Badge, Button, Card, EmptyState, Modal, PageHeader, PageSkeleton } from "../components/ui/primitives";
+import ExtractionRetry from "../components/processing/ExtractionRetry";
 import { useToast } from "../components/ui/toast-context";
 import type { Tone } from "../lib/format";
 import api from "../lib/api";
 import { deleteCV, downloadCV, errorMessage, getCandidateOrNull, listMyCVs } from "../lib/careerApi";
 import { formatDate } from "../lib/format";
+import { cvRetryStatus, retryCV } from "../lib/extractionRetry";
 import { useAsync } from "../lib/useAsync";
 import type { CVDocument } from "../types/cv";
 
@@ -104,7 +106,7 @@ export default function CVPage() {
       await loadDocuments();
       setSelectedId(response.data.id);
       if (response.data.processing_status === "processed") toast.show("CV uploaded and processed. Review the extracted information.");
-      else setError("Your CV was uploaded, but processing did not complete successfully. You can delete it and try another file.");
+      else setError("Your CV was uploaded, but processing did not complete. The reason is shown with the document below; you may be able to try again.");
     } catch (err) {
       setError(errorMessage(err, "CV upload failed. Please try again."));
     } finally {
@@ -311,11 +313,20 @@ export default function CVPage() {
                     </Alert>
                   )}
                   {(selected.processing_status === "failed" || selected.processing_status === "extraction_failed") && (
-                    <Alert tone="error" title="Processing failed">
-                      {selected.processing_status === "failed"
-                        ? "No text could be read from this file. Scanned images are not supported; upload a text-based PDF or DOCX."
-                        : "AI extraction did not complete. You can delete this document and upload it again."}
-                    </Alert>
+                    <ExtractionRetry
+                      key={selected.id}
+                      title={selected.processing_status === "failed" ? "The file could not be read" : "AI extraction failed"}
+                      reason={selected.processing_failure_reason}
+                      fallback="You can delete this document and upload a text-based PDF or DOCX."
+                      version={`${selected.id}-${selected.processing_status}-${selected.processing_failure_reason}`}
+                      loadStatus={(signal) => cvRetryStatus(selected.id, signal)}
+                      retry={async () => {
+                        const result = await retryCV(selected.id);
+                        await loadDocuments();
+                        if (result.processing_status === "processed") toast.show("Extraction succeeded. Review the extracted information.");
+                        else toast.show("Extraction failed again.", "error");
+                      }}
+                    />
                   )}
                 </div>
               </Card>
