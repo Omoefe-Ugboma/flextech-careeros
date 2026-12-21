@@ -324,3 +324,12 @@ def test_document_assistant(api, test_db, monkeypatch):
     check(evidence, types["JobEvidence"], "JobEvidence")
     check(evidence["requirements"], types["RequirementEvidence"], "RequirementEvidence")
     check([e for r in evidence["requirements"] for e in r["evidence"]], types["EvidenceItem"], "EvidenceItem")
+
+
+def test_every_audit_action_has_a_label_in_the_admin_audit_page():
+    """The admin audit page labels each action it may show. A new backend
+    action without a label would appear as a raw code to administrators."""
+    source = (FRONTEND / "lib" / "adminApi.ts").read_text(encoding="utf-8")
+    block = source.split("export const AUDIT_ACTIONS", 1)[1].split("};", 1)[0]
+    labelled = set(re.findall(r'"([a-z_]+\.[a-z_]+)":', block))
+    assert labelled == set(audit.AUDIT_ACTIONS)

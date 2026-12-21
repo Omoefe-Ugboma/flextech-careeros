@@ -201,6 +201,11 @@ export const AUDIT_ACTIONS: Record<string, string> = {
   "user.deletion_requested": "Account deletion requested",
   "user.deletion_cancelled": "Account deletion cancelled",
   "user.deletion_completed": "Account deleted",
+  "user.sessions_revoked": "Signed out of other devices",
+  "job.created": "Job posting created",
+  "job.updated": "Job posting edited",
+  "job.published": "Job posting published",
+  "job.archived": "Job posting archived",
 };
 
 export function auditActionLabel(action: string): string {

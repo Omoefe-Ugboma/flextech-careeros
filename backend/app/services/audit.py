@@ -37,6 +37,11 @@ AUDIT_ACTIONS = frozenset(
         "user.deletion_completed",
         # A user ending their own signed-in sessions.
         "user.sessions_revoked",
+        # Job postings (company admins and recruiters).
+        "job.created",
+        "job.updated",
+        "job.published",
+        "job.archived",
         # Organisation profile editing (Feature D).
         "organization.profile_updated",
         "organization.profile_change_requested",

@@ -20,7 +20,7 @@ from app.schemas.job_description import (
 from app.services.job_description.processing import (
     run_job_description_extraction,
 )
-from app.services import ai_usage
+from app.services import ai_usage, audit
 from app.services.processing.claims import new_claim_values
 from app.schemas.cv_document import RetryStatus
 from app.services.processing import retry as extraction_retry
@@ -82,6 +82,13 @@ def create_job_description(
         # Read before commit, so no transaction is reopened (and no
         # connection held) during the AI call.
         job_description_id = job_description.id
+        audit.record(
+            db,
+            "job.created",
+            actor_user_id=current_user.id,
+            organization_id=organization.id,
+            details={"job_description_id": job_description_id},
+        )
         db.commit()
 
     except Exception:
@@ -205,11 +212,28 @@ def update_job_description(
         and update_data["original_description"] != job_description.original_description
     )
 
+    # Field names only: the audit trail never copies job content.
+    changed_fields = sorted(field for field, value in update_data.items() if getattr(job_description, field) != value)
+    previous_status = job_description.visibility_status
+
     for field, value in update_data.items():
         setattr(job_description, field, value)
 
     # Every edit requires the company to publish the job again.
     job_description.visibility_status = "draft"
+
+    audit.record(
+        db,
+        "job.updated",
+        actor_user_id=current_user.id,
+        organization_id=organization_id,
+        details={
+            "job_description_id": job_description.id,
+            "changed_fields": changed_fields,
+            "previous_status": previous_status,
+            "description_changed": description_changed,
+        },
+    )
 
     # Re-extract AI requirements only when the description changes.
     # The edit claims processing with a NEW token, replacing any older
@@ -311,6 +335,13 @@ def publish_job_description(
 
     try:
         job_description.visibility_status = "published"
+        audit.record(
+            db,
+            "job.published",
+            actor_user_id=current_user.id,
+            organization_id=organization_id,
+            details={"job_description_id": job_description.id},
+        )
         db.commit()
         db.refresh(job_description)
 
@@ -361,6 +392,13 @@ def archive_job_description(
 
     try:
         job_description.visibility_status = "archived"
+        audit.record(
+            db,
+            "job.archived",
+            actor_user_id=current_user.id,
+            organization_id=organization_id,
+            details={"job_description_id": job_description.id},
+        )
         db.commit()
         db.refresh(job_description)
 
