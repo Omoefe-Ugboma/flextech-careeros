@@ -363,8 +363,14 @@ def test_run_candidate_job_match_saves_match_record(test_db):
     scoring = saved_match.match_results["scoring"]
 
     assert scoring["overall_score"] == 100.0
-    assert scoring["assessment_completeness"] == 70.0
-    assert scoring["status"] == "incomplete"
+    # v2 (Phase 3): completeness is measured against the criteria the job
+    # asks for. v1 reported 70% / "incomplete" because experience, which
+    # this job does not require, was counted as unassessed.
+    assert scoring["assessment_completeness"] == 100.0
+    assert scoring["status"] == "complete"
+    assert scoring["model_version"] == "v2"
+    assert scoring["fit"] == "strong"
+    assert scoring["mandatory_gaps"] == []
 
     # Verify individual criterion weights.
     assert scoring["criteria"]["skills"]["weight"] == 50.0
@@ -424,17 +430,25 @@ def test_run_candidate_job_match_calculates_partial_weighted_score(test_db):
 
     scoring = result["match_results"]["scoring"]
 
-    assert result["match_score"] == 46.43
-    assert scoring["overall_score"] == 46.43
-    assert scoring["assessment_completeness"] == 70.0
-    assert scoring["status"] == "incomplete"
+    # Regression (Phase 3, AI-1): v1 left the missing work history out of
+    # the score and reported 46.43 (12.5 + 20 out of 70). v2 counts the
+    # missing evidence as 0: (12.5 + 20 + 0) / 100.
+    assert result["match_score"] == 32.5
+    assert scoring["overall_score"] == 32.5
+    assert scoring["assessment_completeness"] == 100.0
+    assert scoring["status"] == "complete"
+    assert scoring["fit"] == "weak"
 
     assert scoring["criteria"]["skills"]["assessment"] == 25.0
+    assert scoring["criteria"]["skills"]["outcome"] == "partial_match"
     assert scoring["criteria"]["qualifications"]["status"] == "met"
-    assert scoring["criteria"]["experience"]["status"] == "unknown"
+    assert scoring["criteria"]["qualifications"]["outcome"] == "verified_match"
+    assert scoring["criteria"]["experience"]["outcome"] == "missing_evidence"
+    assert scoring["criteria"]["experience"]["weighted_score"] == 0.0
+    assert {gap["criterion"] for gap in scoring["mandatory_gaps"]} == {"skills", "experience"}
 
     saved_match = test_db.get(CandidateJobMatch, result["id"])
-    assert saved_match.match_score == 46.43
+    assert saved_match.match_score == 32.5
 
 
 def test_get_approved_cv_rejects_candidate_owned_by_another_user(

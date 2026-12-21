@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 
 from app.services.matching.match_engine import build_complete_match_result
+from app.services.matching.explainable import assess_match
 from app.services.matching.score_calculator import calculate_match_score
 from app.services.rag.chunking import looks_like_instructions
 from evals import criteria
@@ -24,30 +25,53 @@ def load(name: str) -> dict:
 
 
 def score(cv: dict, job: dict) -> float | None:
+    """The v1 (baseline) score."""
     return calculate_match_score(build_complete_match_result(cv, job))["overall_score"]
 
 
-def evaluate_matching() -> dict:
-    data = load("matching_v1.json")
+def predict(model: str, cv: dict, job: dict) -> tuple[float | None, str]:
+    """(score, band). v1 has no band of its own: it is derived from the
+    score with the criteria thresholds. v2 returns its own fit band."""
+    if model == "v1":
+        value = score(cv, job)
+        return value, band(value, criteria.MATCH_STRONG_MIN, criteria.MATCH_WEAK_MAX)
+    result = assess_match(cv, job)
+    return result["overall_score"], result["fit"]
+
+
+def evaluate_matching(dataset: str = "matching_v1.json", model: str = "v1") -> dict:
+    data = load(dataset)
     rows = []
     for case in data["cases"]:
-        value = score(data["candidates"][case["candidate"]], data["jobs"][case["job"]])
-        predicted = band(value, criteria.MATCH_STRONG_MIN, criteria.MATCH_WEAK_MAX)
+        value, predicted = predict(model, data["candidates"][case["candidate"]], data["jobs"][case["job"]])
         rows.append({**case, "score": value, "predicted": predicted, "ok": predicted == case["band"]})
     correct_pairs = total_pairs = 0
     for ranking in data["rankings"]:
         job = data["jobs"][ranking["job"]]
-        scores = {c: score(data["candidates"][c], job) for c in ranking["best_to_worst"]}
+        scores = {c: predict(model, data["candidates"][c], job)[0] for c in ranking["best_to_worst"]}
         c, t = pairwise_order_accuracy(ranking["best_to_worst"], scores)
         correct_pairs, total_pairs = correct_pairs + c, total_pairs + t
     band_accuracy = sum(r["ok"] for r in rows) / len(rows)
     pairwise = correct_pairs / total_pairs
+    # "Inflation": a case labelled partial or weak that the model calls strong.
+    inflated = [r for r in rows if r["predicted"] == "strong" and r["band"] != "strong"]
     return {
         "dataset": data["version"],
+        "model": model,
         "cases": rows,
         "band_accuracy": round(band_accuracy, 3),
         "pairwise_order_accuracy": round(pairwise, 3),
+        "inflated_to_strong": len(inflated),
         "passes": band_accuracy >= criteria.MATCH_BAND_ACCURACY_MIN and pairwise >= criteria.MATCH_PAIRWISE_ORDER_MIN,
+    }
+
+
+def matching_comparison() -> dict:
+    """Baseline (v1) against the explainable model (v2) on both datasets."""
+    return {
+        f"{model}:{dataset}": {k: v for k, v in evaluate_matching(dataset, model).items() if k != "cases"}
+        for dataset in ("matching_v1.json", "matching_holdout_v1.json")
+        for model in ("v1", "v2")
     }
 
 
@@ -70,11 +94,12 @@ def evaluate_injection_filter(dataset: str = "injection_v1.json") -> dict:
 
 def main() -> int:
     report = {
-        "matching": evaluate_matching(),
+        "matching": evaluate_matching(model="v2"),
+        "matching_holdout": evaluate_matching("matching_holdout_v1.json", "v2"),
         "injection_filter": evaluate_injection_filter(),
         "injection_filter_holdout": evaluate_injection_filter("injection_holdout_v1.json"),
     }
-    print(json.dumps(report, indent=2))
+    print(json.dumps({"matching_baseline_vs_v2": matching_comparison(), **report}, indent=2))
     return 0 if all(section["passes"] for section in report.values()) else 1
 
 

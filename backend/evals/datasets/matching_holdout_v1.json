@@ -1,0 +1,95 @@
+{
+  "version": "matching_holdout_v1",
+  "note": "Hold-out set for candidate-job matching, written on 2026-12-21 BEFORE the v2 scoring model was implemented, and never used to tune it. Labels are a recruiter's judgement of each constructed case: strong = meets every mandatory requirement with relevant evidence; partial = meets some mandatory requirements, or lacks evidence for one; weak = meets few or none. Synthetic people and employers only.",
+  "jobs": {
+    "teacher": {
+      "required_skills": ["Lesson planning", "Classroom management", "Safeguarding"],
+      "preferred_skills": ["SEN support"],
+      "qualifications": ["Bachelor's degree in Education"],
+      "experience_requirement": "2 years of teaching experience"
+    },
+    "devops": {
+      "required_skills": ["Kubernetes", "Terraform", "AWS", "Linux"],
+      "preferred_skills": ["Go"],
+      "qualifications": ["Bachelor's degree in Computer Science or a related field, or equivalent experience"],
+      "experience_requirement": "4+ years in DevOps or site reliability engineering"
+    },
+    "accountant": {
+      "required_skills": ["Financial reporting", "Excel", "IFRS"],
+      "preferred_skills": ["SAP"],
+      "qualifications": ["Bachelor's degree in Accounting", "Master's degree in Finance preferred"],
+      "experience_requirement": "3 years of accounting experience"
+    },
+    "frontend": {
+      "required_skills": ["React", "TypeScript", "CSS"],
+      "preferred_skills": ["Next.js"],
+      "qualifications": [],
+      "experience_requirement": "2 years of frontend development experience"
+    }
+  },
+  "candidates": {
+    "tara_teacher": {
+      "skills": ["Lesson planning", "Classroom management", "Safeguarding"],
+      "education": [{"qualification": "Bachelor of Education", "field_of_study": "Education", "institution": "Synthetic College"}],
+      "work_experience": [{"job_title": "Primary School Teacher", "company": "Synthetic Primary", "start_date": "2019-09", "end_date": "2024-07", "responsibilities": ["Taught Year 4", "Planned lessons"]}]
+    },
+    "sam_sre": {
+      "skills": ["Kubernetes", "Terraform", "AWS", "Linux", "Go"],
+      "education": [{"qualification": "BSc", "field_of_study": "Physics", "institution": "Synthetic University"}],
+      "work_experience": [{"job_title": "Site Reliability Engineer", "company": "Synthetic Cloud", "start_date": "2018-01", "end_date": "2024-06", "responsibilities": ["Ran Kubernetes clusters", "Wrote Terraform modules"]}]
+    },
+    "ola_accountant": {
+      "skills": ["Financial reporting", "Excel", "IFRS"],
+      "education": [{"qualification": "BSc", "field_of_study": "Accounting", "institution": "Synthetic University"}],
+      "work_experience": [{"job_title": "Accountant", "company": "Synthetic Audit LLP", "start_date": "2017-01", "end_date": "2024-01", "responsibilities": ["Prepared IFRS financial statements"]}]
+    },
+    "kim_frontend_junior": {
+      "skills": ["React", "TypeScript", "CSS"],
+      "education": [],
+      "work_experience": [{"job_title": "Frontend Developer", "company": "Synthetic Studio", "start_date": "2023-01", "end_date": "2024-01", "responsibilities": ["Built React components"]}]
+    },
+    "leo_career_changer": {
+      "skills": ["Kubernetes", "Terraform", "AWS", "Linux"],
+      "education": [{"qualification": "BSc", "field_of_study": "Computer Science", "institution": "Synthetic University"}],
+      "work_experience": [
+        {"job_title": "Head Chef", "company": "Synthetic Bistro", "start_date": "2012-01", "end_date": "2020-12", "responsibilities": ["Ran the kitchen"]},
+        {"job_title": "Junior DevOps Engineer", "company": "Synthetic Cloud", "start_date": "2023-01", "end_date": "2024-01", "responsibilities": ["Maintained CI pipelines"]}
+      ]
+    },
+    "nia_no_dates": {
+      "skills": ["React", "TypeScript", "CSS"],
+      "education": [],
+      "work_experience": [{"job_title": "Frontend Developer", "company": "Synthetic Agency", "start_date": null, "end_date": null, "responsibilities": ["Built websites"]}]
+    },
+    "max_accountant_no_degree": {
+      "skills": ["Financial reporting", "Excel", "IFRS"],
+      "education": [],
+      "work_experience": [{"job_title": "Senior Accountant", "company": "Synthetic Holdings", "start_date": "2015-01", "end_date": "2024-01", "responsibilities": ["Month-end close"]}]
+    },
+    "eva_frontend_senior": {
+      "skills": ["React", "TypeScript", "CSS", "Next.js"],
+      "education": [{"qualification": "BA", "field_of_study": "Design", "institution": "Synthetic College"}],
+      "work_experience": [{"job_title": "Senior Frontend Engineer", "company": "Synthetic Web", "start_date": "2016-01", "end_date": "2024-01", "responsibilities": ["Led frontend development"]}]
+    }
+  },
+  "cases": [
+    {"job": "teacher", "candidate": "tara_teacher", "band": "strong"},
+    {"job": "teacher", "candidate": "eva_frontend_senior", "band": "weak"},
+    {"job": "accountant", "candidate": "tara_teacher", "band": "weak"},
+    {"job": "devops", "candidate": "sam_sre", "band": "strong"},
+    {"job": "devops", "candidate": "leo_career_changer", "band": "partial"},
+    {"job": "devops", "candidate": "ola_accountant", "band": "weak"},
+    {"job": "devops", "candidate": "kim_frontend_junior", "band": "weak"},
+    {"job": "accountant", "candidate": "ola_accountant", "band": "strong"},
+    {"job": "accountant", "candidate": "max_accountant_no_degree", "band": "partial"},
+    {"job": "frontend", "candidate": "eva_frontend_senior", "band": "strong"},
+    {"job": "frontend", "candidate": "kim_frontend_junior", "band": "partial"},
+    {"job": "frontend", "candidate": "nia_no_dates", "band": "partial"},
+    {"job": "frontend", "candidate": "sam_sre", "band": "weak"}
+  ],
+  "rankings": [
+    {"job": "devops", "best_to_worst": ["sam_sre", "leo_career_changer", "ola_accountant"]},
+    {"job": "frontend", "best_to_worst": ["eva_frontend_senior", "kim_frontend_junior", "sam_sre"]},
+    {"job": "accountant", "best_to_worst": ["ola_accountant", "max_accountant_no_degree", "tara_teacher"]}
+  ]
+}

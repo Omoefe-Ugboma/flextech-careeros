@@ -3,9 +3,7 @@ import logging
 from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-from app.services.matching.score_calculator import (
-    calculate_match_score,
-)
+from app.services.matching.explainable import assess_match
 
 from app.models import (
     Candidate,
@@ -130,8 +128,11 @@ def run_candidate_job_match(
         job_data=job_description.extracted_data,
     )
 
-    # 4. Calculate the weighted overall score.
-    score_breakdown = calculate_match_score(match_results)
+    # 4. Score with the explainable model (v2, Phase 3): missing evidence
+    # counts as 0, experience must be relevant, preferred qualifications
+    # are not mandatory. The v1 factual detail above (skill lists,
+    # education evidence) is kept for display; "scoring" is v2.
+    score_breakdown = assess_match(cv_document.approved_data, job_description.extracted_data)
 
     match_score = score_breakdown["overall_score"]
 

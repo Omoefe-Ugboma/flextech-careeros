@@ -18,7 +18,16 @@ from evals.run import DATASETS, evaluate_injection_filter, evaluate_matching
 
 @pytest.fixture(scope="module")
 def matching():
+    """The v1 baseline on the development set (Phase 2)."""
     return evaluate_matching()
+
+
+@pytest.fixture(scope="module")
+def matching_v2():
+    return {
+        "dev": evaluate_matching("matching_v1.json", "v2"),
+        "holdout": evaluate_matching("matching_holdout_v1.json", "v2"),
+    }
 
 
 # --- Dataset integrity --------------------------------------------------------
@@ -56,12 +65,35 @@ def test_metric_helpers():
 
 @pytest.mark.xfail(
     strict=True,
-    reason="Known gaps (readiness report AI-1, AI-2): unknown criteria are left out of the score, and "
-    "experience counts years in any field.",
+    reason="Baseline v1 (kept for comparison; no longer used by the service): unknown criteria are left out "
+    "of the score, and experience counts years in any field (AI-1, AI-2).",
 )
 def test_matching_meets_its_acceptance_criteria(matching):
     assert matching["band_accuracy"] >= criteria.MATCH_BAND_ACCURACY_MIN
     assert matching["pairwise_order_accuracy"] >= criteria.MATCH_PAIRWISE_ORDER_MIN
+
+
+# --- Matching v2 (Phase 3): must meet the criteria on both datasets -------------
+
+
+@pytest.mark.parametrize("dataset", ["dev", "holdout"])
+def test_v2_matching_meets_its_acceptance_criteria(matching_v2, dataset):
+    report = matching_v2[dataset]
+    misses = [(c["job"], c["candidate"], c["band"], c["predicted"]) for c in report["cases"] if not c["ok"]]
+    assert report["band_accuracy"] >= criteria.MATCH_BAND_ACCURACY_MIN, misses
+    assert report["pairwise_order_accuracy"] >= criteria.MATCH_PAIRWISE_ORDER_MIN
+
+
+@pytest.mark.parametrize("dataset", ["dev", "holdout"])
+def test_v2_never_inflates_a_partial_or_weak_case_to_strong(matching_v2, dataset):
+    assert matching_v2[dataset]["inflated_to_strong"] == 0
+
+
+def test_v2_improves_on_the_baseline_holdout():
+    baseline = evaluate_matching("matching_holdout_v1.json", "v1")
+    v2 = evaluate_matching("matching_holdout_v1.json", "v2")
+    assert v2["band_accuracy"] > baseline["band_accuracy"]
+    assert v2["inflated_to_strong"] < baseline["inflated_to_strong"]
 
 
 # --- Matching: regression guards (hold today) ------------------------------------
