@@ -22,6 +22,7 @@ from app.models import Candidate, CandidateAccessAuditEvent, CandidateOrganizati
 from app.models.audit_event import AuditEvent
 from app.models.organization_invitation import OrganizationInvitation
 from app.models.organization_membership import OrganizationMembership
+from app.services.account_deletion import paused_candidate_ids
 from app.services.organizations.invitations import invitation_status
 
 router = APIRouter(prefix="/api/v1/organizations/{organization_id}", tags=["Organisation insights"])
@@ -155,6 +156,7 @@ def organization_insights(
             select(CandidateOrganizationAccess.candidate_id).where(
                 CandidateOrganizationAccess.organization_id == organization_id,
                 CandidateOrganizationAccess.access_status == "granted",
+                CandidateOrganizationAccess.candidate_id.not_in(paused_candidate_ids()),
             )
         )
     )

@@ -1,4 +1,4 @@
-"""The signed-in user's own account: personal data export."""
+"""The signed-in user's own account: data export and staged deletion."""
 
 from datetime import datetime, timezone
 
@@ -8,7 +8,8 @@ from sqlalchemy.orm import Session
 from app.api.dependencies.auth import get_current_user
 from app.core.database import get_db
 from app.models.user import User
-from app.services import account_export
+from app.schemas.account import DeletionRequest, DeletionStatus
+from app.services import account_deletion, account_export
 
 router = APIRouter(prefix="/api/v1/account", tags=["Account"])
 
@@ -43,3 +44,42 @@ def export_my_data(
             "X-Content-Type-Options": "nosniff",
         },
     )
+
+
+def _status(db: Session, user: User) -> DeletionStatus:
+    return DeletionStatus(**vars(account_deletion.status(db, user)))
+
+
+@router.get("/deletion", response_model=DeletionStatus)
+def deletion_status(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return _status(db, current_user)
+
+
+@router.post("/deletion", response_model=DeletionStatus)
+def request_deletion(
+    body: DeletionRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Schedule the caller's account for deletion after the grace period.
+    Signs the account out everywhere; reversible until the purge."""
+    try:
+        account_deletion.request_deletion(db, current_user, password=body.password, confirmation=body.confirmation)
+    except account_deletion.DeletionRefused as exc:
+        db.rollback()
+        code = status.HTTP_400_BAD_REQUEST if exc.reason in ("password", "confirmation") else status.HTTP_409_CONFLICT
+        raise HTTPException(status_code=code, detail=exc.message)
+    return _status(db, current_user)
+
+
+@router.delete("/deletion", response_model=DeletionStatus)
+def cancel_deletion(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    if not account_deletion.cancel_deletion(db, current_user):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Your account is not scheduled for deletion.")
+    return _status(db, current_user)

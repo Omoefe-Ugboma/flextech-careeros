@@ -9,6 +9,9 @@ import type { Tone } from "./format";
 
 export type AccessStatus = "pending" | "granted" | "rejected" | "revoked";
 export type Decision = "granted" | "rejected" | "revoked";
+// "paused": the candidate asked for their account to be deleted, so
+// nothing is shared (the organisation's view only).
+export type OrganizationAccessStatus = AccessStatus | "paused";
 
 export interface CandidateAccessRequest {
   id: number;
@@ -27,7 +30,7 @@ export interface OrganizationAccessRequest {
   candidate_id: number | null;
   candidate_name: string | null;
   candidate_headline: string | null;
-  access_status: AccessStatus;
+  access_status: OrganizationAccessStatus;
   requested_at: string;
   granted_at: string | null;
   revoked_at: string | null;
@@ -126,7 +129,8 @@ export const CANDIDATE_VIEW: Record<AccessStatus, { label: string; tone: Tone }>
   revoked: { label: "Sharing stopped", tone: "gray" },
 };
 
-export const ORGANIZATION_VIEW: Record<AccessStatus, { label: string; tone: Tone }> = {
+export const ORGANIZATION_VIEW: Record<OrganizationAccessStatus, { label: string; tone: Tone }> = {
+  paused: { label: "Not sharing at present", tone: "gray" },
   pending: { label: "Awaiting the candidate", tone: "amber" },
   granted: { label: "Access granted", tone: "green" },
   rejected: { label: "Declined", tone: "gray" },

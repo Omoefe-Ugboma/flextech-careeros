@@ -75,13 +75,15 @@ class CandidateAccessRequestForCandidate(CandidateAccessRequestRead):
 
 class OrganizationAccessRequestRead(BaseModel):
     """An organisation's view of one of its requests. The candidate is
-    identified only while access is granted."""
+    identified only while access is granted. "paused": the candidate
+    has asked for their account to be deleted, so nothing is shared
+    (their stored decision is unchanged while they can still cancel)."""
 
     id: int
     candidate_id: int | None
     candidate_name: str | None
     candidate_headline: str | None
-    access_status: Literal["pending", "granted", "rejected", "revoked"]
+    access_status: Literal["pending", "granted", "rejected", "revoked", "paused"]
     requested_at: datetime
     granted_at: datetime | None
     revoked_at: datetime | None

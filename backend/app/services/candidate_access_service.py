@@ -17,6 +17,18 @@ from app.models import (
 DUPLICATE_REQUEST_MESSAGE = "An active or pending access request already exists."
 
 
+def paused_candidate_ids():
+    from app.services.account_deletion import paused_candidate_ids as subquery
+
+    return subquery()
+
+
+def is_candidate_paused(db: Session, candidate_id: int) -> bool:
+    from app.services.account_deletion import is_candidate_paused as check
+
+    return check(db, candidate_id)
+
+
 def _lock_candidate_organization_pair(
     db: Session,
     candidate_id: int,
@@ -90,7 +102,8 @@ def create_candidate_access_request(
             )
         )
 
-        if candidate is None:
+        if candidate is None or is_candidate_paused(db, candidate.id):
+            # A candidate whose deletion is scheduled is not reachable.
             raise ValueError("Candidate not found.")
 
         if candidate.user_id is None:
@@ -304,6 +317,7 @@ def get_candidate_for_organization(
             Candidate.id == candidate_id,
             CandidateOrganizationAccess.organization_id == organization_id,
             CandidateOrganizationAccess.access_status == "granted",
+            Candidate.id.not_in(paused_candidate_ids()),
         )
     )
 
@@ -340,6 +354,7 @@ def get_approved_cvs_for_organization(
             CandidateOrganizationAccess.candidate_id == candidate_id,
             CandidateOrganizationAccess.organization_id == organization_id,
             CandidateOrganizationAccess.access_status == "granted",
+            CandidateOrganizationAccess.candidate_id.not_in(paused_candidate_ids()),
         )
         .order_by(CVDocument.created_at.desc())
     )
@@ -395,6 +410,7 @@ def request_access_by_email(
         .outerjoin(User, User.id == Candidate.user_id)
         .where(
             Candidate.user_id.is_not(None),
+            Candidate.id.not_in(paused_candidate_ids()),
             or_(func.lower(Candidate.email) == address, func.lower(User.email) == address),
         )
         .order_by(Candidate.id)
@@ -425,16 +441,22 @@ def list_organization_access_requests(db: Session, *, organization_id: int) -> l
         .where(CandidateOrganizationAccess.organization_id == organization_id)
         .order_by(CandidateOrganizationAccess.requested_at.desc(), CandidateOrganizationAccess.id.desc())
     ).all()
+    paused = set(db.scalars(paused_candidate_ids()))
     result = []
     for access, candidate, requester in rows:
-        granted = access.access_status == "granted"
+        # A candidate with a scheduled account deletion shows as "paused":
+        # not named, nothing viewable, and the stored consent unchanged.
+        is_paused = candidate.id in paused
+        granted = access.access_status == "granted" and not is_paused
         result.append(
             {
                 "id": access.id,
                 "candidate_id": candidate.id if granted else None,
                 "candidate_name": candidate.full_name if granted else None,
                 "candidate_headline": candidate.professional_headline if granted else None,
-                "access_status": access.access_status,
+                "access_status": "paused"
+                if is_paused and access.access_status in ("pending", "granted")
+                else access.access_status,
                 "requested_at": access.requested_at,
                 "granted_at": access.granted_at,
                 "revoked_at": access.revoked_at,

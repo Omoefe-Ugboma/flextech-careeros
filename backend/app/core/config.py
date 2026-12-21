@@ -185,6 +185,13 @@ class Settings(BaseSettings):
     # Feature E: the wait between a failed extraction attempt and a
     # user-requested retry (app.services.processing.retry).
     EXTRACTION_RETRY_COOLDOWN_SECONDS: int = Field(default=60, ge=0, le=3600)
+
+    # Account deletion (docs/privacy/retention-and-deletion-policy.md).
+    # A request waits this many days before the purge may erase it. The
+    # purge itself is locked: ACCOUNT_PURGE_ENABLED is refused unless
+    # APP_ENV=test, until the product owner approves the policy.
+    ACCOUNT_DELETION_GRACE_DAYS: int = Field(default=30, ge=1, le=365)
+    ACCOUNT_PURGE_ENABLED: bool = False
     PROCESSING_RECOVERY_SHUTDOWN_GRACE_SECONDS: float = Field(default=5.0, ge=0)
 
     # Authentication.
@@ -363,6 +370,14 @@ class Settings(BaseSettings):
     def check_test_only_switches(self):
         if self.APP_ENV != "test" and (self.AI_PROVIDER != "openai" or self.EMAIL_SINK_DIR):
             raise ValueError("AI_PROVIDER=fake and EMAIL_SINK_DIR are allowed only when APP_ENV=test.")
+        return self
+
+    @model_validator(mode="after")
+    def check_purge_locked(self):
+        if self.ACCOUNT_PURGE_ENABLED and self.APP_ENV != "test":
+            raise ValueError(
+                "ACCOUNT_PURGE_ENABLED is allowed only when APP_ENV=test until the retention policy is approved."
+            )
         return self
 
     @model_validator(mode="after")

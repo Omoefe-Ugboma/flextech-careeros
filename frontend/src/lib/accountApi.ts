@@ -23,3 +23,34 @@ export async function downloadMyData(): Promise<string> {
   window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
   return filename;
 }
+
+// ---- Account deletion (staged; see docs/privacy/retention-and-deletion-policy.md)
+
+export const DELETION_PHRASE = "DELETE MY ACCOUNT";
+
+export interface DeletionStatus {
+  status: "none" | "scheduled";
+  requested_at: string | null;
+  scheduled_for: string | null;
+  grace_days: number;
+  can_request: boolean;
+  // Why a request is not possible: "platform_admin" or "sole_company_admin".
+  blocked_reason: string | null;
+}
+
+export async function getDeletionStatus(signal?: AbortSignal): Promise<DeletionStatus> {
+  return (await api.get<DeletionStatus>("/api/v1/account/deletion", { signal })).data;
+}
+
+export async function requestDeletion(password: string, confirmation: string): Promise<DeletionStatus> {
+  return (await api.post<DeletionStatus>("/api/v1/account/deletion", { password, confirmation })).data;
+}
+
+export async function cancelDeletion(): Promise<DeletionStatus> {
+  return (await api.delete<DeletionStatus>("/api/v1/account/deletion")).data;
+}
+
+export const DELETION_BLOCKED: Record<string, string> = {
+  platform_admin: "Platform administrator accounts cannot be deleted here. Ask an operator to remove your platform access first.",
+  sole_company_admin: "You are the only administrator of an organisation. Invite another administrator before deleting your account.",
+};

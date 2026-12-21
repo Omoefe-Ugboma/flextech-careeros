@@ -188,9 +188,12 @@ def organization_history(
         .where(CandidateAccessAuditEvent.organization_id_snapshot == organization_id)
     )
     rows, total = _page(db, _filtered(statement, event_type, since, until), limit, offset)
+    from app.services.account_deletion import paused_candidate_ids
+
+    paused = set(db.scalars(paused_candidate_ids()))
     items = []
     for event, access_id, access_status, candidate_name, actor in rows:
-        sharing = access_status == "granted"
+        sharing = access_status == "granted" and event.candidate_id_snapshot not in paused
         reference = f"Request #{access_id}" if access_id else "Request (removed)"
         candidate_label = candidate_name if sharing and candidate_name else f"Candidate not sharing ({reference})"
         if event.event_type in {"granted", "rejected", "revoked"}:

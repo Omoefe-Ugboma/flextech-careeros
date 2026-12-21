@@ -133,6 +133,10 @@ BODIES = {
         "files": {"file": ("cv.pdf", b"%PDF-1.4 synthetic", "application/pdf")}
     },
     ("PATCH", "/api/v1/organizations/{organization_id}/profile"): {"json": {"description": "Synthetic profile text."}},
+    # A wrong password: the matrix must never actually schedule a deletion.
+    ("POST", "/api/v1/account/deletion"): {
+        "json": {"password": "not-the-password", "confirmation": "DELETE MY ACCOUNT"}
+    },
 }
 # Routes whose owner is not called here (their success path starts
 # document processing); the owner's use is covered by test_candidates.
@@ -213,6 +217,9 @@ MATRIX = [
     route("PATCH", "/candidate-access/requests/{access_request_id}/decision", CANDIDATE),
     route("GET", "/candidate-access/history/mine", CANDIDATE),
     route("GET", "/account/export", SIGNED_IN),
+    route("GET", "/account/deletion", SIGNED_IN),
+    route("POST", "/account/deletion", SIGNED_IN),
+    route("DELETE", "/account/deletion", SIGNED_IN),
     route("GET", "/candidate-job-matches", CANDIDATE),
     route("POST", "/candidate-job-matches", CANDIDATE),
     route("GET", "/me/skill-gap", CANDIDATE),

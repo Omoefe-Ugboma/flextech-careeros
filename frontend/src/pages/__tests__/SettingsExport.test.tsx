@@ -7,6 +7,10 @@ import SettingsPage from "../SettingsPage";
 import { mockApi, renderPage } from "../../test/render";
 
 const prefs = { status: 200, data: { application_updates: true, interview_reminders: true, job_matches: true } };
+const deletion = {
+  status: 200,
+  data: { status: "none", requested_at: null, scheduled_for: null, grace_days: 30, can_request: true, blocked_reason: null },
+};
 
 describe("Settings: download my data", () => {
   beforeEach(() => {
@@ -19,6 +23,7 @@ describe("Settings: download my data", () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     const server = mockApi({
       "GET /api/v1/me/preferences/notifications": prefs,
+      "GET /api/v1/account/deletion": deletion,
       "GET /api/v1/account/export": {
         status: 200,
         data: new Blob(["zip"]),
@@ -35,6 +40,7 @@ describe("Settings: download my data", () => {
   it("explains the hourly limit", async () => {
     mockApi({
       "GET /api/v1/me/preferences/notifications": prefs,
+      "GET /api/v1/account/deletion": deletion,
       "GET /api/v1/account/export": { status: 429, data: { detail: "limit" } },
     });
     renderPage(<SettingsPage />);
@@ -46,6 +52,7 @@ describe("Settings: download my data", () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     mockApi({
       "GET /api/v1/me/preferences/notifications": prefs,
+      "GET /api/v1/account/deletion": deletion,
       "GET /api/v1/account/export": { status: 500, data: { detail: "boom" } },
     });
     renderPage(<SettingsPage />);

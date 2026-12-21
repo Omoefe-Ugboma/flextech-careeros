@@ -32,6 +32,9 @@ AUDIT_ACTIONS = frozenset(
         "platform_admin.revoked",
         # Personal data rights.
         "user.data_exported",
+        "user.deletion_requested",
+        "user.deletion_cancelled",
+        "user.deletion_completed",
         # Organisation profile editing (Feature D).
         "organization.profile_updated",
         "organization.profile_change_requested",
