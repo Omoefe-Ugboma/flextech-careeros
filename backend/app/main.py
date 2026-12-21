@@ -26,6 +26,7 @@ from app.api.admin import router as admin_router
 from app.api.job_applications import router as job_applications_router
 from app.api.workspace import router as workspace_router
 from app.api.organization_members import router as organization_members_router
+from app.api.organization_profile import router as organization_profile_router
 from app.api.invitations import router as invitations_router
 from app.api.organization_insights import router as organization_insights_router
 from app.api.assistant import router as assistant_router
@@ -115,6 +116,7 @@ app.include_router(interview_preparations_router)
 app.include_router(career_router)
 app.include_router(workspace_router)
 app.include_router(organization_members_router)
+app.include_router(organization_profile_router)
 app.include_router(invitations_router)
 app.include_router(organization_insights_router)
 app.include_router(assistant_router)

@@ -69,7 +69,8 @@ describe("audit presentation", () => {
       "membership.activated", "membership.revoked", "user.registered_by_invitation",
       "organization.approved", "organization.rejected", "organization.suspended", "organization.reactivated",
       "user.suspended", "user.reactivated", "platform_admin.granted", "platform_admin.revoked",
-      "user.data_exported",
+      "user.data_exported", "organization.profile_updated", "organization.profile_change_requested",
+      "organization.profile_change_withdrawn", "organization.profile_change_reviewed",
     ];
     expect(Object.keys(AUDIT_ACTIONS).sort()).toEqual([...backend].sort());
     expect(auditActionLabel("something.new")).toBe("something.new");

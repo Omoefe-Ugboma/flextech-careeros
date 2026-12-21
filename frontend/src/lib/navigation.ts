@@ -52,6 +52,7 @@ const DASHBOARD_ONLY: NavSection = {
 const JOB_POSTINGS: NavItem = { to: "/employer/jobs", label: "Job postings", icon: "building" };
 const CANDIDATES: NavItem = { to: "/employer/candidates", label: "Candidates", icon: "user" };
 const TEAM: NavItem = { to: "/organisation/team", label: "Team & invitations", icon: "shield" };
+const ORG_PROFILE: NavItem = { to: "/organisation/profile", label: "Organisation profile", icon: "building" };
 
 const PLATFORM: NavSection = {
   label: "Platform",
@@ -79,7 +80,7 @@ export function navigationFor(workspace: Workspace | null, workspaceFailed: bool
   const showEmployer = workspaceFailed || (roles !== null && isEmployerUser(roles));
   const sections: NavSection[] = showSeeker ? [...SEEKER_SECTIONS] : [DASHBOARD_ONLY];
   if (showEmployer) {
-    sections.push({ label: "Employer", items: roles && canManageTeam(roles) ? [JOB_POSTINGS, CANDIDATES, TEAM] : [JOB_POSTINGS, CANDIDATES] });
+    sections.push({ label: "Employer", items: roles && canManageTeam(roles) ? [JOB_POSTINGS, CANDIDATES, TEAM, ORG_PROFILE] : [JOB_POSTINGS, CANDIDATES, ORG_PROFILE] });
   }
   if (roles?.isPlatformAdmin) sections.push(PLATFORM);
   return { sections, showSeeker, showEmployer };

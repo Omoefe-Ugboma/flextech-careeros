@@ -33,6 +33,7 @@ const ProfilePage = lazy(() => import("./pages/ProfilePage"));
 const SettingsPage = lazy(() => import("./pages/SettingsPage"));
 const SkillGapPage = lazy(() => import("./pages/SkillGapPage"));
 const TeamPage = lazy(() => import("./pages/TeamPage"));
+const OrganisationProfilePage = lazy(() => import("./pages/OrganisationProfilePage"));
 const EmployerCandidatesPage = lazy(() => import("./pages/EmployerCandidatesPage"));
 const SharingPage = lazy(() => import("./pages/SharingPage"));
 const AdminOverviewPage = lazy(() => import("./pages/admin/AdminOverviewPage"));
@@ -113,6 +114,7 @@ export default function App() {
           <Route path="/employer/jobs" element={<EmployerJobsPage />} />
           <Route path="/employer/candidates" element={<RoleGate allow={isEmployerUser}><EmployerCandidatesPage /></RoleGate>} />
           <Route path="/organisation/team" element={<RoleGate allow={canManageTeam}><TeamPage /></RoleGate>} />
+          <Route path="/organisation/profile" element={<RoleGate allow={isEmployerUser}><OrganisationProfilePage /></RoleGate>} />
           <Route element={<RoleGate allow={(r) => r.isPlatformAdmin}><Outlet /></RoleGate>}>
             <Route path="/admin" element={<AdminOverviewPage />} />
             <Route path="/admin/organisations" element={<AdminOrganisationsPage />} />

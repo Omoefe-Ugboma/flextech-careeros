@@ -11,6 +11,8 @@ from app.models.organization_membership import OrganizationMembership
 from app.models.user import User
 from app.schemas.platform_admin import Confirmation, ConfirmationWithReason
 from app.schemas.consent_history import PlatformConsentHistory
+from app.schemas.organization_profile import AdminProfileChange
+from app.services.organizations import profile as profile_service
 from app.services import consent_history
 from app.services import platform_admin as service
 
@@ -314,6 +316,54 @@ def list_audit_events(
         limit=limit,
     )
     return {"events": events, "next_before_id": events[-1]["id"] if len(events) == limit else None}
+
+
+@router.get("/organization-profile-changes", response_model=list[AdminProfileChange])
+def list_profile_changes(
+    status_filter: Literal["pending", "approved", "rejected", "superseded", "withdrawn", "all"] = Query(
+        "pending", alias="status"
+    ),
+    current_user: User = Depends(require_platform_admin),
+    db: Session = Depends(get_db),
+):
+    """Requested changes to organisations' names and websites (default:
+    awaiting review), oldest first."""
+    return profile_service.list_changes(db, None if status_filter == "all" else status_filter)
+
+
+def _review(db: Session, change_id: int, actor: User, *, approve: bool, reason: str | None) -> dict:
+    try:
+        change = profile_service.review(db, change_id, actor, approve=approve, reason=reason)
+        db.commit()
+    except profile_service.NotFound:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found.")
+    except profile_service.Conflict as conflict:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(conflict))
+    return {"id": change.id, "status": change.status, "organization_id": change.organization_id}
+
+
+@router.post("/organization-profile-changes/{change_id}/approve")
+def approve_profile_change(
+    change_id: int,
+    body: Confirmation,
+    current_user: User = Depends(require_platform_admin),
+    db: Session = Depends(get_db),
+):
+    """Apply a requested name or website change (confirmation required)."""
+    return _review(db, change_id, current_user, approve=True, reason=body.reason)
+
+
+@router.post("/organization-profile-changes/{change_id}/reject")
+def reject_profile_change(
+    change_id: int,
+    body: ConfirmationWithReason,
+    current_user: User = Depends(require_platform_admin),
+    db: Session = Depends(get_db),
+):
+    """Refuse a requested change; the reason is shown to the company admin."""
+    return _review(db, change_id, current_user, approve=False, reason=body.reason)
 
 
 @router.get("/consent-events", response_model=PlatformConsentHistory)

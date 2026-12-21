@@ -16,6 +16,7 @@ import {
 import { formatDate } from "../../lib/format";
 import { useAsync } from "../../lib/useAsync";
 import ConfirmActionModal from "./ConfirmActionModal";
+import ProfileChangeReview from "./ProfileChangeReview";
 
 const FILTERS: (OrganizationStatus | "all")[] = ["pending", "approved", "suspended", "rejected", "all"];
 
@@ -117,6 +118,8 @@ export default function AdminOrganisationsPage() {
           );
         })
       )}
+
+      <ProfileChangeReview />
 
       {pending && (
         <ConfirmActionModal

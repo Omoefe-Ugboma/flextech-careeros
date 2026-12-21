@@ -112,6 +112,7 @@ def world(test_db):
         "event_id": 9999,
         "preparation_id": 9999,
         "invitation_id": 9999,
+        "change_id": 9999,
     }
     return headers, ids
 
@@ -131,6 +132,7 @@ BODIES = {
     ("POST", "/api/v1/candidates/{candidate_id}/cv"): {
         "files": {"file": ("cv.pdf", b"%PDF-1.4 synthetic", "application/pdf")}
     },
+    ("PATCH", "/api/v1/organizations/{organization_id}/profile"): {"json": {"description": "Synthetic profile text."}},
 }
 # Routes whose owner is not called here (their success path starts
 # document processing); the owner's use is covered by test_candidates.
@@ -268,6 +270,7 @@ MATRIX = [
     route("POST", "/candidate-access/requests/by-email", ORG_A_MEMBERS),
     route("GET", "/candidate-access/requests", ORG_A_MEMBERS),
     route("GET", "/organizations/{organization_id}/insights", ORG_A_MEMBERS),
+    route("GET", "/organizations/{organization_id}/profile", ORG_A_MEMBERS),
     route("GET", "/candidate-access/candidates/{candidate_id}", ORG_A_MEMBERS),
     route("GET", "/candidate-access/candidates/{candidate_id}/cvs", ORG_A_MEMBERS),
     route("GET", "/candidate-access/candidates/{candidate_id}/evidence", ORG_A_MEMBERS),
@@ -281,6 +284,8 @@ MATRIX = [
             ("POST", "/invitations/{invitation_id}/revoke"),
             ("GET", "/members"),
             ("POST", "/members/{user_id}/revoke"),
+            ("PATCH", "/profile"),
+            ("DELETE", "/profile/pending-change"),
         )
     ],
     # Platform administrators only.
@@ -297,6 +302,9 @@ MATRIX = [
             ("POST", "/users/{user_id}/suspend"),
             ("POST", "/users/{user_id}/reactivate"),
             ("GET", "/audit-events"),
+            ("GET", "/organization-profile-changes"),
+            ("POST", "/organization-profile-changes/{change_id}/approve"),
+            ("POST", "/organization-profile-changes/{change_id}/reject"),
             ("GET", "/consent-events"),
             ("GET", "/metrics"),
         )

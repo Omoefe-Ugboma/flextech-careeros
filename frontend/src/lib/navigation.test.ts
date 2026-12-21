@@ -26,11 +26,11 @@ describe("navigationFor", () => {
 
   it("company admin: job postings and team", () => {
     expect(sections(ws([], [org()]))).toEqual(["Workspace", "Employer"]);
-    expect(links(ws([], [org()]))).toEqual(["/dashboard", "/employer/jobs", "/employer/candidates", "/organisation/team"]);
+    expect(links(ws([], [org()]))).toEqual(["/dashboard", "/employer/jobs", "/employer/candidates", "/organisation/team", "/organisation/profile"]);
   });
 
   it("recruiter: job postings, no team", () => {
-    expect(links(ws([], [org({ role: "recruiter" })]))).toEqual(["/dashboard", "/employer/jobs", "/employer/candidates"]);
+    expect(links(ws([], [org({ role: "recruiter" })]))).toEqual(["/dashboard", "/employer/jobs", "/employer/candidates", "/organisation/profile"]);
     expect(links(ws([], [org({ role: "recruiter" })]))).not.toContain("/assistant");
   });
 

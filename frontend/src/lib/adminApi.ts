@@ -194,6 +194,10 @@ export const AUDIT_ACTIONS: Record<string, string> = {
   "platform_admin.granted": "Platform admin access granted",
   "platform_admin.revoked": "Platform admin access removed",
   "user.data_exported": "Personal data exported",
+  "organization.profile_updated": "Organisation details updated",
+  "organization.profile_change_requested": "Organisation name or website change requested",
+  "organization.profile_change_withdrawn": "Organisation change withdrawn",
+  "organization.profile_change_reviewed": "Organisation change reviewed",
 };
 
 export function auditActionLabel(action: string): string {

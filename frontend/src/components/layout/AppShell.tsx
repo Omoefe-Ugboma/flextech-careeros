@@ -26,6 +26,7 @@ const TITLES: [string, string][] = [
   ["/sharing", "Profile sharing"],
   ["/employer/candidates", "Candidates"],
   ["/employer", "Employer"],
+  ["/organisation/profile", "Organisation profile"],
   ["/organisation", "Organisation"],
   ["/admin/organisations", "Organisations"],
   ["/admin/users", "Users"],

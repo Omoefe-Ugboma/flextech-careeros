@@ -60,3 +60,4 @@ __all__ = [
     "DocumentChunk",
 ]
 from app.models.extraction_attempt import ExtractionAttempt
+from app.models.organization_profile_change import OrganizationProfileChange
