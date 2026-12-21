@@ -47,6 +47,11 @@ describe("passwords", () => {
 });
 
 describe("registrationErrorMessage", () => {
+  it("shows the rate-limit answer (429) from the API", () => {
+    const detail = "Too many registration attempts. Please try again later.";
+    expect(registrationErrorMessage(httpError(429, { detail }), "fallback")).toBe(detail);
+  });
+
   it("shows the API's reason for a refused password", () => {
     const detail = "This password is too common or too easy to guess. Choose a longer phrase of several unrelated words.";
     expect(registrationErrorMessage(httpError(400, { detail }), "fallback")).toBe(detail);

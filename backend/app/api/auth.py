@@ -54,7 +54,7 @@ from app.services.auth.login import (
     EmailNotVerifiedError,
     equalise_password_check,
 )
-from app.services.auth import login_throttle
+from app.services.auth import login_throttle, registration_throttle
 from app.services.auth.password_policy import password_problem
 from app.services.auth import refresh as refresh_service
 from app.services.auth.refresh import (
@@ -179,6 +179,19 @@ def _email_status_for_duplicate(notice, logger_operation: str) -> bool:
         return False
 
 
+def _throttle_registration(request: Request, db: Session) -> None:
+    """Count this public registration attempt, or refuse it (429)."""
+    try:
+        registration_throttle.check_and_record(db, login_throttle.client_key(request))
+    except registration_throttle.RegistrationThrottled as throttled:
+        logger.warning("Registration refused: rate limit reached")
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many registration attempts. Please try again later.",
+            headers={"Retry-After": str(throttled.retry_after_seconds)},
+        )
+
+
 @router.post(
     "/register",
     response_model=RegistrationAccepted,
@@ -186,11 +199,13 @@ def _email_status_for_duplicate(notice, logger_operation: str) -> bool:
 )
 def register(
     user_data: UserRegister,
+    request: Request,
     db: Session = Depends(get_db),
 ):
     """Public candidate registration. The answer is the same whether or
     not the address already has an account; if it has, nothing is
     created and the owner is told by email instead."""
+    _throttle_registration(request, db)
     _refuse_weak_password(user_data.password, str(user_data.email))
 
     try:
@@ -229,6 +244,7 @@ def register(
 )
 def register_company_endpoint(
     company_data: CompanyRegister,
+    request: Request,
     db: Session = Depends(get_db),
 ):
     """Public organisation registration: creates the organisation
@@ -236,6 +252,7 @@ def register_company_endpoint(
     membership, email to verify). The answer is the same when the
     administrator or organisation email is already registered; nothing
     is created then, and that address's owner is told by email."""
+    _throttle_registration(request, db)
     _refuse_weak_password(company_data.password, str(company_data.admin_email))
 
     try:

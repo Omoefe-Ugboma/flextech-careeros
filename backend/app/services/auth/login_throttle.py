@@ -23,6 +23,7 @@ exceed the account limit.
 
 import hashlib
 import hmac
+import ipaddress
 from datetime import datetime, timedelta, timezone
 
 from fastapi import Request
@@ -68,13 +69,24 @@ def account_key(email: str) -> str:
     return _keyed_hash("account", email.strip().lower())
 
 
-def client_key(request: Request) -> str | None:
-    """The keyed hash of the client address, or None when no trusted
-    proxy header is configured (or the request lacks it)."""
+def client_address(request: Request) -> str | None:
+    """The client address from the trusted proxy header, normalised, or
+    None when no header is configured, the request lacks it, or it is not
+    exactly one IP address. A list (as in X-Forwarded-For) is refused: the
+    header must be one the proxy sets to a single address."""
     header = settings.CLIENT_IP_HEADER
     if not header:
         return None
-    address = (request.headers.get(header) or "").strip()
+    raw = (request.headers.get(header) or "").strip()
+    try:
+        return str(ipaddress.ip_address(raw)) if raw else None
+    except ValueError:
+        return None
+
+
+def client_key(request: Request) -> str | None:
+    """The keyed hash of the client address (see client_address)."""
+    address = client_address(request)
     return _keyed_hash("client", address) if address else None
 
 

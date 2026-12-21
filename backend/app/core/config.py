@@ -239,6 +239,13 @@ class Settings(BaseSettings):
     # new registration; the owner is emailed instead, at most once per
     # this many minutes, so the notice cannot flood their inbox (Phase 3).
     REGISTRATION_NOTICE_COOLDOWN_MINUTES: int = Field(default=60, ge=1, le=10080)
+    # Public registration rate limit (Phase 3; services/auth/
+    # registration_throttle.py). Every attempt counts, duplicates too.
+    # Per client address only when CLIENT_IP_HEADER is set; the global
+    # cap always applies. Proposed defaults: the owner confirms them.
+    REGISTRATION_WINDOW_MINUTES: int = Field(default=60, ge=1, le=1440)
+    REGISTRATION_MAX_PER_CLIENT: int = Field(default=10, ge=1, le=1000)
+    REGISTRATION_MAX_GLOBAL: int = Field(default=300, ge=10, le=100000)
     # Recruiter invitations (Phase 4): how long a link stays valid, and
     # how many invitations one organisation may send in 24 hours.
     INVITATION_EXPIRE_HOURS: int = Field(default=72, ge=1, le=336)
