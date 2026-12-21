@@ -156,13 +156,18 @@ def call(client, method, path, headers, organization_id, template=None):
 
 
 def route(method, path, allowed):
-    return (method, "/api/v1" + path if path.startswith("/") and path not in ("/", "/health") else path, allowed)
+    return (
+        method,
+        "/api/v1" + path if path.startswith("/") and path not in ("/", "/health", "/health/ready") else path,
+        allowed,
+    )
 
 
 MATRIX = [
     # Public: no account needed.
     route("GET", "/", EVERYONE),
     route("GET", "/health", EVERYONE),
+    route("GET", "/health/ready", EVERYONE),
     *[
         route("POST", "/auth/" + p, EVERYONE)
         for p in (
