@@ -331,7 +331,20 @@ def test_prompt_treats_documents_as_data():
     assert "Never invent" in answering.SYSTEM_PROMPT
 
 
-def test_each_question_is_counted_and_limited(client, world, fake_embedder, fake_answer, monkeypatch):
+@pytest.fixture
+def ai_configured(monkeypatch):
+    """A configured (fake) key, so the usage limits apply as in production.
+
+    ai_usage.reserve() records nothing while no key is configured, so
+    without this the result depended on the developer's backend/.env.
+    No request can leave: no_real_provider blocks the real client and
+    the embedder and generation are faked.
+    """
+    from app.core.config import settings
+    monkeypatch.setattr(settings, "OPENAI_API_KEY", "test-key-not-real")
+
+
+def test_each_question_is_counted_and_limited(client, world, fake_embedder, fake_answer, ai_configured, monkeypatch):
     from app.core.config import settings
     monkeypatch.setattr(settings, "AI_DAILY_LIMIT_DOCUMENT_QUESTION", 1)
     assert ask(client, world).status_code == 200
