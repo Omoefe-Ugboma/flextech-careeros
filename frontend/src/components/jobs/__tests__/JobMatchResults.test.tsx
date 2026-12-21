@@ -2,7 +2,7 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { CandidateJobMatchResponse } from "../../../types/job";
+import type { CandidateJobMatchResponse, MatchScoring } from "../../../types/job";
 import JobMatchResults from "../JobMatchResults";
 
 function match(scoring: unknown, score: number | null): CandidateJobMatchResponse {
@@ -12,7 +12,8 @@ function match(scoring: unknown, score: number | null): CandidateJobMatchRespons
     cv_document_id: 3,
     job_description_id: 4,
     match_score: score,
-    match_results: { scoring, skills: {}, qualifications: {}, experience: {} },
+    // Deliberately loose: the component must cope with any saved shape.
+    match_results: { scoring: scoring as MatchScoring, skills: {}, qualifications: {}, experience: {} },
     created_at: "2026-12-21T10:00:00Z",
   };
 }
