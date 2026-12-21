@@ -65,12 +65,15 @@ def _aware(value: datetime) -> datetime:
 
 
 def published_jobs_count(db: Session) -> int:
-    return db.scalar(
-        select(func.count(JobDescription.id)).where(
-            JobDescription.visibility_status == "published",
-            JobDescription.processing_status == "processed",
+    return (
+        db.scalar(
+            select(func.count(JobDescription.id)).where(
+                JobDescription.visibility_status == "published",
+                JobDescription.processing_status == "processed",
+            )
         )
-    ) or 0
+        or 0
+    )
 
 
 def latest_matches(db: Session, candidate: Candidate) -> list[tuple[CandidateJobMatch, JobDescription]]:
@@ -134,11 +137,7 @@ def latest_tracking_stages(db: Session, application_ids: Iterable[int]) -> dict[
 
 
 def _applications(db: Session, candidate: Candidate) -> list[JobApplication]:
-    return list(
-        db.scalars(
-            select(JobApplication).where(JobApplication.candidate_id == candidate.id)
-        )
-    )
+    return list(db.scalars(select(JobApplication).where(JobApplication.candidate_id == candidate.id)))
 
 
 def _cvs(db: Session, candidate: Candidate) -> list[CVDocument]:
@@ -182,9 +181,7 @@ def build_dashboard(db: Session, user: User, candidate: Candidate | None) -> Das
 
     cvs = _cvs(db, candidate)
     approved = [cv for cv in cvs if cv.review_status == "approved"]
-    awaiting_review = [
-        cv for cv in cvs if cv.processing_status == "processed" and cv.review_status == "pending_review"
-    ]
+    awaiting_review = [cv for cv in cvs if cv.processing_status == "processed" and cv.review_status == "pending_review"]
     processing = [cv for cv in cvs if cv.processing_status in PROCESSING_CV]
     failed = [cv for cv in cvs if cv.processing_status in FAILED_CV]
     has_active = any(cv.is_active and cv.review_status == "approved" for cv in cvs)
@@ -196,16 +193,15 @@ def build_dashboard(db: Session, user: User, candidate: Candidate | None) -> Das
     applications = _applications(db, candidate)
     status_counts = Counter(app.status for app in applications)
     app_awaiting = [
-        app
-        for app in applications
-        if app.status == "draft" and app.processing_status == "generated" and app.content
+        app for app in applications if app.status == "draft" and app.processing_status == "generated" and app.content
     ]
     stages = latest_tracking_stages(db, [a.id for a in applications if a.status == "approved"])
     stage_counts = Counter(stages.values())
 
-    preps = db.scalar(
-        select(func.count(InterviewPreparation.id)).where(InterviewPreparation.candidate_id == candidate.id)
-    ) or 0
+    preps = (
+        db.scalar(select(func.count(InterviewPreparation.id)).where(InterviewPreparation.candidate_id == candidate.id))
+        or 0
+    )
 
     missing = Counter()
     for match, _job in matches:
@@ -228,58 +224,85 @@ def build_dashboard(db: Session, user: User, candidate: Candidate | None) -> Das
 
     actions: list[NextAction] = []
     if completeness < 80:
-        actions.append(NextAction(
-            key="complete_profile", title="Complete your profile",
-            description=f"Your profile is {completeness}% complete. Add skills, experience and preferences.",
-            href="/profile",
-        ))
+        actions.append(
+            NextAction(
+                key="complete_profile",
+                title="Complete your profile",
+                description=f"Your profile is {completeness}% complete. Add skills, experience and preferences.",
+                href="/profile",
+            )
+        )
     if not cvs:
-        actions.append(NextAction(
-            key="upload_cv", title="Upload your CV",
-            description="Upload a PDF or DOCX CV so CareerOS can extract your experience and skills.",
-            href="/cv",
-        ))
+        actions.append(
+            NextAction(
+                key="upload_cv",
+                title="Upload your CV",
+                description="Upload a PDF or DOCX CV so CareerOS can extract your experience and skills.",
+                href="/cv",
+            )
+        )
     if awaiting_review:
-        actions.append(NextAction(
-            key="review_cv", title="Review your extracted CV",
-            description=f"{len(awaiting_review)} CV{'s are' if len(awaiting_review) != 1 else ' is'} ready for your review and approval.",
-            href="/cv",
-        ))
+        actions.append(
+            NextAction(
+                key="review_cv",
+                title="Review your extracted CV",
+                description=f"{len(awaiting_review)} CV{'s are' if len(awaiting_review) != 1 else ' is'} ready for your review and approval.",
+                href="/cv",
+            )
+        )
     if approved and not has_active:
-        actions.append(NextAction(
-            key="activate_cv", title="Choose an active CV",
-            description="Select which approved CV CareerOS should use for matching and applications.",
-            href="/cv",
-        ))
+        actions.append(
+            NextAction(
+                key="activate_cv",
+                title="Choose an active CV",
+                description="Select which approved CV CareerOS should use for matching and applications.",
+                href="/cv",
+            )
+        )
     if has_active and not matches and available:
-        actions.append(NextAction(
-            key="match_jobs", title="Match your CV against jobs",
-            description=f"{available} published job{'s' if available != 1 else ''} available to match against.",
-            href="/jobs",
-        ))
+        actions.append(
+            NextAction(
+                key="match_jobs",
+                title="Match your CV against jobs",
+                description=f"{available} published job{'s' if available != 1 else ''} available to match against.",
+                href="/jobs",
+            )
+        )
     if app_awaiting:
-        actions.append(NextAction(
-            key="review_applications", title="Review prepared applications",
-            description=f"{len(app_awaiting)} application{'s are' if len(app_awaiting) != 1 else ' is'} waiting for your review.",
-            href="/applications",
-        ))
+        actions.append(
+            NextAction(
+                key="review_applications",
+                title="Review prepared applications",
+                description=f"{len(app_awaiting)} application{'s are' if len(app_awaiting) != 1 else ' is'} waiting for your review.",
+                href="/applications",
+            )
+        )
     if stage_counts.get("interview") and not preps:
-        actions.append(NextAction(
-            key="prepare_interview", title="Prepare for your interview",
-            description="Generate questions grounded in your CV and the job's requirements.",
-            href="/interviews",
-        ))
+        actions.append(
+            NextAction(
+                key="prepare_interview",
+                title="Prepare for your interview",
+                description="Generate questions grounded in your CV and the job's requirements.",
+                href="/interviews",
+            )
+        )
 
     return Dashboard(
         has_profile=True,
         full_name=candidate.full_name,
         profile_completeness=completeness,
         cvs=DashboardCVs(
-            total=len(cvs), approved=len(approved), awaiting_review=len(awaiting_review),
-            processing=len(processing), failed=len(failed), has_active=has_active,
+            total=len(cvs),
+            approved=len(approved),
+            awaiting_review=len(awaiting_review),
+            processing=len(processing),
+            failed=len(failed),
+            has_active=has_active,
         ),
         jobs=DashboardJobs(
-            available=available, saved=saved, matched=len(matches),
+            available=available,
+            saved=saved,
+            matched=len(matches),
             average_match=round(sum(scores) / len(scores), 1) if scores else None,
             best_match=max(scores) if scores else None,
         ),
@@ -292,8 +315,10 @@ def build_dashboard(db: Session, user: User, candidate: Candidate | None) -> Das
         interview_preparations=preps,
         recent_documents=[
             RecentDocument(
-                id=cv.id, original_filename=cv.original_filename,
-                processing_status=cv.processing_status, review_status=cv.review_status,
+                id=cv.id,
+                original_filename=cv.original_filename,
+                processing_status=cv.processing_status,
+                review_status=cv.review_status,
                 created_at=cv.created_at,
             )
             for cv in cvs[:5]
@@ -334,16 +359,27 @@ def build_activity(db: Session, candidate: Candidate | None, limit: int = 30) ->
     items: list[ActivityItem] = []
 
     for cv in _cvs(db, candidate)[:limit]:
-        items.append(ActivityItem(
-            id=f"cv-{cv.id}-uploaded", kind="cv", title="CV uploaded",
-            detail=cv.original_filename, href="/cv", occurred_at=_aware(cv.created_at),
-        ))
+        items.append(
+            ActivityItem(
+                id=f"cv-{cv.id}-uploaded",
+                kind="cv",
+                title="CV uploaded",
+                detail=cv.original_filename,
+                href="/cv",
+                occurred_at=_aware(cv.created_at),
+            )
+        )
         if cv.reviewed_at and cv.review_status in {"approved", "rejected"}:
-            items.append(ActivityItem(
-                id=f"cv-{cv.id}-{cv.review_status}", kind="cv",
-                title="CV approved" if cv.review_status == "approved" else "CV rejected",
-                detail=cv.original_filename, href="/cv", occurred_at=_aware(cv.reviewed_at),
-            ))
+            items.append(
+                ActivityItem(
+                    id=f"cv-{cv.id}-{cv.review_status}",
+                    kind="cv",
+                    title="CV approved" if cv.review_status == "approved" else "CV rejected",
+                    detail=cv.original_filename,
+                    href="/cv",
+                    occurred_at=_aware(cv.reviewed_at),
+                )
+            )
 
     applications = {app.id: app for app in _applications(db, candidate)}
     if applications:
@@ -362,13 +398,16 @@ def build_activity(db: Session, candidate: Candidate | None, limit: int = 30) ->
         )
         for event in events:
             app = applications.get(event.application_id)
-            items.append(ActivityItem(
-                id=f"app-event-{event.id}", kind="application",
-                title=EVENT_TITLES.get(event.event_type, event.event_type.replace("_", " ").capitalize()),
-                detail=job_titles.get(app.job_description_id) if app else None,
-                href=f"/applications/{event.application_id}",
-                occurred_at=_aware(event.occurred_at),
-            ))
+            items.append(
+                ActivityItem(
+                    id=f"app-event-{event.id}",
+                    kind="application",
+                    title=EVENT_TITLES.get(event.event_type, event.event_type.replace("_", " ").capitalize()),
+                    detail=job_titles.get(app.job_description_id) if app else None,
+                    href=f"/applications/{event.application_id}",
+                    occurred_at=_aware(event.occurred_at),
+                )
+            )
         tracking = db.scalars(
             select(ApplicationTrackingEvent)
             .where(ApplicationTrackingEvent.application_id.in_(list(applications)))
@@ -377,19 +416,29 @@ def build_activity(db: Session, candidate: Candidate | None, limit: int = 30) ->
         )
         for event in tracking:
             app = applications.get(event.application_id)
-            items.append(ActivityItem(
-                id=f"tracking-{event.id}", kind="tracking", title=STAGE_TITLES.get(event.stage, event.stage),
-                detail=job_titles.get(app.job_description_id) if app else None,
-                href=f"/applications/{event.application_id}",
-                occurred_at=_aware(event.created_at),
-            ))
+            items.append(
+                ActivityItem(
+                    id=f"tracking-{event.id}",
+                    kind="tracking",
+                    title=STAGE_TITLES.get(event.stage, event.stage),
+                    detail=job_titles.get(app.job_description_id) if app else None,
+                    href=f"/applications/{event.application_id}",
+                    occurred_at=_aware(event.created_at),
+                )
+            )
 
     for match, job in latest_matches(db, candidate)[:limit]:
         score = f" ({match.match_score:.0f}%)" if match.match_score is not None else ""
-        items.append(ActivityItem(
-            id=f"match-{match.id}", kind="match", title=f"Matched against a job{score}",
-            detail=job.job_title, href="/jobs", occurred_at=_aware(match.created_at),
-        ))
+        items.append(
+            ActivityItem(
+                id=f"match-{match.id}",
+                kind="match",
+                title=f"Matched against a job{score}",
+                detail=job.job_title,
+                href="/jobs",
+                occurred_at=_aware(match.created_at),
+            )
+        )
 
     for prep in db.scalars(
         select(InterviewPreparation)
@@ -397,10 +446,16 @@ def build_activity(db: Session, candidate: Candidate | None, limit: int = 30) ->
         .order_by(InterviewPreparation.created_at.desc())
         .limit(limit)
     ):
-        items.append(ActivityItem(
-            id=f"interview-{prep.id}", kind="interview", title="Interview preparation created",
-            detail=prep.job_title, href=f"/interviews/{prep.id}", occurred_at=_aware(prep.created_at),
-        ))
+        items.append(
+            ActivityItem(
+                id=f"interview-{prep.id}",
+                kind="interview",
+                title="Interview preparation created",
+                detail=prep.job_title,
+                href=f"/interviews/{prep.id}",
+                occurred_at=_aware(prep.created_at),
+            )
+        )
 
     items.sort(key=lambda item: item.occurred_at, reverse=True)
     return items[:limit]
@@ -427,7 +482,9 @@ def notification_settings(pref: UserPreference | None) -> NotificationPreference
         return NotificationPreferences()
 
 
-def build_notifications(db: Session, user: User, candidate: Candidate | None, today: date | None = None) -> NotificationList:
+def build_notifications(
+    db: Session, user: User, candidate: Candidate | None, today: date | None = None
+) -> NotificationList:
     if candidate is None:
         return NotificationList(unread_count=0, items=[])
 
@@ -438,20 +495,53 @@ def build_notifications(db: Session, user: User, candidate: Candidate | None, to
 
     items: list[Notification] = []
 
-    def add(item_id: str, kind: str, title: str, detail: str | None, href: str | None, when: datetime, level: str, always_unread: bool = False) -> None:
+    def add(
+        item_id: str,
+        kind: str,
+        title: str,
+        detail: str | None,
+        href: str | None,
+        when: datetime,
+        level: str,
+        always_unread: bool = False,
+    ) -> None:
         when = _aware(when)
         unread = always_unread or read_at is None or when > read_at
-        items.append(Notification(
-            id=item_id, kind=kind, title=title, detail=detail, href=href,
-            occurred_at=when, unread=unread, level=level,
-        ))
+        items.append(
+            Notification(
+                id=item_id,
+                kind=kind,
+                title=title,
+                detail=detail,
+                href=href,
+                occurred_at=when,
+                unread=unread,
+                level=level,
+            )
+        )
 
     if settings.processing_updates:
         for cv in _cvs(db, candidate)[:20]:
             if cv.processing_status == "processed" and cv.review_status == "pending_review":
-                add(f"cv-{cv.id}-ready", "cv", "CV ready for review", cv.original_filename, "/cv", cv.created_at, "success")
+                add(
+                    f"cv-{cv.id}-ready",
+                    "cv",
+                    "CV ready for review",
+                    cv.original_filename,
+                    "/cv",
+                    cv.created_at,
+                    "success",
+                )
             elif cv.processing_status in FAILED_CV:
-                add(f"cv-{cv.id}-failed", "cv", "CV processing failed", cv.original_filename, "/cv", cv.created_at, "error")
+                add(
+                    f"cv-{cv.id}-failed",
+                    "cv",
+                    "CV processing failed",
+                    cv.original_filename,
+                    "/cv",
+                    cv.created_at,
+                    "error",
+                )
 
     applications = {app.id: app for app in _applications(db, candidate)}
     if applications and settings.application_updates:
@@ -473,10 +563,12 @@ def build_notifications(db: Session, user: User, candidate: Candidate | None, to
         ):
             app = applications.get(event.application_id)
             add(
-                f"app-event-{event.id}", "application",
+                f"app-event-{event.id}",
+                "application",
                 EVENT_TITLES.get(event.event_type, event.event_type),
                 titles.get(app.job_description_id) if app else None,
-                f"/applications/{event.application_id}", event.occurred_at,
+                f"/applications/{event.application_id}",
+                event.occurred_at,
                 NOTIFY_EVENTS[event.event_type],
             )
 
@@ -491,9 +583,14 @@ def build_notifications(db: Session, user: User, candidate: Candidate | None, to
         ):
             when = datetime.combine(event.follow_up_on, datetime.min.time(), tzinfo=timezone.utc)
             add(
-                f"follow-up-{event.id}", "reminder", "Follow-up due",
+                f"follow-up-{event.id}",
+                "reminder",
+                "Follow-up due",
                 event.note[:120] if event.note else None,
-                f"/applications/{event.application_id}", when, "warning", always_unread=True,
+                f"/applications/{event.application_id}",
+                when,
+                "warning",
+                always_unread=True,
             )
 
     items.sort(key=lambda item: item.occurred_at, reverse=True)
@@ -553,9 +650,15 @@ def build_analytics(db: Session, candidate: Candidate | None, days: int, today: 
     if candidate is None:
         empty = _series([], start, end, weekly)
         return Analytics(
-            days=days, cv_uploads=empty, matches_run=empty, applications_created=empty,
-            application_status=[], application_stages=[], match_score_bands=[],
-            interview_readiness=[], totals={},
+            days=days,
+            cv_uploads=empty,
+            matches_run=empty,
+            applications_created=empty,
+            application_status=[],
+            application_stages=[],
+            match_score_bands=[],
+            interview_readiness=[],
+            totals={},
         )
 
     since = datetime.combine(start, datetime.min.time(), tzinfo=timezone.utc)
@@ -604,8 +707,12 @@ def build_analytics(db: Session, candidate: Candidate | None, days: int, today: 
         applications_created=_series(app_dates, start, end, weekly),
         application_status=[CountByKey(key=k, count=status_counts.get(k, 0)) for k in APPLICATION_STATUSES],
         application_stages=[CountByKey(key=k, count=stages.get(k, 0)) for k in TRACKING_ORDER],
-        match_score_bands=[CountByKey(key=k, count=bands.get(k, 0)) for k in ("75-100", "50-74", "25-49", "0-24", "unscored")],
-        interview_readiness=[CountByKey(key=k, count=readiness.get(k, 0)) for k in ("ready", "practising", "not_started")],
+        match_score_bands=[
+            CountByKey(key=k, count=bands.get(k, 0)) for k in ("75-100", "50-74", "25-49", "0-24", "unscored")
+        ],
+        interview_readiness=[
+            CountByKey(key=k, count=readiness.get(k, 0)) for k in ("ready", "practising", "not_started")
+        ],
         totals={
             "cv_uploads": len(cv_dates),
             "matches_run": len(match_dates),
@@ -620,9 +727,7 @@ def build_analytics(db: Session, candidate: Candidate | None, days: int, today: 
 def build_skill_gap(db: Session, candidate: Candidate) -> SkillGap:
     skills = candidate_skills(db, candidate)
     details = load_details(candidate)
-    saved_ids = set(
-        db.scalars(select(SavedJob.job_description_id).where(SavedJob.candidate_id == candidate.id))
-    )
+    saved_ids = set(db.scalars(select(SavedJob.job_description_id).where(SavedJob.candidate_id == candidate.id)))
 
     required = Counter()
     preferred = Counter()
@@ -644,18 +749,27 @@ def build_skill_gap(db: Session, candidate: Candidate) -> SkillGap:
             titles.setdefault(skill, []).append(job.job_title)
         for skill in matched:
             strengths[skill] += 1
-        jobs.append(SkillGapJob(
-            job_description_id=job.id, job_title=job.job_title, company_name=job.company_name,
-            score=match.match_score, required_coverage=result.get("required_skill_coverage"),
-            matched_skills=matched, missing_required=missing_required,
-            missing_preferred=missing_preferred, saved=job.id in saved_ids,
-        ))
+        jobs.append(
+            SkillGapJob(
+                job_description_id=job.id,
+                job_title=job.job_title,
+                company_name=job.company_name,
+                score=match.match_score,
+                required_coverage=result.get("required_skill_coverage"),
+                matched_skills=matched,
+                missing_required=missing_required,
+                missing_preferred=missing_preferred,
+                saved=job.id in saved_ids,
+            )
+        )
 
     all_missing = set(required) | set(preferred)
     missing_items = sorted(
         (
             SkillGapItem(
-                skill=skill, jobs_requiring=required.get(skill, 0), jobs_preferring=preferred.get(skill, 0),
+                skill=skill,
+                jobs_requiring=required.get(skill, 0),
+                jobs_preferring=preferred.get(skill, 0),
                 job_titles=sorted(set(titles.get(skill, [])))[:5],
             )
             for skill in all_missing
@@ -666,7 +780,9 @@ def build_skill_gap(db: Session, candidate: Candidate) -> SkillGap:
     recommendations: list[str] = []
     total = len(matches)
     if not skills:
-        recommendations.append("Approve a CV or add skills to your profile so CareerOS can compare them with job requirements.")
+        recommendations.append(
+            "Approve a CV or add skills to your profile so CareerOS can compare them with job requirements."
+        )
     if total == 0:
         recommendations.append("Match your CV against jobs on the Jobs page to see which skills employers ask for.")
     for item in missing_items[:3]:

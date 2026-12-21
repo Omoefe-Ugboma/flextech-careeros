@@ -63,6 +63,7 @@ def test_simultaneous_reservations_never_exceed_the_limit(pg, monkeypatch, conte
                         outcomes.append((uid, "refused"))
             except BaseException as exc:  # reported to the test
                 errors.append(exc)
+
         return run
 
     # One request from another user joins the race: never blocked or refused.
@@ -80,9 +81,7 @@ def test_simultaneous_reservations_never_exceed_the_limit(pg, monkeypatch, conte
     assert mine.count("refused") == contenders - limit
     assert [o for uid, o in outcomes if uid == other_user] == ["reserved"]
     with pg() as db:
-        stored = db.scalar(
-            select(func.count()).select_from(AIUsageEvent).where(AIUsageEvent.user_id == user_id)
-        )
+        stored = db.scalar(select(func.count()).select_from(AIUsageEvent).where(AIUsageEvent.user_id == user_id))
     assert stored == limit
 
 

@@ -34,25 +34,38 @@ def audit(test_db):
     test_db.add(user)
     test_db.flush()
     application = JobApplication(
-        candidate_id=1, cv_document_id=1, job_description_id=1, status="approved",
-        cv_snapshot={}, job_snapshot={}, job_snapshot_hash="0" * 64,
+        candidate_id=1,
+        cv_document_id=1,
+        job_description_id=1,
+        status="approved",
+        cv_snapshot={},
+        job_snapshot={},
+        job_snapshot_hash="0" * 64,
     )
     test_db.add(application)
     test_db.flush()
     approval = JobApplicationApproval(
-        application_id=application.id, actor_user_id=user.id,
-        application_id_snapshot=application.id, actor_user_id_snapshot=user.id,
-        content_version=1, approved_content={"cover_letter": "Synthetic"}, content_hash="a" * 64,
+        application_id=application.id,
+        actor_user_id=user.id,
+        application_id_snapshot=application.id,
+        actor_user_id_snapshot=user.id,
+        content_version=1,
+        approved_content={"cover_letter": "Synthetic"},
+        content_hash="a" * 64,
     )
     event = JobApplicationEvent(
-        application_id=application.id, actor_user_id=user.id,
-        application_id_snapshot=application.id, actor_user_id_snapshot=user.id,
-        event_type="approved", previous_status="draft", new_status="approved", details={"n": 1},
+        application_id=application.id,
+        actor_user_id=user.id,
+        application_id_snapshot=application.id,
+        actor_user_id_snapshot=user.id,
+        event_type="approved",
+        previous_status="draft",
+        new_status="approved",
+        details={"n": 1},
     )
     test_db.add_all([approval, event])
     test_db.commit()
-    return {"db": test_db, "user": user.id, "application": application.id,
-            "approval": approval.id, "event": event.id}
+    return {"db": test_db, "user": user.id, "application": application.id, "approval": approval.id, "event": event.id}
 
 
 def refused(db, sql, **params):
@@ -83,6 +96,7 @@ def other_value(column, current):
 
 # --- AC-9: every column is protected ---------------------------------------------
 
+
 @pytest.mark.parametrize("column", [c.name for c in APPROVALS.columns])
 def test_update_of_each_approval_column_is_refused(audit, column):
     db = audit["db"]
@@ -101,12 +115,15 @@ def test_update_of_each_event_column_is_refused(audit, column):
     assert dict(row(db, "job_application_events", audit["event"])) == before
 
 
-@pytest.mark.parametrize("table, column", [
-    ("job_application_approvals", "application_id"),
-    ("job_application_approvals", "actor_user_id"),
-    ("job_application_events", "application_id"),
-    ("job_application_events", "actor_user_id"),
-])
+@pytest.mark.parametrize(
+    "table, column",
+    [
+        ("job_application_approvals", "application_id"),
+        ("job_application_approvals", "actor_user_id"),
+        ("job_application_events", "application_id"),
+        ("job_application_events", "actor_user_id"),
+    ],
+)
 def test_nulling_a_reference_while_its_row_exists_is_refused(audit, table, column):
     db = audit["db"]
     row_id = audit["approval"] if table.endswith("approvals") else audit["event"]
@@ -114,6 +131,7 @@ def test_nulling_a_reference_while_its_row_exists_is_refused(audit, table, colum
 
 
 # --- AC-10: no-op updates ----------------------------------------------------------
+
 
 def test_no_op_updates_are_refused(audit):
     db = audit["db"]
@@ -123,6 +141,7 @@ def test_no_op_updates_are_refused(audit):
 
 # --- AC-11 / AC-12: deletes ----------------------------------------------------------
 
+
 def test_deleting_an_approval_whose_application_exists_is_refused(audit):
     refused(audit["db"], "DELETE FROM job_application_approvals WHERE id = :i", i=audit["approval"])
 
@@ -130,8 +149,13 @@ def test_deleting_an_approval_whose_application_exists_is_refused(audit):
 def test_deleting_an_orphaned_approval_is_refused(audit):
     db = audit["db"]
     orphan = JobApplicationApproval(
-        application_id=None, actor_user_id=None, application_id_snapshot=77, actor_user_id_snapshot=88,
-        content_version=1, approved_content={"cover_letter": "Legacy"}, content_hash="b" * 64,
+        application_id=None,
+        actor_user_id=None,
+        application_id_snapshot=77,
+        actor_user_id_snapshot=88,
+        content_version=1,
+        approved_content={"cover_letter": "Legacy"},
+        content_hash="b" * 64,
     )
     db.add(orphan)
     db.commit()
@@ -153,6 +177,7 @@ def test_deleting_all_approvals_is_refused(audit):
 
 # --- AC-13 (D2): NULL-ing is permitted only once the referenced row is gone -------------
 
+
 def test_application_reference_can_be_nulled_only_after_the_application_is_deleted(audit):
     db = audit["db"]
     refused(db, "UPDATE job_application_events SET application_id = NULL WHERE id = :i", i=audit["event"])
@@ -160,16 +185,18 @@ def test_application_reference_can_be_nulled_only_after_the_application_is_delet
     allowed(db, "DELETE FROM job_applications WHERE id = :a", a=audit["application"])
 
     # NULL-ing together with any other change is still refused.
-    refused(db, "UPDATE job_application_events SET application_id = NULL, event_type = 'x' WHERE id = :i",
-            i=audit["event"])
+    refused(
+        db, "UPDATE job_application_events SET application_id = NULL, event_type = 'x' WHERE id = :i", i=audit["event"]
+    )
     # Pointing it somewhere else is refused.
     refused(db, "UPDATE job_application_events SET application_id = 999 WHERE id = :i", i=audit["event"])
     before = dict(row(db, "job_application_events", audit["event"]))
     allowed(db, "UPDATE job_application_events SET application_id = NULL WHERE id = :i", i=audit["event"])
     after = dict(row(db, "job_application_events", audit["event"]))
     assert after["application_id"] is None
-    assert {k: v for k, v in after.items() if k != "application_id"} == \
-        {k: v for k, v in before.items() if k != "application_id"}
+    assert {k: v for k, v in after.items() if k != "application_id"} == {
+        k: v for k, v in before.items() if k != "application_id"
+    }
 
     # The approval may now be deleted (what the cascade does on PostgreSQL).
     allowed(db, "DELETE FROM job_application_approvals WHERE id = :i", i=audit["approval"])
@@ -182,8 +209,11 @@ def test_actor_reference_can_be_nulled_only_after_the_user_is_deleted(audit):
 
     allowed(db, "DELETE FROM users WHERE id = :u", u=audit["user"])
 
-    refused(db, "UPDATE job_application_approvals SET actor_user_id = NULL, content_version = 9 WHERE id = :i",
-            i=audit["approval"])
+    refused(
+        db,
+        "UPDATE job_application_approvals SET actor_user_id = NULL, content_version = 9 WHERE id = :i",
+        i=audit["approval"],
+    )
     allowed(db, "UPDATE job_application_approvals SET actor_user_id = NULL WHERE id = :i", i=audit["approval"])
     allowed(db, "UPDATE job_application_events SET actor_user_id = NULL WHERE id = :i", i=audit["event"])
     assert row(db, "job_application_approvals", audit["approval"])["actor_user_id"] is None
@@ -196,16 +226,18 @@ def test_both_event_references_can_be_nulled_together_once_both_are_gone(audit):
     db = audit["db"]
     allowed(db, "DELETE FROM job_applications WHERE id = :a", a=audit["application"])
     allowed(db, "DELETE FROM users WHERE id = :u", u=audit["user"])
-    allowed(db, "UPDATE job_application_events SET application_id = NULL, actor_user_id = NULL WHERE id = :i",
-            i=audit["event"])
+    allowed(
+        db,
+        "UPDATE job_application_events SET application_id = NULL, actor_user_id = NULL WHERE id = :i",
+        i=audit["event"],
+    )
 
 
 # --- AC-15: the triggers cover every model column ----------------------------------------
 
+
 def test_stored_triggers_cover_every_model_column(test_db):
-    stored = dict(test_db.execute(text(
-        "SELECT name, sql FROM sqlite_master WHERE type = 'trigger'"
-    )).all())
+    stored = dict(test_db.execute(text("SELECT name, sql FROM sqlite_master WHERE type = 'trigger'")).all())
     assert set(SQLITE_TRIGGERS) <= set(stored)
 
     for trigger, table, nullable in (

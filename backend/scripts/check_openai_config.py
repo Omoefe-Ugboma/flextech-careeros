@@ -98,7 +98,8 @@ def live_check() -> list[str]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[1])
     parser.add_argument(
-        "--live", action="store_true",
+        "--live",
+        action="store_true",
         help="make ONE small paid OpenAI call (synthetic text)",
     )
     args = parser.parse_args(argv)

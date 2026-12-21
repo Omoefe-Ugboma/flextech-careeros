@@ -54,6 +54,7 @@ def verification_email_template(
     </html>
     """
 
+
 def password_reset_email_template(
     recipient_name: str,
     reset_url: str,
@@ -108,6 +109,7 @@ def password_reset_email_template(
     </body>
     </html>
     """
+
 
 def registration_notice_email_template(
     recipient_name: str,

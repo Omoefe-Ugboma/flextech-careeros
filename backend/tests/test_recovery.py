@@ -97,9 +97,7 @@ def set_columns(db: Session, model, record_id: int, **values) -> None:
 
 
 def run_pass(db: Session, stop_event=None):
-    return run_recovery_pass(
-        session_factory=lambda: other_session(db), stop_event=stop_event
-    )
+    return run_recovery_pass(session_factory=lambda: other_session(db), stop_event=stop_event)
 
 
 # ---------------------------------------------------------------------
@@ -112,15 +110,13 @@ def owner(test_db):
     """A candidate and a company to own synthetic records."""
     from app.models.user import User
 
-    user = User(email="owner@example.com", hashed_password="x",
-                is_active=True, is_verified=True)
+    user = User(email="owner@example.com", hashed_password="x", is_active=True, is_verified=True)
     test_db.add(user)
     test_db.flush()
-    candidate = Candidate(user_id=user.id, full_name="Test Candidate",
-                          email="candidate@example.com")
-    organization = Organization(name="Example Company",
-                                company_email="company@example.com",
-                                is_active=True, is_verified=True)
+    candidate = Candidate(user_id=user.id, full_name="Test Candidate", email="candidate@example.com")
+    organization = Organization(
+        name="Example Company", company_email="company@example.com", is_active=True, is_verified=True
+    )
     test_db.add_all([candidate, organization])
     test_db.commit()
     return SimpleNamespace(candidate_id=candidate.id, organization_id=organization.id)
@@ -128,8 +124,9 @@ def owner(test_db):
 
 @pytest.fixture
 def make_cv(test_db, owner, tmp_path):
-    def build(status="uploaded", *, token="auto", started_at="expired",
-              attempts=1, created_at=None, text=None, data=None):
+    def build(
+        status="uploaded", *, token="auto", started_at="expired", attempts=1, created_at=None, text=None, data=None
+    ):
         path = tmp_path / f"cv_{new_token()}.pdf"
         path.write_bytes(b"%PDF-1.4 synthetic")
         values = dict(
@@ -158,8 +155,9 @@ def make_cv(test_db, owner, tmp_path):
 
 @pytest.fixture
 def make_job(test_db, owner):
-    def build(status="pending", *, token="auto", started_at="expired",
-              attempts=1, created_at=None, description=JOB_TEXT):
+    def build(
+        status="pending", *, token="auto", started_at="expired", attempts=1, created_at=None, description=JOB_TEXT
+    ):
         values = dict(
             organization_id=owner.organization_id,
             job_title="Developer",
@@ -211,8 +209,7 @@ def parser(monkeypatch):
 
 @pytest.fixture
 def job_ai(monkeypatch):
-    fake = FakeAI(lambda text: JobDescriptionExtraction(
-        required_skills=["Python" if "Python" in text else "Go"]))
+    fake = FakeAI(lambda text: JobDescriptionExtraction(required_skills=["Python" if "Python" in text else "Go"]))
     monkeypatch.setattr(job_processing, "extract_job_requirements", fake)
     return fake
 
@@ -229,20 +226,23 @@ def record(candidate_id, stage, token, attempts, started_at=None):
 @pytest.fixture
 def candidate_upload(client, test_db, authenticated_client, monkeypatch, tmp_path):
     user, headers = authenticated_client()
-    candidate = Candidate(user_id=user.id, full_name="Test Candidate",
-                          email="candidate@example.com")
+    candidate = Candidate(user_id=user.id, full_name="Test Candidate", email="candidate@example.com")
     test_db.add(candidate)
     test_db.commit()
 
     stored = tmp_path / "synthetic.pdf"
     stored.write_bytes(b"%PDF-1.4 synthetic")
-    monkeypatch.setattr(candidates_api, "save_cv_file", lambda file: {
-        "original_filename": "synthetic.pdf",
-        "stored_filename": "synthetic_unique.pdf",
-        "file_path": str(stored),
-        "file_type": "pdf",
-        "file_size": 18,
-    })
+    monkeypatch.setattr(
+        candidates_api,
+        "save_cv_file",
+        lambda file: {
+            "original_filename": "synthetic.pdf",
+            "stored_filename": "synthetic_unique.pdf",
+            "file_path": str(stored),
+            "file_type": "pdf",
+            "file_size": 18,
+        },
+    )
 
     def do_upload():
         return client.post(
@@ -261,8 +261,12 @@ def test_upload_is_claimed_at_insert_as_attempt_1(candidate_upload, test_db, cv_
         # The record exists only once committed; it must already be claimed.
         with other_session(test_db) as s:
             row = s.query(CVDocument).one()
-            seen.update(token=row.processing_token, attempts=row.processing_attempts,
-                        started=row.processing_started_at, status=row.processing_status)
+            seen.update(
+                token=row.processing_token,
+                attempts=row.processing_attempts,
+                started=row.processing_started_at,
+                status=row.processing_status,
+            )
         return CV_TEXT
 
     monkeypatch.setattr(cv_processing, "extract_cv_text", parse)
@@ -283,18 +287,26 @@ def test_upload_is_claimed_at_insert_as_attempt_1(candidate_upload, test_db, cv_
 @pytest.fixture
 def company(client, test_db, authenticated_client):
     user, headers = authenticated_client(email="admin@example.com")
-    organization = Organization(name="Example Company", company_email="company@example.com",
-                                is_active=True, is_verified=True)
+    organization = Organization(
+        name="Example Company", company_email="company@example.com", is_active=True, is_verified=True
+    )
     test_db.add(organization)
     test_db.flush()
-    test_db.add(OrganizationMembership(user_id=user.id, organization_id=organization.id,
-                                       role="company_admin", membership_status="active"))
+    test_db.add(
+        OrganizationMembership(
+            user_id=user.id, organization_id=organization.id, role="company_admin", membership_status="active"
+        )
+    )
     test_db.commit()
 
     def call(method, path, **kwargs):
-        return client.request(method, f"/api/v1/job-descriptions{path}",
-                               params={"organization_id": organization.id},
-                               headers=headers, **kwargs)
+        return client.request(
+            method,
+            f"/api/v1/job-descriptions{path}",
+            params={"organization_id": organization.id},
+            headers=headers,
+            **kwargs,
+        )
 
     return call
 
@@ -305,13 +317,11 @@ def test_job_is_claimed_at_insert_and_edit_restarts_at_attempt_1(company, test_d
     def during(_):
         with other_session(test_db) as s:
             row = s.query(JobDescription).one()
-            seen.append((row.processing_status, row.processing_token is not None,
-                         row.processing_attempts))
+            seen.append((row.processing_status, row.processing_token is not None, row.processing_attempts))
 
     job_ai.during = during
 
-    created = company("POST", "", json={"job_title": "Developer",
-                                         "original_description": JOB_TEXT})
+    created = company("POST", "", json={"job_title": "Developer", "original_description": JOB_TEXT})
     assert created.status_code == 201
     job_id = created.json()["id"]
 
@@ -330,8 +340,7 @@ def test_attempts_column_is_never_in_responses(candidate_upload, cv_ai, parser):
     assert "processing_attempts" not in JobDescriptionRead.model_fields
 
     body = candidate_upload().json()
-    assert not {"processing_attempts", "processing_token",
-                "processing_started_at"} & body.keys()
+    assert not {"processing_attempts", "processing_token", "processing_started_at"} & body.keys()
 
 
 # ---------------------------------------------------------------------
@@ -344,7 +353,7 @@ def test_only_abandoned_records_are_selected(test_db, make_cv, make_job):
     young = ago(30)
 
     expired_claim = make_cv()
-    make_cv(started_at=young)                                    # fresh claim
+    make_cv(started_at=young)  # fresh claim
     old_orphan = make_cv(token=None, started_at=None, attempts=0, created_at=old)
     make_cv(token=None, started_at=None, attempts=0, created_at=young)  # young orphan
     make_cv("processed", token=None, started_at=None, created_at=old)
@@ -360,9 +369,7 @@ def test_only_abandoned_records_are_selected(test_db, make_cv, make_job):
     with other_session(test_db) as s:
         # Keyed by model and status: two models share "pending".
         found = {
-            (stage.model, stage.status): sorted(
-                r.record_id for r in find_abandoned(s, stage, cutoff, 100)
-            )
+            (stage.model, stage.status): sorted(r.record_id for r in find_abandoned(s, stage, cutoff, 100))
             for stage in STAGES
         }
 
@@ -416,12 +423,15 @@ def test_reclaim_of_claimed_record_succeeds_once(test_db, make_cv):
     assert first[1].file_path == stored.file_path
 
 
-@pytest.mark.parametrize("change", [
-    {"processing_token": "someone-else"},
-    {"processing_status": "processed"},
-    {"processing_attempts": 2},
-    {"processing_started_at": "now"},            # the owner renewed its claim
-])
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"processing_token": "someone-else"},
+        {"processing_status": "processed"},
+        {"processing_attempts": 2},
+        {"processing_started_at": "now"},  # the owner renewed its claim
+    ],
+)
 def test_reclaim_misses_when_record_changed(test_db, make_cv, change):
     token = new_token()
     doc = make_cv(token=token, attempts=1)
@@ -452,8 +462,7 @@ def test_reclaim_of_orphan_uses_created_at(test_db, make_cv):
 
 def test_final_failure_of_claimed_record_is_guarded(test_db, make_cv):
     token = new_token()
-    doc = make_cv("text_extracted", token=token, attempts=3, text=CV_TEXT,
-                  data={"partial": True})
+    doc = make_cv("text_extracted", token=token, attempts=3, text=CV_TEXT, data={"partial": True})
     seen = record(doc, CV_TEXT_EXTRACTED, token, 3)
     cutoff = ago(TIMEOUT)
 
@@ -585,11 +594,14 @@ def test_attempts_two_and_three_then_final_failure(test_db, make_cv, cv_ai, log_
     assert CV_TEXT not in log_capture.text
 
 
-@pytest.mark.parametrize("stage_key, final", [
-    ("cv_uploaded", "failed"),
-    ("cv_text_extracted", "extraction_failed"),
-    ("job_pending", "extraction_failed"),
-])
+@pytest.mark.parametrize(
+    "stage_key, final",
+    [
+        ("cv_uploaded", "failed"),
+        ("cv_text_extracted", "extraction_failed"),
+        ("job_pending", "extraction_failed"),
+    ],
+)
 def test_final_status_per_stage(test_db, make_cv, make_job, parser, cv_ai, job_ai, stage_key, final):
     if stage_key == "job_pending":
         model, record_id = JobDescription, make_job(attempts=3)
@@ -612,8 +624,8 @@ def test_attempt_that_failed_normally_is_not_retried(test_db, make_cv, parser, c
     cv_ai.during = ai_error
     doc = make_cv("text_extracted", text=CV_TEXT, attempts=1)
 
-    run_pass(test_db)   # attempt 2 runs and fails normally
-    run_pass(test_db)   # nothing left to recover
+    run_pass(test_db)  # attempt 2 runs and fails normally
+    run_pass(test_db)  # nothing left to recover
 
     assert cv_ai.calls == 1
     stored = db_row(test_db, CVDocument, doc)
@@ -632,16 +644,13 @@ def test_text_write_renews_the_claim(test_db, make_cv, parser, cv_ai):
     renewed = []
     cv_ai.during = lambda _: renewed.append(db_row(test_db, CVDocument, doc))
 
-    cv_processing.run_cv_processing(test_db, doc, token, file_path="x", file_type="pdf",
-                                    candidate_id=1)
+    cv_processing.run_cv_processing(test_db, doc, token, file_path="x", file_type="pdf", candidate_id=1)
 
     started = renewed[0].processing_started_at.replace(tzinfo=None)
     assert started > ago(5).replace(tzinfo=None)
 
 
-def test_healthy_owner_reclaimed_while_parsing_makes_no_ai_call(
-    test_db, make_cv, parser, cv_ai, log_capture
-):
+def test_healthy_owner_reclaimed_while_parsing_makes_no_ai_call(test_db, make_cv, parser, cv_ai, log_capture):
     token = new_token()
     doc = make_cv(token=token, started_at=ago(10))
 
@@ -654,11 +663,10 @@ def test_healthy_owner_reclaimed_while_parsing_makes_no_ai_call(
 
     parser.during = slow_parse
 
-    cv_processing.run_cv_processing(test_db, doc, token, file_path="x", file_type="pdf",
-                                    candidate_id=1)
+    cv_processing.run_cv_processing(test_db, doc, token, file_path="x", file_type="pdf", candidate_id=1)
 
-    assert parser.calls == 2      # parsed twice (owner + recovery)
-    assert cv_ai.calls == 1       # but the owner never reached the AI
+    assert parser.calls == 2  # parsed twice (owner + recovery)
+    assert cv_ai.calls == 1  # but the owner never reached the AI
     stored = db_row(test_db, CVDocument, doc)
     assert stored.processing_status == "processed" and stored.processing_attempts == 2
     assert log_capture.find("Stale processing result discarded")
@@ -696,17 +704,24 @@ def test_edit_during_recovery_wins(test_db, make_job, job_ai, log_capture):
     def edit_lands(call_number):
         if call_number == 1:
             # A company edit commits while recovery waits on the AI.
-            set_columns(test_db, JobDescription, job, original_description=JOB_V2,
-                        processing_status="pending", processing_token=new_token(),
-                        processing_started_at=utc_now(), processing_attempts=1)
+            set_columns(
+                test_db,
+                JobDescription,
+                job,
+                original_description=JOB_V2,
+                processing_status="pending",
+                processing_token=new_token(),
+                processing_started_at=utc_now(),
+                processing_attempts=1,
+            )
 
     job_ai.during = edit_lands
 
     run_pass(test_db)
 
     stored = db_row(test_db, JobDescription, job)
-    assert stored.processing_status == "pending"        # the edit's run owns it
-    assert stored.extracted_data is None                # recovery wrote nothing
+    assert stored.processing_status == "pending"  # the edit's run owns it
+    assert stored.extracted_data is None  # recovery wrote nothing
     assert stored.processing_attempts == 1
     assert log_capture.find("Stale processing result discarded")
 
@@ -725,15 +740,23 @@ def test_old_token_cannot_write_when_only_the_token_changed(test_db, make_cv):
 
     # A newer operation takes over: same status, same attempt count,
     # claim still old enough to look expired. Only the token changes.
-    set_columns(test_db, CVDocument, doc, processing_token=token_b,
-                extracted_text="Newer operation text.")
+    set_columns(test_db, CVDocument, doc, processing_token=token_b, extracted_text="Newer operation text.")
 
     with other_session(test_db) as s:
         assert reclaim(s, seen_by_old, cutoff) is None
         assert finalize(s, seen_by_old, cutoff) is False
-        assert write_if_owner(s, CVDocument, doc, token_a, release=True,
-                              processing_status="processed",
-                              extracted_data={"full_name": "Stale"}) is False
+        assert (
+            write_if_owner(
+                s,
+                CVDocument,
+                doc,
+                token_a,
+                release=True,
+                processing_status="processed",
+                extracted_data={"full_name": "Stale"},
+            )
+            is False
+        )
 
     row = db_row(test_db, CVDocument, doc)
     assert row.processing_token == token_b
@@ -744,9 +767,15 @@ def test_old_token_cannot_write_when_only_the_token_changed(test_db, make_cv):
 
     # The newer operation still owns the record and can finish it.
     with other_session(test_db) as s:
-        assert write_if_owner(s, CVDocument, doc, token_b, release=True,
-                              processing_status="processed",
-                              extracted_data={"full_name": "Newer"})
+        assert write_if_owner(
+            s,
+            CVDocument,
+            doc,
+            token_b,
+            release=True,
+            processing_status="processed",
+            extracted_data={"full_name": "Newer"},
+        )
 
     row = db_row(test_db, CVDocument, doc)
     assert row.extracted_data == {"full_name": "Newer"}
@@ -757,8 +786,14 @@ def test_final_failure_loses_to_a_concurrent_edit(test_db, make_job):
     token = new_token()
     job = make_job(token=token, attempts=3)
     seen = record(job, JOB_PENDING, token, 3)
-    set_columns(test_db, JobDescription, job, processing_token=new_token(),
-                processing_started_at=utc_now(), processing_attempts=1)
+    set_columns(
+        test_db,
+        JobDescription,
+        job,
+        processing_token=new_token(),
+        processing_started_at=utc_now(),
+        processing_attempts=1,
+    )
 
     with other_session(test_db) as s:
         assert not finalize(s, seen, ago(TIMEOUT))
@@ -805,9 +840,9 @@ def test_stop_during_ai_call_writes_nothing(test_db, make_cv, monkeypatch, log_c
     assert elapsed < 1.0  # stopped at a checkpoint, not after the 3 s call
 
     stored = db_row(test_db, CVDocument, doc)
-    assert stored.processing_status == "text_extracted"   # not extraction_failed
+    assert stored.processing_status == "text_extracted"  # not extraction_failed
     assert stored.extracted_data is None
-    assert stored.processing_token is not None             # claim kept: expires later
+    assert stored.processing_token is not None  # claim kept: expires later
     assert stored.processing_attempts == 2
     assert not log_capture.find("AI extraction failed")
     [summary] = log_capture.find("Processing recovery pass finished")
@@ -890,9 +925,10 @@ def test_app_starts_and_stops_worker_when_enabled(monkeypatch):
         return recovery.RecoveryResult()
 
     monkeypatch.setattr(settings, "PROCESSING_RECOVERY_ENABLED", True)
-    monkeypatch.setattr("app.main.RecoveryWorker",
-                        lambda interval_seconds: RecoveryWorker(
-                            interval_seconds=interval_seconds, run_pass=fake_pass))
+    monkeypatch.setattr(
+        "app.main.RecoveryWorker",
+        lambda interval_seconds: RecoveryWorker(interval_seconds=interval_seconds, run_pass=fake_pass),
+    )
 
     with TestClient(app) as client:
         assert client.get("/health").status_code == 200
@@ -910,8 +946,7 @@ def test_app_does_not_start_worker_when_disabled():
         assert not [t for t in threading.enumerate() if t.name == "processing-recovery"]
 
 
-REQUIRED = {"DATABASE_URL": "postgresql+psycopg://u:p@127.0.0.1:1/db",
-            "JWT_SECRET_KEY": "x"}
+REQUIRED = {"DATABASE_URL": "postgresql+psycopg://u:p@127.0.0.1:1/db", "JWT_SECRET_KEY": "x"}
 
 
 @pytest.fixture
@@ -948,14 +983,17 @@ def test_generation_retry_setting_is_bounded(isolated_env):
         load_settings(_env_file=None, OPENAI_GENERATION_MAX_RETRIES=2, **REQUIRED)
 
 
-@pytest.mark.parametrize("name, value", [
-    ("PROCESSING_RECOVERY_INTERVAL_SECONDS", 0),
-    ("PROCESSING_RECOVERY_BATCH_SIZE", 0),
-    ("PROCESSING_RECOVERY_BATCH_SIZE", 101),
-    ("PROCESSING_MAX_ATTEMPTS", 0),
-    ("PROCESSING_MAX_ATTEMPTS", 11),
-    ("PROCESSING_RECOVERY_SHUTDOWN_GRACE_SECONDS", -1),
-])
+@pytest.mark.parametrize(
+    "name, value",
+    [
+        ("PROCESSING_RECOVERY_INTERVAL_SECONDS", 0),
+        ("PROCESSING_RECOVERY_BATCH_SIZE", 0),
+        ("PROCESSING_RECOVERY_BATCH_SIZE", 101),
+        ("PROCESSING_MAX_ATTEMPTS", 0),
+        ("PROCESSING_MAX_ATTEMPTS", 11),
+        ("PROCESSING_RECOVERY_SHUTDOWN_GRACE_SECONDS", -1),
+    ],
+)
 def test_recovery_setting_bounds(isolated_env, name, value):
     with pytest.raises(ConfigurationError, match=name):
         load_settings(_env_file=None, **{name: value}, **REQUIRED)
@@ -965,14 +1003,14 @@ def test_script_runs_one_pass_and_prints_counts_only(monkeypatch, capsys):
     from scripts import recover_processing
 
     monkeypatch.setattr(recover_processing, "configure_logging", lambda *a: None)
-    monkeypatch.setattr(recover_processing, "run_recovery_pass",
-                        lambda stop_event: recovery.RecoveryResult(
-                            scanned=3, recovered=2, finalized=1))
+    monkeypatch.setattr(
+        recover_processing,
+        "run_recovery_pass",
+        lambda stop_event: recovery.RecoveryResult(scanned=3, recovered=2, finalized=1),
+    )
 
     assert recover_processing.main() == 0
-    assert capsys.readouterr().out.strip() == (
-        "scanned=3 recovered=2 finalized=1 skipped=0 errors=0 cancelled=False"
-    )
+    assert capsys.readouterr().out.strip() == ("scanned=3 recovered=2 finalized=1 skipped=0 errors=0 cancelled=False")
 
 
 def test_script_reports_failure_without_details(monkeypatch, capsys):

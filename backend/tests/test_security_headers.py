@@ -62,7 +62,9 @@ def test_a_routes_own_header_is_kept_and_errors_are_covered():
     assert error.status_code == 500 and error.headers["x-content-type-options"] == "nosniff"
 
 
-def test_cv_download_keeps_its_own_headers_without_duplicates(client, test_db, authenticated_client, monkeypatch, tmp_path):
+def test_cv_download_keeps_its_own_headers_without_duplicates(
+    client, test_db, authenticated_client, monkeypatch, tmp_path
+):
     import app.api.candidates as candidates_api
     from test_job_applications import make_candidate, make_cv
 
@@ -85,16 +87,17 @@ def test_cv_download_keeps_its_own_headers_without_duplicates(client, test_db, a
 
 
 def test_production_does_not_publish_api_docs():
-    checks = textwrap.dedent('''
+    checks = textwrap.dedent("""
         import json
         from fastapi.testclient import TestClient
         from app.main import app
         client = TestClient(app)
         print(json.dumps({p: client.get(p).status_code for p in ["/docs", "/redoc", "/openapi.json", "/health"]}))
-    ''')
+    """)
     env = {**os.environ, "APP_ENV": "production", "COOKIE_SECURE": "true", "PYTHONPATH": str(BACKEND)}
-    result = subprocess.run([sys.executable, "-c", checks], cwd=BACKEND, env=env,
-                            capture_output=True, text=True, timeout=120)
+    result = subprocess.run(
+        [sys.executable, "-c", checks], cwd=BACKEND, env=env, capture_output=True, text=True, timeout=120
+    )
     assert result.returncode == 0, result.stderr[-2000:]
     statuses = result.stdout.strip().splitlines()[-1]
     assert statuses == '{"/docs": 404, "/redoc": 404, "/openapi.json": 404, "/health": 200}'
@@ -104,5 +107,5 @@ def test_deployed_server_writes_no_uvicorn_access_log():
     """Uvicorn's access log would write reset and verification tokens
     (they travel in the URL's query string) to the production logs."""
     dockerfile = (REPOSITORY / "Dockerfile").read_text(encoding="utf-8")
-    [command] = re.findall(r'^CMD \[(.*)\]$', dockerfile, flags=re.MULTILINE)
+    [command] = re.findall(r"^CMD \[(.*)\]$", dockerfile, flags=re.MULTILINE)
     assert '"uvicorn"' in command and '"--no-access-log"' in command

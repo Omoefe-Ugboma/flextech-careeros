@@ -31,11 +31,13 @@ NO_CV = "Approve and activate a CV first: answers come only from your approved C
 
 
 def _published_job(db: Session, job_id: int) -> JobDescription:
-    job = db.scalar(select(JobDescription).where(
-        JobDescription.id == job_id,
-        JobDescription.visibility_status == "published",
-        JobDescription.processing_status == "processed",
-    ))
+    job = db.scalar(
+        select(JobDescription).where(
+            JobDescription.id == job_id,
+            JobDescription.visibility_status == "published",
+            JobDescription.processing_status == "processed",
+        )
+    )
     if job is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job not found.")
     return job
@@ -89,11 +91,13 @@ def shared_candidate_evidence(
         candidate = get_candidate_for_organization(db, candidate_id=candidate_id, organization_id=organization_id)
     except ValueError:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Candidate not found or access not granted.")
-    job = db.scalar(select(JobDescription).where(
-        JobDescription.id == job_id,
-        JobDescription.organization_id == organization_id,
-        JobDescription.processing_status == "processed",
-    ))
+    job = db.scalar(
+        select(JobDescription).where(
+            JobDescription.id == job_id,
+            JobDescription.organization_id == organization_id,
+            JobDescription.processing_status == "processed",
+        )
+    )
     if job is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job not found.")
     cv = active_approved_cv(db, candidate)

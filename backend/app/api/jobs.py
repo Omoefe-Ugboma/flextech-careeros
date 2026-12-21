@@ -1,4 +1,3 @@
-
 import re
 from typing import Literal
 
@@ -27,9 +26,7 @@ router = APIRouter(
 def discover_jobs(
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=20, ge=1, le=100),
-    current_user: User = Depends(
-        require_platform_role(["job_seeker"])
-    ),
+    current_user: User = Depends(require_platform_role(["job_seeker"])),
     db: Session = Depends(get_db),
 ):
     statement = (
@@ -141,7 +138,11 @@ def search_jobs(
         if skill:
             data = job.extracted_data or {}
             wanted = skill.strip().lower()
-            skills = [s.lower() for s in (data.get("required_skills") or []) + (data.get("preferred_skills") or []) if isinstance(s, str)]
+            skills = [
+                s.lower()
+                for s in (data.get("required_skills") or []) + (data.get("preferred_skills") or [])
+                if isinstance(s, str)
+            ]
             if wanted not in skills:
                 return False
         if saved_only and job.id not in saved_ids:
@@ -203,17 +204,23 @@ def get_job(
     score = None
     applied = False
     if candidate is not None:
-        is_saved = db.scalar(
-            select(SavedJob.id).where(SavedJob.candidate_id == candidate.id, SavedJob.job_description_id == job.id)
-        ) is not None
-        score = next((m.match_score for m, j in latest_matches(db, candidate) if j.id == job.id), None)
-        applied = db.scalar(
-            select(JobApplication.id).where(
-                JobApplication.candidate_id == candidate.id,
-                JobApplication.job_description_id == job.id,
-                JobApplication.status != "withdrawn",
+        is_saved = (
+            db.scalar(
+                select(SavedJob.id).where(SavedJob.candidate_id == candidate.id, SavedJob.job_description_id == job.id)
             )
-        ) is not None
+            is not None
+        )
+        score = next((m.match_score for m, j in latest_matches(db, candidate) if j.id == job.id), None)
+        applied = (
+            db.scalar(
+                select(JobApplication.id).where(
+                    JobApplication.candidate_id == candidate.id,
+                    JobApplication.job_description_id == job.id,
+                    JobApplication.status != "withdrawn",
+                )
+            )
+            is not None
+        )
     return JobListing(
         **JobDescriptionRead.model_validate(job).model_dump(),
         seniority=seniority_from_title(job.job_title),

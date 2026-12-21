@@ -58,9 +58,7 @@ def list_job_applications(
     current_user: User = Depends(require_verified_job_seeker),
     db: Session = Depends(get_db),
 ):
-    applications = service.list_applications(
-        db, user_id=current_user.id, skip=skip, limit=limit
-    )
+    applications = service.list_applications(db, user_id=current_user.id, skip=skip, limit=limit)
 
     return [service.to_summary(db, application) for application in applications]
 
@@ -71,9 +69,7 @@ def get_job_application(
     current_user: User = Depends(require_verified_job_seeker),
     db: Session = Depends(get_db),
 ):
-    application = service.get_owned_application(
-        db, user_id=current_user.id, application_id=application_id
-    )
+    application = service.get_owned_application(db, user_id=current_user.id, application_id=application_id)
 
     return service.to_read(db, application)
 
@@ -152,9 +148,7 @@ def withdraw_job_application(
     current_user: User = Depends(require_verified_job_seeker),
     db: Session = Depends(get_db),
 ):
-    application = service.withdraw_application(
-        db, user_id=current_user.id, application_id=application_id
-    )
+    application = service.withdraw_application(db, user_id=current_user.id, application_id=application_id)
 
     return service.to_read(db, application)
 
@@ -165,6 +159,4 @@ def get_job_application_history(
     current_user: User = Depends(require_verified_job_seeker),
     db: Session = Depends(get_db),
 ):
-    return service.get_history(
-        db, user_id=current_user.id, application_id=application_id
-    )
+    return service.get_history(db, user_id=current_user.id, application_id=application_id)

@@ -1,4 +1,3 @@
-
 from app.services.matching.match_engine import (
     build_complete_match_result,
 )
@@ -6,6 +5,7 @@ from app.services.matching.match_engine import (
     build_complete_match_result,
     build_qualification_match_result,
 )
+
 
 def test_complete_match_with_matching_education():
     approved_cv = {
@@ -23,9 +23,7 @@ def test_complete_match_with_matching_education():
     job_data = {
         "required_skills": ["Python", "FastAPI"],
         "preferred_skills": ["React"],
-        "qualifications": [
-            "Bachelor's degree in Computer Science"
-        ],
+        "qualifications": ["Bachelor's degree in Computer Science"],
     }
 
     result = build_complete_match_result(
@@ -53,9 +51,7 @@ def test_qualification_field_mismatch():
     job_data = {
         "required_skills": ["Python"],
         "preferred_skills": [],
-        "qualifications": [
-            "Bachelor's degree in Computer Science"
-        ],
+        "qualifications": ["Bachelor's degree in Computer Science"],
     }
 
     result = build_complete_match_result(
@@ -97,9 +93,7 @@ def test_missing_education_returns_unknown():
     job_data = {
         "required_skills": ["Python"],
         "preferred_skills": [],
-        "qualifications": [
-            "Bachelor's degree in Computer Science"
-        ],
+        "qualifications": ["Bachelor's degree in Computer Science"],
     }
 
     result = build_complete_match_result(
@@ -139,7 +133,6 @@ def test_multiple_qualification_requirements_require_all_to_be_met():
     assert result["qualifications"]["status"] == "not_met"
 
 
-
 def test_unspecified_degree_and_equivalent_experience_are_separate():
     approved_cv = {
         "education": [
@@ -153,9 +146,7 @@ def test_unspecified_degree_and_equivalent_experience_are_separate():
 
     result = build_qualification_match_result(
         approved_cv=approved_cv,
-        qualifications=[
-            "A degree in Computer Science or equivalent experience"
-        ],
+        qualifications=["A degree in Computer Science or equivalent experience"],
     )
 
     requirement = result["requirements"][0]
@@ -166,6 +157,7 @@ def test_unspecified_degree_and_equivalent_experience_are_separate():
     assert requirement["academic_requirement"]["required_level"] == "bachelor"
 
     assert requirement["equivalent_experience"]["status"] == "unknown"
+
 
 def test_complete_match_includes_experience_assessment():
     approved_cv = {
@@ -191,9 +183,7 @@ def test_complete_match_includes_experience_assessment():
     job_data = {
         "required_skills": ["Python", "FastAPI"],
         "preferred_skills": ["React"],
-        "qualifications": [
-            "Bachelor's degree in Computer Science"
-        ],
+        "qualifications": ["Bachelor's degree in Computer Science"],
         "experience_requirement": "3 years of experience",
     }
 
@@ -202,9 +192,7 @@ def test_complete_match_includes_experience_assessment():
         job_data=job_data,
     )
 
-    assert result["skills"]["required_skills"][
-        "required_skill_coverage"
-    ] == 100.0
+    assert result["skills"]["required_skills"]["required_skill_coverage"] == 100.0
 
     assert result["qualifications"]["status"] == "met"
 
@@ -220,9 +208,7 @@ def test_qualification_requirement_with_equivalent_experience_is_not_assumed_met
 
     result = build_qualification_match_result(
         approved_cv=approved_cv,
-        qualifications=[
-            "A degree in Computer Science or equivalent experience"
-        ],
+        qualifications=["A degree in Computer Science or equivalent experience"],
     )
 
     requirement = result["requirements"][0]
@@ -235,9 +221,7 @@ def test_qualification_requirement_with_equivalent_experience_is_not_assumed_met
 def test_equivalent_practical_experience_phrase_is_recognised():
     result = build_qualification_match_result(
         approved_cv={"education": []},
-        qualifications=[
-            "A degree in Computer Science or equivalent practical experience"
-        ],
+        qualifications=["A degree in Computer Science or equivalent practical experience"],
     )
 
     requirement = result["requirements"][0]
@@ -260,9 +244,7 @@ def test_equivalent_practical_experience_prevents_false_rejection():
                 }
             ]
         },
-        qualifications=[
-            "A degree in Computer Science or equivalent practical experience"
-        ],
+        qualifications=["A degree in Computer Science or equivalent practical experience"],
     )
 
     requirement = result["requirements"][0]
@@ -312,9 +294,7 @@ def _education(qualification, field_of_study=None):
         ("Diploma in Accounting", None, "Bachelor's degree", "not_met"),
     ],
 )
-def test_qualification_levels_end_to_end(
-    qualification, field_of_study, requirement, expected
-):
+def test_qualification_levels_end_to_end(qualification, field_of_study, requirement, expected):
     result = build_qualification_match_result(
         _education(qualification, field_of_study),
         [requirement],
@@ -349,9 +329,7 @@ def test_llm_experience_requirement_does_not_fail_a_degree_match():
     degree_result, llm_result = with_llm["qualifications"]["requirements"]
     assert degree_result["status"] == "met"
     assert llm_result["status"] == "unknown"
-    assert llm_result["reason"] == (
-        "Academic qualification level could not be identified"
-    )
+    assert llm_result["reason"] == ("Academic qualification level could not be identified")
     assert with_llm["qualifications"]["status"] != "not_met"
 
 

@@ -65,10 +65,16 @@ def invite_recruiter(
         raise HTTPException(status.HTTP_409_CONFLICT, "This person is already an active member of your organisation.")
     except service.CannotJoin:
         db.rollback()
-        raise HTTPException(status.HTTP_409_CONFLICT, "This person cannot be invited as a recruiter. Their existing membership must be reviewed first.")
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "This person cannot be invited as a recruiter. Their existing membership must be reviewed first.",
+        )
     except service.InvitationLimitReached:
         db.rollback()
-        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Your organisation has sent too many invitations today. Please try again tomorrow.")
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            "Your organisation has sent too many invitations today. Please try again tomorrow.",
+        )
     except service.InvitationUnavailable as unavailable:
         db.rollback()
         raise HTTPException(status.HTTP_409_CONFLICT, str(unavailable))

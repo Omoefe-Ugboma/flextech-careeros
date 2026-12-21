@@ -73,7 +73,9 @@ def test_uses_older_than_24_hours_no_longer_count(test_db, authenticated_client,
     user, _ = authenticated_client(email="window@example.com")
     monkeypatch.setattr(settings, "AI_DAILY_LIMIT_CV_EXTRACTION", 1)
     now = datetime.now(timezone.utc)
-    test_db.add(AIUsageEvent(user_id=user.id, operation="cv_extraction", created_at=now - timedelta(hours=24, minutes=1)))
+    test_db.add(
+        AIUsageEvent(user_id=user.id, operation="cv_extraction", created_at=now - timedelta(hours=24, minutes=1))
+    )
     test_db.commit()
 
     ai_usage.reserve(test_db, user.id, "cv_extraction")  # the old use is outside the window
@@ -217,7 +219,9 @@ def test_a_refused_generation_check_is_not_counted(client, test_db, job_seeker, 
 # ------------------------------------------------------------- CV upload
 
 
-def test_cv_upload_limit_removes_the_saved_file(client, test_db, authenticated_client, ai_configured, monkeypatch, tmp_path):
+def test_cv_upload_limit_removes_the_saved_file(
+    client, test_db, authenticated_client, ai_configured, monkeypatch, tmp_path
+):
     user, headers = authenticated_client(email="uploader@example.com")
     candidate_id = client.post(
         "/api/v1/candidates", json={"full_name": "Upload Limit", "email": "uploader@example.com"}, headers=headers
@@ -228,13 +232,19 @@ def test_cv_upload_limit_removes_the_saved_file(client, test_db, authenticated_c
         path = tmp_path / f"cv-{len(saved)}.pdf"
         path.write_bytes(b"synthetic")
         saved.append(path)
-        return {"original_filename": "cv.pdf", "stored_filename": path.name, "file_path": str(path),
-                "file_type": "pdf", "file_size": 9}
+        return {
+            "original_filename": "cv.pdf",
+            "stored_filename": path.name,
+            "file_path": str(path),
+            "file_type": "pdf",
+            "file_size": 9,
+        }
 
     monkeypatch.setattr(candidates_api, "save_cv_file", fake_save)
     monkeypatch.setattr(cv_processing, "extract_cv_text", lambda path: "Synthetic CV text")
-    monkeypatch.setattr(cv_processing, "extract_candidate_information",
-                        lambda text: SimpleNamespace(model_dump=lambda mode: {}))
+    monkeypatch.setattr(
+        cv_processing, "extract_candidate_information", lambda text: SimpleNamespace(model_dump=lambda mode: {})
+    )
     monkeypatch.setattr(settings, "AI_DAILY_LIMIT_CV_EXTRACTION", 1)
 
     upload = lambda: client.post(  # noqa: E731

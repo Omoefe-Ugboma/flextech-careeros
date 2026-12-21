@@ -1,4 +1,3 @@
-
 import argparse
 import sys
 from datetime import datetime, timezone
@@ -35,11 +34,7 @@ def update_company_admin_email(
         recipient_name = None
 
         try:
-            user = db.scalar(
-                select(User)
-                .where(User.id == user_id)
-                .with_for_update()
-            )
+            user = db.scalar(select(User).where(User.id == user_id).with_for_update())
 
             if user is None:
                 print("Error: Company administrator account not found.")
@@ -56,17 +51,10 @@ def update_company_admin_email(
             )
 
             if membership is None:
-                print(
-                    "Error: User is not an administrator "
-                    "of this organization."
-                )
+                print("Error: User is not an administrator of this organization.")
                 return False
 
-            existing_user = db.scalar(
-                select(User)
-                .where(User.email == normalized_email)
-                .with_for_update()
-            )
+            existing_user = db.scalar(select(User).where(User.email == normalized_email).with_for_update())
 
             if existing_user is not None and existing_user.id != user_id:
                 print("Error: The new email is already registered.")
@@ -103,10 +91,7 @@ def update_company_admin_email(
 
         except IntegrityError:
             db.rollback()
-            print(
-                "Error: The email address could not be updated "
-                "because it is already in use."
-            )
+            print("Error: The email address could not be updated because it is already in use.")
             return False
 
         except SQLAlchemyError:
@@ -134,13 +119,8 @@ def update_company_admin_email(
             return True
 
         except EmailDeliveryError:
-            print(
-                "The email address was updated, but email delivery failed."
-            )
-            print(
-                "Use the existing resend-verification endpoint "
-                "after resolving email delivery."
-            )
+            print("The email address was updated, but email delivery failed.")
+            print("Use the existing resend-verification endpoint after resolving email delivery.")
             return False
 
     finally:
@@ -148,9 +128,7 @@ def update_company_admin_email(
 
 
 def main():
-    parser = argparse.ArgumentParser(
-        description="Update an existing company administrator email."
-    )
+    parser = argparse.ArgumentParser(description="Update an existing company administrator email.")
 
     parser.add_argument("--user-id", type=int, required=True)
     parser.add_argument("--organization-id", type=int, required=True)

@@ -38,8 +38,11 @@ def test_migrations_need_a_direct_owner_url(monkeypatch):
     monkeypatch.setattr(settings, "ALEMBIC_DATABASE_URL", None)
     with pytest.raises(ReleaseRefused, match="not set"):
         release_migrate.migration_url()
-    monkeypatch.setattr(settings, "ALEMBIC_DATABASE_URL",
-                        "postgresql+psycopg://u:p@ep-x-pooler.eu-west-2.aws.neon.tech/db?sslmode=require")
+    monkeypatch.setattr(
+        settings,
+        "ALEMBIC_DATABASE_URL",
+        "postgresql+psycopg://u:p@ep-x-pooler.eu-west-2.aws.neon.tech/db?sslmode=require",
+    )
     with pytest.raises(ReleaseRefused, match="pooled") as refused:
         release_migrate.migration_url()
     assert "u:p" not in str(refused.value)  # never echoes credentials
@@ -53,17 +56,21 @@ def test_the_image_has_exactly_one_head():
 
 
 def test_refused_release_prints_no_connection_details(monkeypatch, capsys):
-    monkeypatch.setattr(settings, "ALEMBIC_DATABASE_URL",
-                        "postgresql+psycopg://owner:secret-pw@ep-x-pooler.eu-west-2.aws.neon.tech/db")
+    monkeypatch.setattr(
+        settings, "ALEMBIC_DATABASE_URL", "postgresql+psycopg://owner:secret-pw@ep-x-pooler.eu-west-2.aws.neon.tech/db"
+    )
     assert release_migrate.main() == 1
     out = capsys.readouterr().out
     assert "release refused" in out and "secret-pw" not in out and "owner" not in out
 
 
-@pytest.mark.parametrize("given", [
-    "postgresql://u:p@host.neon.tech/db?sslmode=require&channel_binding=require",
-    "postgres://u:p@host.neon.tech/db?sslmode=require&channel_binding=require",
-])
+@pytest.mark.parametrize(
+    "given",
+    [
+        "postgresql://u:p@host.neon.tech/db?sslmode=require&channel_binding=require",
+        "postgres://u:p@host.neon.tech/db?sslmode=require&channel_binding=require",
+    ],
+)
 def test_provider_urls_use_the_installed_driver(given):
     loaded = Settings(DATABASE_URL=given, ALEMBIC_DATABASE_URL=given, JWT_SECRET_KEY="x" * 40, _env_file=None)
     expected = "postgresql+psycopg://u:p@host.neon.tech/db?sslmode=require&channel_binding=require"
@@ -77,7 +84,9 @@ def test_other_urls_are_unchanged():
 
 
 def test_automatic_prepared_statements_are_off_only_for_pooled_hosts():
-    assert connect_args_for("postgresql+psycopg://u:p@ep-x-pooler.eu-west-2.aws.neon.tech/db") == {"prepare_threshold": None}
+    assert connect_args_for("postgresql+psycopg://u:p@ep-x-pooler.eu-west-2.aws.neon.tech/db") == {
+        "prepare_threshold": None
+    }
     assert connect_args_for("postgresql+psycopg://u:p@ep-x.eu-west-2.aws.neon.tech/db") == {}
     assert connect_args_for("postgresql+psycopg://u:p@127.0.0.1:5436/dev") == {}
 

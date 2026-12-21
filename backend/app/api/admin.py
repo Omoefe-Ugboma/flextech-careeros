@@ -1,4 +1,3 @@
-
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -23,9 +22,7 @@ router = APIRouter(
 @router.get("/organizations")
 def list_pending_organizations(
     status_filter: Literal["pending", "approved", "suspended", "rejected", "all"] = Query("pending", alias="status"),
-    current_user: User = Depends(
-        require_platform_admin
-    ),
+    current_user: User = Depends(require_platform_admin),
     db: Session = Depends(get_db),
 ):
     """Organisations by status (default: awaiting review), oldest first."""
@@ -57,9 +54,7 @@ def list_pending_organizations(
                         "email": db.get(User, membership.user_id).email,
                         "full_name": db.get(User, membership.user_id).full_name,
                         "membership_status": membership.membership_status,
-                        "email_verified": db.get(
-                            User, membership.user_id
-                        ).is_verified,
+                        "email_verified": db.get(User, membership.user_id).is_verified,
                     }
                     for membership in memberships
                     if db.get(User, membership.user_id) is not None
@@ -73,16 +68,10 @@ def list_pending_organizations(
 @router.post("/organizations/{organization_id}/approve")
 def approve_organization(
     organization_id: int,
-    current_user: User = Depends(
-        require_platform_admin
-    ),
+    current_user: User = Depends(require_platform_admin),
     db: Session = Depends(get_db),
 ):
-    organization = db.scalar(
-        select(Organization)
-        .where(Organization.id == organization_id)
-        .with_for_update()
-    )
+    organization = db.scalar(select(Organization).where(Organization.id == organization_id).with_for_update())
 
     if organization is None:
         raise HTTPException(
@@ -112,17 +101,9 @@ def approve_organization(
             detail="No pending company administrator membership was found.",
         )
 
-    administrator_users = [
-        db.get(User, membership.user_id)
-        for membership in memberships
-    ]
+    administrator_users = [db.get(User, membership.user_id) for membership in memberships]
 
-    if any(
-    user is None
-    or not user.is_active
-    or not user.is_verified
-    for user in administrator_users
-):
+    if any(user is None or not user.is_active or not user.is_verified for user in administrator_users):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Company administrator email verification is required.",
@@ -156,16 +137,10 @@ def approve_organization(
 def reject_organization(
     organization_id: int,
     body: Confirmation,
-    current_user: User = Depends(
-        require_platform_admin
-    ),
+    current_user: User = Depends(require_platform_admin),
     db: Session = Depends(get_db),
 ):
-    organization = db.scalar(
-        select(Organization)
-        .where(Organization.id == organization_id)
-        .with_for_update()
-    )
+    organization = db.scalar(select(Organization).where(Organization.id == organization_id).with_for_update())
 
     if organization is None:
         raise HTTPException(
@@ -211,6 +186,7 @@ def reject_organization(
 
 
 # --- Phase 5: suspension, users, audit log, metrics -----------------------------------------
+
 
 def _run(db: Session, action):
     """Run a service action and commit, mapping its errors to responses."""
@@ -327,8 +303,13 @@ def list_audit_events(
 ):
     """The platform audit trail, newest first. Page with before_id."""
     events = service.list_audit_events(
-        db, action=action, organization_id=organization_id, actor_user_id=actor_user_id,
-        subject_user_id=subject_user_id, before_id=before_id, limit=limit,
+        db,
+        action=action,
+        organization_id=organization_id,
+        actor_user_id=actor_user_id,
+        subject_user_id=subject_user_id,
+        before_id=before_id,
+        limit=limit,
     )
     return {"events": events, "next_before_id": events[-1]["id"] if len(events) == limit else None}
 

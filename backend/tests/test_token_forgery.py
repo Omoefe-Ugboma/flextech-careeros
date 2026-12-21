@@ -59,12 +59,21 @@ def forged_tokens(ops_id, candidate_id):
         # Signature removed.
         "no signature": f"{header}.{payload}.",
         # Expired.
-        "expired": jwt.encode(claims(ops_id, iat=datetime.now(timezone.utc) - timedelta(hours=2),
-                                     exp=datetime.now(timezone.utc) - timedelta(hours=1)), settings.JWT_SECRET_KEY, algorithm=ALGORITHM),
+        "expired": jwt.encode(
+            claims(
+                ops_id,
+                iat=datetime.now(timezone.utc) - timedelta(hours=2),
+                exp=datetime.now(timezone.utc) - timedelta(hours=1),
+            ),
+            settings.JWT_SECRET_KEY,
+            algorithm=ALGORITHM,
+        ),
         # Not an access token.
         "refresh type": jwt.encode(claims(ops_id, type="refresh"), settings.JWT_SECRET_KEY, algorithm=ALGORITHM),
         # No subject, or a user that does not exist.
-        "no subject": jwt.encode({k: v for k, v in claims(ops_id).items() if k != "sub"}, settings.JWT_SECRET_KEY, algorithm=ALGORITHM),
+        "no subject": jwt.encode(
+            {k: v for k, v in claims(ops_id).items() if k != "sub"}, settings.JWT_SECRET_KEY, algorithm=ALGORITHM
+        ),
         "unknown user": jwt.encode(claims(999_999), settings.JWT_SECRET_KEY, algorithm=ALGORITHM),
         "garbage": "not.a.token",
     }
@@ -87,5 +96,9 @@ def test_a_token_names_a_user_but_grants_no_role(client, admin):
     """Roles come from the database at each request, never from the token:
     a genuine token with an added role claim is still just a candidate."""
     _, candidate = admin
-    token = jwt.encode(claims(candidate.id, role="platform_admin", roles=["platform_admin"]), settings.JWT_SECRET_KEY, algorithm=ALGORITHM)
+    token = jwt.encode(
+        claims(candidate.id, role="platform_admin", roles=["platform_admin"]),
+        settings.JWT_SECRET_KEY,
+        algorithm=ALGORITHM,
+    )
     assert client.get(TARGET, headers={"Authorization": f"Bearer {token}"}).status_code == 403

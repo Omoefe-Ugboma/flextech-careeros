@@ -62,6 +62,7 @@ def _status_filter(status: str):
 
 # --- organisations -----------------------------------------------------------------------
 
+
 def list_organizations(db: Session, status: str | None) -> list[Organization]:
     statement = select(Organization).order_by(Organization.created_at.asc(), Organization.id.asc())
     if status is not None:
@@ -70,9 +71,7 @@ def list_organizations(db: Session, status: str | None) -> list[Organization]:
 
 
 def _locked_organization(db: Session, organization_id: int) -> Organization:
-    organization = db.scalar(
-        select(Organization).where(Organization.id == organization_id).with_for_update()
-    )
+    organization = db.scalar(select(Organization).where(Organization.id == organization_id).with_for_update())
     if organization is None:
         raise NotFound()
     return organization
@@ -80,14 +79,20 @@ def _locked_organization(db: Session, organization_id: int) -> Organization:
 
 def record_approval(db: Session, actor: User, organization: Organization, activated: int) -> None:
     audit.record(
-        db, "organization.approved", actor_user_id=actor.id, organization_id=organization.id,
+        db,
+        "organization.approved",
+        actor_user_id=actor.id,
+        organization_id=organization.id,
         details={"activated_memberships": activated},
     )
 
 
 def record_rejection(db: Session, actor: User, organization: Organization, rejected: int, reason: str | None) -> None:
     audit.record(
-        db, "organization.rejected", actor_user_id=actor.id, organization_id=organization.id,
+        db,
+        "organization.rejected",
+        actor_user_id=actor.id,
+        organization_id=organization.id,
         details={"rejected_memberships": rejected, "reason": reason},
     )
 
@@ -101,7 +106,10 @@ def suspend_organization(db: Session, organization_id: int, actor: User, reason:
         raise Conflict("Only an approved organisation can be suspended.")
     organization.is_active = False
     audit.record(
-        db, "organization.suspended", actor_user_id=actor.id, organization_id=organization.id,
+        db,
+        "organization.suspended",
+        actor_user_id=actor.id,
+        organization_id=organization.id,
         details={"reason": reason},
     )
     return organization
@@ -113,13 +121,17 @@ def reactivate_organization(db: Session, organization_id: int, actor: User, reas
         raise Conflict("Only a suspended organisation can be reactivated.")
     organization.is_active = True
     audit.record(
-        db, "organization.reactivated", actor_user_id=actor.id, organization_id=organization.id,
+        db,
+        "organization.reactivated",
+        actor_user_id=actor.id,
+        organization_id=organization.id,
         details={"reason": reason},
     )
     return organization
 
 
 # --- users ---------------------------------------------------------------------------------
+
 
 @dataclass(frozen=True)
 class UserSummary:
@@ -148,17 +160,24 @@ def _summaries(db: Session, users: list[User]) -> list[UserSummary]:
             .where(OrganizationMembership.user_id.in_(ids))
             .order_by(Organization.name)
         ):
-            memberships[membership.user_id].append({
-                "organization_id": organization.id,
-                "organization_name": organization.name,
-                "role": membership.role,
-                "status": membership.membership_status,
-            })
+            memberships[membership.user_id].append(
+                {
+                    "organization_id": organization.id,
+                    "organization_name": organization.name,
+                    "role": membership.role,
+                    "status": membership.membership_status,
+                }
+            )
     return [
         UserSummary(
-            id=user.id, email=user.email, full_name=user.full_name, is_active=user.is_active,
-            is_verified=user.is_verified, created_at=user.created_at,
-            platform_roles=roles[user.id], memberships=memberships[user.id],
+            id=user.id,
+            email=user.email,
+            full_name=user.full_name,
+            is_active=user.is_active,
+            is_verified=user.is_verified,
+            created_at=user.created_at,
+            platform_roles=roles[user.id],
+            memberships=memberships[user.id],
         )
         for user in users
     ]
@@ -176,10 +195,12 @@ def list_users(
     statement = select(User)
     if query:
         pattern = "%" + query.strip().lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-        statement = statement.where(or_(
-            func.lower(User.email).like(pattern, escape="\\"),
-            func.lower(func.coalesce(User.full_name, "")).like(pattern, escape="\\"),
-        ))
+        statement = statement.where(
+            or_(
+                func.lower(User.email).like(pattern, escape="\\"),
+                func.lower(func.coalesce(User.full_name, "")).like(pattern, escape="\\"),
+            )
+        )
     if status == "active":
         statement = statement.where(User.is_active.is_(True), User.is_verified.is_(True))
     elif status == "unverified":
@@ -187,12 +208,14 @@ def list_users(
     elif status == "suspended":
         statement = statement.where(User.is_active.is_(False))
     if role in ("job_seeker", "platform_admin"):
-        statement = statement.where(select(UserRole.id).where(UserRole.user_id == User.id, UserRole.role == role).exists())
+        statement = statement.where(
+            select(UserRole.id).where(UserRole.user_id == User.id, UserRole.role == role).exists()
+        )
     elif role in ("company_admin", "recruiter"):
         statement = statement.where(
-            select(OrganizationMembership.id).where(
-                OrganizationMembership.user_id == User.id, OrganizationMembership.role == role
-            ).exists()
+            select(OrganizationMembership.id)
+            .where(OrganizationMembership.user_id == User.id, OrganizationMembership.role == role)
+            .exists()
         )
     total = db.scalar(select(func.count()).select_from(statement.subquery()))
     users = list(db.scalars(statement.order_by(User.created_at.desc(), User.id.desc()).limit(limit).offset(offset)))
@@ -212,9 +235,9 @@ def _manageable_user(db: Session, user_id: int, actor: User) -> User:
         raise NotFound()
     if user.id == actor.id:
         raise Conflict("You cannot change the status of your own account.")
-    is_platform_admin = db.scalar(
-        select(UserRole.id).where(UserRole.user_id == user.id, UserRole.role == "platform_admin")
-    ) is not None
+    is_platform_admin = (
+        db.scalar(select(UserRole.id).where(UserRole.user_id == user.id, UserRole.role == "platform_admin")) is not None
+    )
     if is_platform_admin:
         raise Conflict("Platform administrator accounts are managed only through the provisioning process.")
     return user
@@ -229,7 +252,10 @@ def suspend_user(db: Session, user_id: int, actor: User, reason: str) -> User:
     user.is_active = False
     ended = revoke_user_sessions(db, user.id, "user_inactive")
     audit.record(
-        db, "user.suspended", actor_user_id=actor.id, subject_user_id=user.id,
+        db,
+        "user.suspended",
+        actor_user_id=actor.id,
+        subject_user_id=user.id,
         details={"reason": reason, "sessions_ended": ended},
     )
     return user
@@ -241,12 +267,17 @@ def reactivate_user(db: Session, user_id: int, actor: User, reason: str | None) 
         raise Conflict("This account is not suspended.")
     user.is_active = True
     audit.record(
-        db, "user.reactivated", actor_user_id=actor.id, subject_user_id=user.id, details={"reason": reason},
+        db,
+        "user.reactivated",
+        actor_user_id=actor.id,
+        subject_user_id=user.id,
+        details={"reason": reason},
     )
     return user
 
 
 # --- audit log and metrics --------------------------------------------------------------------
+
 
 def list_audit_events(
     db: Session,
@@ -310,8 +341,11 @@ def metrics(db: Session, now: datetime | None = None) -> dict:
         for status in ORGANIZATION_STATUSES
     }
     members = {
-        role: count(select(func.count()).select_from(OrganizationMembership).where(
-            OrganizationMembership.role == role, OrganizationMembership.membership_status == "active"))
+        role: count(
+            select(func.count())
+            .select_from(OrganizationMembership)
+            .where(OrganizationMembership.role == role, OrganizationMembership.membership_status == "active")
+        )
         for role in ("company_admin", "recruiter")
     }
     return {
@@ -321,16 +355,23 @@ def metrics(db: Session, now: datetime | None = None) -> dict:
             "unverified": count(users.where(User.is_active.is_(True), User.is_verified.is_(False))),
             "suspended": count(users.where(User.is_active.is_(False))),
             "job_seekers": count(select(func.count()).select_from(UserRole).where(UserRole.role == "job_seeker")),
-            "platform_admins": count(select(func.count()).select_from(UserRole).where(UserRole.role == "platform_admin")),
+            "platform_admins": count(
+                select(func.count()).select_from(UserRole).where(UserRole.role == "platform_admin")
+            ),
         },
         "organizations": organizations,
         "active_memberships": members,
-        "pending_invitations": count(select(func.count()).select_from(OrganizationInvitation).where(
-            OrganizationInvitation.accepted_at.is_(None),
-            OrganizationInvitation.revoked_at.is_(None),
-            OrganizationInvitation.expires_at > now,
-        )),
-        "audit_events_last_24_hours": count(select(func.count()).select_from(AuditEvent).where(
-            AuditEvent.created_at > now - timedelta(hours=24))),
+        "pending_invitations": count(
+            select(func.count())
+            .select_from(OrganizationInvitation)
+            .where(
+                OrganizationInvitation.accepted_at.is_(None),
+                OrganizationInvitation.revoked_at.is_(None),
+                OrganizationInvitation.expires_at > now,
+            )
+        ),
+        "audit_events_last_24_hours": count(
+            select(func.count()).select_from(AuditEvent).where(AuditEvent.created_at > now - timedelta(hours=24))
+        ),
         "generated_at": now,
     }

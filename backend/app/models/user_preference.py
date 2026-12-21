@@ -14,13 +14,9 @@ class UserPreference(Base):
 
     __tablename__ = "user_preferences"
 
-    user_id: Mapped[int] = mapped_column(
-        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
-    )
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
 
-    notifications_read_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
+    notifications_read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     # Validated NotificationPreferences.
     notification_settings: Mapped[dict[str, Any]] = mapped_column(

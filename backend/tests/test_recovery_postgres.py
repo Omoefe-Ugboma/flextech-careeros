@@ -89,22 +89,25 @@ def expired():
 def owner(pg):
     user_id, _ = make_user(pg, "candidate@example.com")
     with pg() as db:
-        candidate = Candidate(user_id=user_id, full_name="Test Candidate",
-                              email="candidate@example.com")
-        organization = Organization(name="Owner Company", company_email="owner-company@example.com",
-                                    is_active=True, is_verified=True)
+        candidate = Candidate(user_id=user_id, full_name="Test Candidate", email="candidate@example.com")
+        organization = Organization(
+            name="Owner Company", company_email="owner-company@example.com", is_active=True, is_verified=True
+        )
         db.add_all([candidate, organization])
         db.commit()
         return SimpleNamespace(candidate_id=candidate.id, organization_id=organization.id)
 
 
-def add_cv(pg, owner, status="text_extracted", *, token="auto", started_at="expired",
-           attempts=1, created_at=None):
+def add_cv(pg, owner, status="text_extracted", *, token="auto", started_at="expired", attempts=1, created_at=None):
     with pg() as db:
         values = dict(
-            candidate_id=owner.candidate_id, original_filename="synthetic.pdf",
-            stored_filename=f"synthetic_{new_token()}.pdf", file_path="/nonexistent/synthetic.pdf",
-            file_type="pdf", file_size=1, processing_status=status,
+            candidate_id=owner.candidate_id,
+            original_filename="synthetic.pdf",
+            stored_filename=f"synthetic_{new_token()}.pdf",
+            file_path="/nonexistent/synthetic.pdf",
+            file_type="pdf",
+            file_size=1,
+            processing_status=status,
             processing_token=new_token() if token == "auto" else token,
             processing_started_at=expired() if started_at == "expired" else started_at,
             processing_attempts=attempts,
@@ -118,13 +121,24 @@ def add_cv(pg, owner, status="text_extracted", *, token="auto", started_at="expi
         return document.id
 
 
-def add_job(pg, owner, *, token="auto", started_at="expired", attempts=1,
-            created_at=None, description=JOB_V1, organization_id=None):
+def add_job(
+    pg,
+    owner,
+    *,
+    token="auto",
+    started_at="expired",
+    attempts=1,
+    created_at=None,
+    description=JOB_V1,
+    organization_id=None,
+):
     with pg() as db:
         values = dict(
             organization_id=organization_id or owner.organization_id,
-            job_title="Developer", company_name="Example Company",
-            original_description=description, processing_status="pending",
+            job_title="Developer",
+            company_name="Example Company",
+            original_description=description,
+            processing_status="pending",
             processing_token=new_token() if token == "auto" else token,
             processing_started_at=expired() if started_at == "expired" else started_at,
             processing_attempts=attempts,
@@ -233,9 +247,14 @@ def test_two_recoverers_cannot_both_finalize(pg, owner, claimed):
 
     for _ in range(20):
         token = new_token() if claimed else None
-        job = add_job(pg, owner, token=token, attempts=3,
-                      started_at="expired" if claimed else None,
-                      created_at=None if claimed else expired())
+        job = add_job(
+            pg,
+            owner,
+            token=token,
+            attempts=3,
+            started_at="expired" if claimed else None,
+            created_at=None if claimed else expired(),
+        )
         seen = AbandonedRecord(stage, job, token, 3, None)
         cutoff = ago(TIMEOUT)
 
@@ -253,8 +272,7 @@ def test_two_recoverers_cannot_both_finalize(pg, owner, claimed):
 def test_concurrent_passes_finalize_each_record_once(pg, owner, monkeypatch, log_capture):
     monkeypatch.setattr(settings, "PROCESSING_RECOVERY_BATCH_SIZE", 100)
     claimed = [add_job(pg, owner, attempts=3) for _ in range(5)]
-    orphans = [add_job(pg, owner, token=None, started_at=None, attempts=3,
-                       created_at=expired()) for _ in range(5)]
+    orphans = [add_job(pg, owner, token=None, started_at=None, attempts=3, created_at=expired()) for _ in range(5)]
 
     results = run_concurrently(2, lambda: run_recovery_pass(session_factory=pg))
 
@@ -285,8 +303,7 @@ def test_slow_original_owner_cannot_overwrite_recovered_result(pg, owner, monkey
 
     def original_owner():
         with pg() as db:
-            cv_processing.run_cv_ai_extraction(db, doc, token, CV_TEXT,
-                                               candidate_id=owner.candidate_id)
+            cv_processing.run_cv_ai_extraction(db, doc, token, CV_TEXT, candidate_id=owner.candidate_id)
 
     thread = threading.Thread(target=original_owner, name="original-owner")
     thread.start()
@@ -316,17 +333,25 @@ def test_old_token_cannot_write_when_only_the_token_changed(pg, owner):
     cutoff = ago(TIMEOUT)
 
     # A newer operation replaces token A with B; nothing else changes.
-    set_columns(pg, CVDocument, doc, processing_token=token_b,
-                extracted_text="Newer operation text.")
+    set_columns(pg, CVDocument, doc, processing_token=token_b, extracted_text="Newer operation text.")
 
     with pg() as db:
         assert reclaim(db, seen_by_old, cutoff) is None
     with pg() as db:
         assert finalize(db, seen_by_old, cutoff) is False
     with pg() as db:
-        assert write_if_owner(db, CVDocument, doc, token_a, release=True,
-                              processing_status="processed",
-                              extracted_data={"full_name": "Stale"}) is False
+        assert (
+            write_if_owner(
+                db,
+                CVDocument,
+                doc,
+                token_a,
+                release=True,
+                processing_status="processed",
+                extracted_data={"full_name": "Stale"},
+            )
+            is False
+        )
 
     row = stored(pg, CVDocument, doc)
     assert row.processing_token == token_b
@@ -336,9 +361,15 @@ def test_old_token_cannot_write_when_only_the_token_changed(pg, owner):
     assert row.extracted_data is None
 
     with pg() as db:
-        assert write_if_owner(db, CVDocument, doc, token_b, release=True,
-                              processing_status="processed",
-                              extracted_data={"full_name": "Newer"})
+        assert write_if_owner(
+            db,
+            CVDocument,
+            doc,
+            token_b,
+            release=True,
+            processing_status="processed",
+            extracted_data={"full_name": "Newer"},
+        )
 
     row = stored(pg, CVDocument, doc)
     assert row.extracted_data == {"full_name": "Newer"}
@@ -386,15 +417,17 @@ def test_company_edit_during_recovery_wins(pg, company, owner, monkeypatch, log_
 
     monkeypatch.setattr(job_processing, "extract_job_requirements", ai)
 
-    recoverer = threading.Thread(
-        target=lambda: run_recovery_pass(session_factory=pg), name="recoverer")
+    recoverer = threading.Thread(target=lambda: run_recovery_pass(session_factory=pg), name="recoverer")
     recoverer.start()
     assert recovery_waiting.wait(10)
 
     with TestClient(app) as client:
-        response = client.patch(f"/api/v1/job-descriptions/{job}",
-                                params={"organization_id": organization_id},
-                                json={"original_description": JOB_V2}, headers=headers)
+        response = client.patch(
+            f"/api/v1/job-descriptions/{job}",
+            params={"organization_id": organization_id},
+            json={"original_description": JOB_V2},
+            headers=headers,
+        )
     assert response.status_code == 200, response.text
 
     release_recovery.set()
@@ -402,7 +435,7 @@ def test_company_edit_during_recovery_wins(pg, company, owner, monkeypatch, log_
 
     row = stored(pg, JobDescription, job)
     assert row.original_description == JOB_V2
-    assert row.extracted_data["required_skills"] == ["Go"]   # the edit's result
+    assert row.extracted_data["required_skills"] == ["Go"]  # the edit's result
     assert row.processing_status == "processed" and row.processing_attempts == 1
     assert log_capture.find("Stale processing result discarded")
 
@@ -447,7 +480,11 @@ def run_child_until_ai_then_kill(*args):
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
     child = subprocess.Popen(
         [sys.executable, "-c", CHILD, *map(str, args)],
-        cwd=BACKEND_DIR, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        cwd=BACKEND_DIR,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
     )
     try:
         line = child.stdout.readline()
@@ -461,9 +498,9 @@ def wait_for_child_connections_gone(pg_engine):
     deadline = time.monotonic() + 15
     while time.monotonic() < deadline:
         with pg_engine.connect() as c:
-            left = c.execute(text(
-                "select count(*) from pg_stat_activity "
-                "where application_name = 'recovery-test-child'")).scalar()
+            left = c.execute(
+                text("select count(*) from pg_stat_activity where application_name = 'recovery-test-child'")
+            ).scalar()
         if left == 0:
             return
         time.sleep(0.2)
@@ -488,7 +525,7 @@ def test_process_killed_during_ai_call_is_recovered(pg, pg_engine, owner, monkey
     ai = CountingAI(CVExtraction(full_name="Recovered"))
     monkeypatch.setattr(cv_processing, "extract_candidate_information", ai)
 
-    assert run_recovery_pass(session_factory=pg).recovered == 0   # not expired yet
+    assert run_recovery_pass(session_factory=pg).recovered == 0  # not expired yet
     time.sleep(0.6)
     assert run_recovery_pass(session_factory=pg).recovered == 1
 
@@ -500,7 +537,7 @@ def test_process_killed_during_ai_call_is_recovered(pg, pg_engine, owner, monkey
 
 
 def test_process_killed_during_attempt_3_is_finally_failed(pg, pg_engine, owner, monkeypatch):
-    doc = add_cv(pg, owner, attempts=2)   # expired after attempt 2
+    doc = add_cv(pg, owner, attempts=2)  # expired after attempt 2
 
     # A recoverer process starts attempt 3 and is killed mid-AI call.
     run_child_until_ai_then_kill("recover", doc, "-", owner.candidate_id, 0.5)
@@ -516,7 +553,7 @@ def test_process_killed_during_attempt_3_is_finally_failed(pg, pg_engine, owner,
 
     result = run_recovery_pass(session_factory=pg)
 
-    assert result.finalized == 1 and ai.calls == 0   # no attempt 4
+    assert result.finalized == 1 and ai.calls == 0  # no attempt 4
     row = stored(pg, CVDocument, doc)
     assert row.processing_status == "extraction_failed"
     assert row.processing_token is None and row.processing_attempts == 3
@@ -556,12 +593,14 @@ def test_stopped_worker_leaves_no_connection_or_transaction(pg, pg_engine, owner
     assert pg_engine.pool.checkedout() == 0
 
     with pg_engine.connect() as c:
-        idle_in_transaction = c.execute(text(
-            "select count(*) from pg_stat_activity "
-            "where datname = current_database() and state like 'idle in transaction%'"
-        )).scalar()
+        idle_in_transaction = c.execute(
+            text(
+                "select count(*) from pg_stat_activity "
+                "where datname = current_database() and state like 'idle in transaction%'"
+            )
+        ).scalar()
     assert idle_in_transaction == 0
 
     row = stored(pg, CVDocument, doc)
-    assert row.processing_status == "text_extracted"   # nothing written
+    assert row.processing_status == "text_extracted"  # nothing written
     assert row.processing_token is not None and row.processing_attempts == 2

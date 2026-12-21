@@ -22,14 +22,17 @@ def load(**urls) -> Settings:
     return Settings(JWT_SECRET_KEY="x" * 40, _env_file=None, **urls)
 
 
-@pytest.mark.parametrize("dirty", [
-    f"{POOLED}?{QUERY} ",
-    f"{POOLED}?{QUERY}\r\n",
-    f"{POOLED}?{QUERY}\t",
-    f"  {POOLED}?{QUERY}",
-    f"{POOLED}?{QUERY}%20",
-    f"{POOLED}?sslmode=require &channel_binding= require",
-])
+@pytest.mark.parametrize(
+    "dirty",
+    [
+        f"{POOLED}?{QUERY} ",
+        f"{POOLED}?{QUERY}\r\n",
+        f"{POOLED}?{QUERY}\t",
+        f"  {POOLED}?{QUERY}",
+        f"{POOLED}?{QUERY}%20",
+        f"{POOLED}?sslmode=require &channel_binding= require",
+    ],
+)
 def test_whitespace_around_values_is_removed(dirty):
     url = make_url(load(DATABASE_URL=dirty).DATABASE_URL)
     assert url.drivername == "postgresql+psycopg"
@@ -39,20 +42,25 @@ def test_whitespace_around_values_is_removed(dirty):
 def test_a_clean_url_is_unchanged_apart_from_the_driver():
     clean = f"{POOLED}?{QUERY}"
     assert trim_url_whitespace(clean) == clean
-    assert load(DATABASE_URL=clean).DATABASE_URL == "postgresql+psycopg://" + clean[len("postgresql://"):]
+    assert load(DATABASE_URL=clean).DATABASE_URL == "postgresql+psycopg://" + clean[len("postgresql://") :]
 
 
 def test_credentials_host_and_encoding_are_preserved():
     url = make_url(load(DATABASE_URL=f"{POOLED}?{QUERY} ").DATABASE_URL)
     assert (url.username, url.password, url.host, url.database) == (
-        "app_user", PASSWORD, "ep-test-123-pooler.eu-west-2.aws.neon.tech", "neondb")
+        "app_user",
+        PASSWORD,
+        "ep-test-123-pooler.eu-west-2.aws.neon.tech",
+        "neondb",
+    )
     assert PASSWORD_ENCODED in load(DATABASE_URL=f"{POOLED}?{QUERY} ").DATABASE_URL
 
 
 def test_other_parameters_are_kept_in_order_with_their_encoding():
     dirty = f"{POOLED}?sslmode=require&options=-c%20search_path%3Dpublic&application_name=careeros &channel_binding=require "
     assert trim_url_whitespace(dirty) == (
-        f"{POOLED}?sslmode=require&options=-c%20search_path%3Dpublic&application_name=careeros&channel_binding=require")
+        f"{POOLED}?sslmode=require&options=-c%20search_path%3Dpublic&application_name=careeros&channel_binding=require"
+    )
 
 
 @pytest.mark.parametrize("value", ["requir", "REQUIRE", "require-it", "re quire", "prefer", "disable"])

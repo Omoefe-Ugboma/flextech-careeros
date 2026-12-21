@@ -138,9 +138,7 @@ def test_refuses_non_synthetic_addresses(email):
 
 
 def test_address_is_normalised():
-    assert tool.normalise_synthetic_email("  Some.One@Example.COM ") == (
-        "some.one@example.com"
-    )
+    assert tool.normalise_synthetic_email("  Some.One@Example.COM ") == ("some.one@example.com")
 
 
 # --- Safeguard 3: the configured database URL ----------------------------
@@ -171,9 +169,7 @@ def test_refuses_any_database_but_rebuild_dev(database_url, reason):
 
 @pytest.mark.parametrize("host", ["localhost", "127.0.0.1", "[::1]"])
 def test_accepts_loopback_rebuild_dev_url(host):
-    tool.check_configured_database(
-        f"postgresql+psycopg://u:p@{host}:5436/careeros_rebuild_dev"
-    )
+    tool.check_configured_database(f"postgresql+psycopg://u:p@{host}:5436/careeros_rebuild_dev")
 
 
 def test_refusal_messages_do_not_echo_the_database_url():
@@ -290,11 +286,7 @@ def test_link_for_an_account_registered_through_the_api(test_db, client):
     login = client.post("/api/v1/auth/login", json=credentials)
     assert login.status_code == 403
 
-    test_db.execute(
-        update(EmailVerificationToken).values(
-            created_at=two_minutes_ago()
-        )
-    )
+    test_db.execute(update(EmailVerificationToken).values(created_at=two_minutes_ago()))
     test_db.commit()
 
     link = issue(test_db, email=credentials["email"])

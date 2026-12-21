@@ -43,11 +43,17 @@ PASSWORD = "Blue-kettle-orbit-71"
 
 def setup_org(factory):
     with factory() as db:
-        org = Organization(name="Race Org", company_email="hiring@raceorg.example.com", is_active=True, is_verified=True)
+        org = Organization(
+            name="Race Org", company_email="hiring@raceorg.example.com", is_active=True, is_verified=True
+        )
         admin = User(email="admin@raceorg.example.com", hashed_password="x", is_active=True, is_verified=True)
         db.add_all([org, admin])
         db.flush()
-        db.add(OrganizationMembership(user_id=admin.id, organization_id=org.id, role="company_admin", membership_status="active"))
+        db.add(
+            OrganizationMembership(
+                user_id=admin.id, organization_id=org.id, role="company_admin", membership_status="active"
+            )
+        )
         db.commit()
         return org.id, admin.id
 
@@ -87,6 +93,7 @@ def test_one_token_accepted_at_once_creates_one_account(pg):
                     return "joined"
                 except service.InvitationUnavailable as exc:
                     return f"refused:{exc.reason}"
+
         return call
 
     outcomes = race([attempt(n) for n in range(6)])
@@ -95,13 +102,18 @@ def test_one_token_accepted_at_once_creates_one_account(pg):
     assert sorted(outcomes) == ["joined"] + ["refused:accepted"] * 5
     with pg() as db:
         assert db.scalar(select(func.count()).select_from(User).where(User.email == "racer@example.com")) == 1
-        assert db.scalar(
-            select(func.count()).select_from(OrganizationMembership).where(
-                OrganizationMembership.organization_id == org_id, OrganizationMembership.role == "recruiter")
-        ) == 1
-        assert db.scalar(
-            select(func.count()).select_from(AuditEvent).where(AuditEvent.action == "invitation.accepted")
-        ) == 1
+        assert (
+            db.scalar(
+                select(func.count())
+                .select_from(OrganizationMembership)
+                .where(OrganizationMembership.organization_id == org_id, OrganizationMembership.role == "recruiter")
+            )
+            == 1
+        )
+        assert (
+            db.scalar(select(func.count()).select_from(AuditEvent).where(AuditEvent.action == "invitation.accepted"))
+            == 1
+        )
 
 
 def test_simultaneous_invitations_leave_one_open(pg):
@@ -122,11 +134,14 @@ def test_simultaneous_invitations_leave_one_open(pg):
         assert sum(i.accepted_at is None and i.revoked_at is None for i in invitations) == 1
 
 
-@pytest.mark.parametrize("statement", [
-    "UPDATE audit_events SET action = 'tampered'",
-    "DELETE FROM audit_events",
-    "TRUNCATE audit_events",
-])
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "UPDATE audit_events SET action = 'tampered'",
+        "DELETE FROM audit_events",
+        "TRUNCATE audit_events",
+    ],
+)
 def test_audit_events_are_append_only(pg, statement):
     with pg() as db:
         audit.record(db, "invitation.created", actor_user_id=1, organization_id=1, details={"role": "recruiter"})

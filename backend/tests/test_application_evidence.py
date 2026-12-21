@@ -42,9 +42,7 @@ CV_SNAPSHOT = {
             "responsibilities": ["Built REST APIs with FastAPI.", "Mentored two juniors."],
         }
     ],
-    "projects": [
-        {"name": "Job Board", "description": "A small job board.", "technologies": ["React", "Python"]}
-    ],
+    "projects": [{"name": "Job Board", "description": "A small job board.", "technologies": ["React", "Python"]}],
     "certifications": [{"name": "AWS Cloud Practitioner", "issuing_organization": "AWS"}],
 }
 
@@ -83,6 +81,7 @@ def validate(*points, **kwargs):
 # ---------------------------------------------------------------------
 # Labels
 # ---------------------------------------------------------------------
+
 
 def test_cv_labels_cover_every_quotable_item():
     items = dict(iter_cv_items(CV_SNAPSHOT))
@@ -133,6 +132,7 @@ def test_job_requirement_labels_come_from_extracted_data_only():
 # Accepted content
 # ---------------------------------------------------------------------
 
+
 def test_valid_point_is_kept_with_requirement_text_from_snapshot():
     content, counts = validate(
         point(
@@ -177,29 +177,28 @@ def test_zero_valid_points_is_a_valid_result():
 # Rejected references
 # ---------------------------------------------------------------------
 
+
 @pytest.mark.parametrize(
     "source_id, quote",
     [
-        ("skills[9]", "Python"),                                # invented label
-        ("work_experience[5]", "Developer"),                    # invented entry
-        ("skills[0]", "Rust"),                                  # not in the item
-        ("work_experience[0]", "Led a team of 10"),             # invented claim
-        ("skills[0]", "Py"),                                    # too short
-        ("work_experience[0]", "vel"),                          # inside "Developer"
-        ("work_experience[0]", "Dev"),                          # start of a word
-        ("work_experience[0]", "eloper"),                       # end of a word
+        ("skills[9]", "Python"),  # invented label
+        ("work_experience[5]", "Developer"),  # invented entry
+        ("skills[0]", "Rust"),  # not in the item
+        ("work_experience[0]", "Led a team of 10"),  # invented claim
+        ("skills[0]", "Py"),  # too short
+        ("work_experience[0]", "vel"),  # inside "Developer"
+        ("work_experience[0]", "Dev"),  # start of a word
+        ("work_experience[0]", "eloper"),  # end of a word
         ("work_experience[0].responsibilities[1]", "REST APIs"),  # in a different entry
-        ("work_experience[0].responsibilities[0]", "a"),        # no word of 4+ letters
-        ("professional_summary", "[email removed]"),            # masked text
-        ("education[0]", "BSc Computer Science"),               # joins two fields
-        ("full_name", "Alex Sample"),                           # not evidence
-        ("work_experience[0]", "Curepipe"),                     # location
+        ("work_experience[0].responsibilities[0]", "a"),  # no word of 4+ letters
+        ("professional_summary", "[email removed]"),  # masked text
+        ("education[0]", "BSc Computer Science"),  # joins two fields
+        ("full_name", "Alex Sample"),  # not evidence
+        ("work_experience[0]", "Curepipe"),  # location
     ],
 )
 def test_unsupported_evidence_is_dropped(source_id, quote):
-    content, counts = validate(
-        point("Has the skill.", "required_skills[0]", (source_id, quote))
-    )
+    content, counts = validate(point("Has the skill.", "required_skills[0]", (source_id, quote)))
 
     assert content["fit_points"] == []
     assert counts["evidence_dropped"] == 1
@@ -252,8 +251,14 @@ def test_at_most_five_points_are_kept():
     points = [
         point(f"Point {n}.", requirement, ("skills[0]", "Python"))
         for n, requirement in enumerate(
-            ["required_skills[0]", "required_skills[1]", "preferred_skills[0]",
-             "qualifications[0]", "responsibilities[0]", "experience_requirement"],
+            [
+                "required_skills[0]",
+                "required_skills[1]",
+                "preferred_skills[0]",
+                "qualifications[0]",
+                "responsibilities[0]",
+                "experience_requirement",
+            ],
             start=1,
         )
     ]
@@ -298,6 +303,7 @@ def test_cover_letter_is_trimmed():
 # ---------------------------------------------------------------------
 # Whole-word matching
 # ---------------------------------------------------------------------
+
 
 @pytest.mark.parametrize(
     "source_id, quote",
@@ -411,6 +417,7 @@ def test_ordinary_dates_and_numbers_are_accepted(text):
 # ---------------------------------------------------------------------
 # Quantities written with space-separated thousands
 # ---------------------------------------------------------------------
+
 
 @pytest.mark.parametrize(
     "text",

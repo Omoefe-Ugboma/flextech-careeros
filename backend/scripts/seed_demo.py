@@ -80,11 +80,11 @@ def main(argv: list[str]) -> int:
     created: list[str] = []
 
     with SessionLocal() as db:
+
         def get_or_create_user(email: str, role: str) -> User:
             user = db.scalar(select(User).where(User.email == email))
             if user is None:
-                user = User(email=email, hashed_password=hash_password(password),
-                            is_active=True, is_verified=True)
+                user = User(email=email, hashed_password=hash_password(password), is_active=True, is_verified=True)
                 db.add(user)
                 db.flush()
                 db.add(UserRole(user_id=user.id, role=role))
@@ -97,8 +97,11 @@ def main(argv: list[str]) -> int:
         if candidate is None:
             cv = data["candidate_cv"]
             candidate = Candidate(
-                user_id=seeker.id, full_name=cv["full_name"], email=CANDIDATE_EMAIL,
-                phone=cv.get("phone"), location=cv.get("location"),
+                user_id=seeker.id,
+                full_name=cv["full_name"],
+                email=CANDIDATE_EMAIL,
+                phone=cv.get("phone"),
+                location=cv.get("location"),
                 professional_headline=data.get("candidate_headline"),
                 professional_summary=cv.get("professional_summary"),
             )
@@ -107,13 +110,21 @@ def main(argv: list[str]) -> int:
             stored = f"demo-{uuid.uuid4().hex}.docx"
             path = Path("storage/cvs") / stored
             size = build_cv_file(cv, path)
-            db.add(CVDocument(
-                candidate_id=candidate.id, is_active=True,
-                original_filename=data["cv_original_filename"], stored_filename=stored,
-                file_path=path.as_posix(), file_type="docx", file_size=size,
-                processing_status="processed", extracted_data=cv,
-                review_status="approved", approved_data=cv,
-            ))
+            db.add(
+                CVDocument(
+                    candidate_id=candidate.id,
+                    is_active=True,
+                    original_filename=data["cv_original_filename"],
+                    stored_filename=stored,
+                    file_path=path.as_posix(),
+                    file_type="docx",
+                    file_size=size,
+                    processing_status="processed",
+                    extracted_data=cv,
+                    review_status="approved",
+                    approved_data=cv,
+                )
+            )
             created.append("candidate Alex Synthetic with an approved CV")
 
         # Verified employer organisation with published jobs.
@@ -121,35 +132,50 @@ def main(argv: list[str]) -> int:
         organization = db.scalar(select(Organization).where(Organization.company_email == ORGANIZATION_EMAIL))
         if organization is None:
             organization = Organization(
-                name=ORGANIZATION_NAME, company_email=ORGANIZATION_EMAIL,
+                name=ORGANIZATION_NAME,
+                company_email=ORGANIZATION_EMAIL,
                 website="https://demo-widgets.example.com",
                 description="A fictional company for CareerOS demonstrations.",
-                is_active=True, is_verified=True,
+                is_active=True,
+                is_verified=True,
             )
             db.add(organization)
             db.flush()
             created.append(f"organisation {ORGANIZATION_NAME}")
-        membership = db.scalar(select(OrganizationMembership).where(
-            OrganizationMembership.user_id == employer.id,
-            OrganizationMembership.organization_id == organization.id,
-        ))
+        membership = db.scalar(
+            select(OrganizationMembership).where(
+                OrganizationMembership.user_id == employer.id,
+                OrganizationMembership.organization_id == organization.id,
+            )
+        )
         if membership is None:
-            db.add(OrganizationMembership(user_id=employer.id, organization_id=organization.id,
-                                          role="company_admin", membership_status="active"))
-        existing_titles = set(db.scalars(
-            select(JobDescription.job_title).where(JobDescription.organization_id == organization.id)
-        ))
+            db.add(
+                OrganizationMembership(
+                    user_id=employer.id,
+                    organization_id=organization.id,
+                    role="company_admin",
+                    membership_status="active",
+                )
+            )
+        existing_titles = set(
+            db.scalars(select(JobDescription.job_title).where(JobDescription.organization_id == organization.id))
+        )
         for job in data["jobs"]:
             if job["job_title"] in existing_titles:
                 continue
-            db.add(JobDescription(
-                organization_id=organization.id, company_name=ORGANIZATION_NAME,
-                job_title=job["job_title"], location=job["location"],
-                original_description=job["original_description"],
-                extracted_data=job["extracted_data"],
-                processing_status="processed", visibility_status="published",
-                source="synthetic",
-            ))
+            db.add(
+                JobDescription(
+                    organization_id=organization.id,
+                    company_name=ORGANIZATION_NAME,
+                    job_title=job["job_title"],
+                    location=job["location"],
+                    original_description=job["original_description"],
+                    extracted_data=job["extracted_data"],
+                    processing_status="processed",
+                    visibility_status="published",
+                    source="synthetic",
+                )
+            )
             created.append(f"published job {job['job_title']}")
         db.commit()
 

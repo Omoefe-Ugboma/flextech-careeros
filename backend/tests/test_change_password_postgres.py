@@ -85,6 +85,7 @@ def change_in(factory, user_id, new_password):
                 return "changed"
             except CurrentPasswordIncorrectError as exc:
                 return exc
+
     return run
 
 
@@ -132,9 +133,7 @@ def test_second_change_waits_for_the_lock_then_is_refused(pg, monkeypatch):
         user = db.get(User, user_id)
         assert verify_password("PasswordChosenByA1", user.hashed_password)
         assert not verify_password("PasswordChosenByB2", user.hashed_password)
-        families = db.scalars(
-            select(RefreshTokenFamily).where(RefreshTokenFamily.user_id == user_id)
-        ).all()
+        families = db.scalars(select(RefreshTokenFamily).where(RefreshTokenFamily.user_id == user_id)).all()
         assert families and all(f.revoked_reason == "password_reset" for f in families)
     assert_unlocked(pg, user_id)
 
@@ -154,12 +153,10 @@ def test_simultaneous_changes_with_the_same_old_password_succeed_once(pg):
             def run():
                 barrier.wait(WAIT)
                 return inner()
+
             return run
 
-        threads = [
-            start_thread(f"many-{round_number}-{i}", contender(pw))
-            for i, pw in enumerate(passwords)
-        ]
+        threads = [start_thread(f"many-{round_number}-{i}", contender(pw)) for i, pw in enumerate(passwords)]
         for thread, _ in threads:
             join(thread)
 

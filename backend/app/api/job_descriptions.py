@@ -30,9 +30,7 @@ router = APIRouter(
     tags=["Job Descriptions"],
 )
 
-require_company_access = require_verified_organization_role(
-    ["company_admin", "recruiter"]
-)
+require_company_access = require_verified_organization_role(["company_admin", "recruiter"])
 
 
 @router.post(
@@ -133,9 +131,7 @@ def list_job_descriptions(
 ):
     statement = (
         select(JobDescription)
-        .where(
-            JobDescription.organization_id == organization_id
-        )
+        .where(JobDescription.organization_id == organization_id)
         .order_by(JobDescription.created_at.desc())
     )
 
@@ -204,8 +200,7 @@ def update_job_description(
 
     description_changed = (
         "original_description" in update_data
-        and update_data["original_description"]
-        != job_description.original_description
+        and update_data["original_description"] != job_description.original_description
     )
 
     for field, value in update_data.items():
@@ -305,16 +300,10 @@ def publish_job_description(
             detail="Only draft job descriptions can be published.",
         )
 
-    if (
-        job_description.processing_status != "processed"
-        or not job_description.extracted_data
-    ):
+    if job_description.processing_status != "processed" or not job_description.extracted_data:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=(
-                "Job description must be processed successfully "
-                "before publication."
-            ),
+            detail=("Job description must be processed successfully before publication."),
         )
 
     try:

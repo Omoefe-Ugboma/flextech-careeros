@@ -36,7 +36,10 @@ class Scope:
         if self.source_type == "cv":
             if self.cv_document_id is None or self.candidate_id is None:
                 raise ValueError("A CV scope needs both the CV and its candidate.")
-            conditions += [DocumentChunk.cv_document_id == self.cv_document_id, DocumentChunk.candidate_id == self.candidate_id]
+            conditions += [
+                DocumentChunk.cv_document_id == self.cv_document_id,
+                DocumentChunk.candidate_id == self.candidate_id,
+            ]
         elif self.source_type == "job":
             if self.job_description_id is None:
                 raise ValueError("A job scope needs the job.")
@@ -70,8 +73,9 @@ def _cosine(a: list[float], b: list[float]) -> float:
     return dot / (na * nb) if na and nb else 0.0
 
 
-def search(db: Session, query: list[float], scope: Scope, *, limit: int | None = None,
-           min_similarity: float | None = None) -> list[Hit]:
+def search(
+    db: Session, query: list[float], scope: Scope, *, limit: int | None = None, min_similarity: float | None = None
+) -> list[Hit]:
     limit = limit or settings.RAG_TOP_K
     threshold = settings.RAG_MIN_SIMILARITY if min_similarity is None else min_similarity
 
@@ -80,10 +84,7 @@ def search(db: Session, query: list[float], scope: Scope, *, limit: int | None =
             cast(bindparam("query", query, type_=Vector()), Vector())
         )
         rows = db.execute(
-            select(DocumentChunk, distance.label("distance"))
-            .where(*scope.filters())
-            .order_by(distance)
-            .limit(limit)
+            select(DocumentChunk, distance.label("distance")).where(*scope.filters()).order_by(distance).limit(limit)
         ).all()
         hits = [Hit(c.id, c.item_ref, c.content, 1.0 - float(d), c.source_type) for c, d in rows]
     else:
@@ -96,6 +97,7 @@ def search(db: Session, query: list[float], scope: Scope, *, limit: int | None =
 
 def stored_vectors(db: Session, scope: Scope) -> list[tuple[str, str, list[float]]]:
     """(item_ref, content, embedding) for every chunk in the scope."""
-    return [(c.item_ref, c.content, c.embedding) for c in db.scalars(
-        select(DocumentChunk).where(*scope.filters()).order_by(DocumentChunk.chunk_index)
-    )]
+    return [
+        (c.item_ref, c.content, c.embedding)
+        for c in db.scalars(select(DocumentChunk).where(*scope.filters()).order_by(DocumentChunk.chunk_index))
+    ]

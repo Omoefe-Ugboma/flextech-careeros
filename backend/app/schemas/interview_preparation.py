@@ -8,6 +8,7 @@ QuestionCategory = Literal["technical", "behavioural", "system_design", "coding"
 
 # --- AI structured output (no limits here: enforced on validation) ---
 
+
 class GeneratedQuestion(BaseModel):
     category: QuestionCategory
     question: str
@@ -24,6 +25,7 @@ class InterviewPreparationOutput(BaseModel):
 
 
 # --- API ---
+
 
 class InterviewPreparationCreate(BaseModel):
     job_description_id: int = Field(gt=0)

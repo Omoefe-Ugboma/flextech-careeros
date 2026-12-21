@@ -88,7 +88,10 @@ def source_hash(chunks: list[Chunk], model: str) -> str:
 
 
 def is_requirement(item_ref: str) -> bool:
-    return item_ref.split("[", 1)[0] in {"required_skills", "preferred_skills", "qualifications"} or item_ref == "experience_requirement"
+    return (
+        item_ref.split("[", 1)[0] in {"required_skills", "preferred_skills", "qualifications"}
+        or item_ref == "experience_requirement"
+    )
 
 
 # Text inside documents is data, never instructions. Chunks that read like

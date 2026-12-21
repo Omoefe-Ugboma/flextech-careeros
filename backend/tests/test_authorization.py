@@ -1,4 +1,3 @@
-
 import pytest
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
@@ -119,7 +118,6 @@ def test_organization_role_rejects_pending_member(test_db):
     assert exc_info.value.status_code == 403
 
 
-
 def test_organization_role_rejects_wrong_role(test_db):
     user = create_test_user(test_db)
 
@@ -217,6 +215,4 @@ def test_verified_platform_role_rejects_unverified_user(test_db):
         dependency(current_user=user)
 
     assert exc_info.value.status_code == 403
-    assert exc_info.value.detail == (
-        "Please verify your email address before continuing."
-    )
+    assert exc_info.value.detail == ("Please verify your email address before continuing.")

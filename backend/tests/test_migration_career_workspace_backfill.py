@@ -12,12 +12,7 @@ from pathlib import Path
 import pytest
 from sqlalchemy import create_engine, text
 
-MIGRATION = (
-    Path(__file__).resolve().parents[1]
-    / "migrations"
-    / "versions"
-    / "9d3e5b7a1c20_career_workspace.py"
-)
+MIGRATION = Path(__file__).resolve().parents[1] / "migrations" / "versions" / "9d3e5b7a1c20_career_workspace.py"
 
 
 def load_migration():

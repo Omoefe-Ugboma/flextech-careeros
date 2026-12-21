@@ -59,16 +59,10 @@ def get_approved_cv(
             detail="CV document has not been processed successfully.",
         )
 
-    if (
-        cv_document.review_status != "approved"
-        or not cv_document.approved_data
-    ):
+    if cv_document.review_status != "approved" or not cv_document.approved_data:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=(
-                "CV document has not been approved "
-                "or contains no approved data."
-            ),
+            detail=("CV document has not been approved or contains no approved data."),
         )
 
     return cv_document
@@ -99,10 +93,7 @@ def get_processed_job_description(
         )
 
     # 3. Verify that AI extraction succeeded.
-    if (
-        job_description.processing_status != "processed"
-        or not job_description.extracted_data
-    ):
+    if job_description.processing_status != "processed" or not job_description.extracted_data:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Job description has not been processed successfully.",
@@ -138,7 +129,6 @@ def run_candidate_job_match(
         approved_cv=cv_document.approved_data,
         job_data=job_description.extracted_data,
     )
-
 
     # 4. Calculate the weighted overall score.
     score_breakdown = calculate_match_score(match_results)

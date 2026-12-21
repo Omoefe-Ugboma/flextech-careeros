@@ -74,7 +74,10 @@ def test_removing_the_last_two_admins_at_once_keeps_one(pg):
     assert outcome == ["refused"]
     with pg() as db:
         assert provisioning.count(db) == 1
-        assert db.scalar(select(func.count()).select_from(AuditEvent).where(AuditEvent.action == "platform_admin.revoked")) == 1
+        assert (
+            db.scalar(select(func.count()).select_from(AuditEvent).where(AuditEvent.action == "platform_admin.revoked"))
+            == 1
+        )
 
 
 def test_one_account_suspended_twice_at_once(pg):
@@ -91,6 +94,7 @@ def test_one_account_suspended_twice_at_once(pg):
                 except service.Conflict:
                     db.rollback()
                     return "already"
+
         return call
 
     assert sorted(race([suspend(a) for a in admins])) == ["already", "suspended"]

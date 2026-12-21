@@ -182,6 +182,7 @@ def test_build_skill_match_result():
 
     assert len(result["skill_evidence"]["python"]) == 2
 
+
 def test_build_preferred_skill_result():
     from app.services.matching.skill_matcher import (
         build_preferred_skill_result,
@@ -206,7 +207,6 @@ def test_build_preferred_skill_result():
     assert result["preferred_skill_coverage"] == 50.0
 
 
-
 def test_build_complete_skill_match_result():
     from app.services.matching.skill_matcher import (
         build_complete_skill_match_result,
@@ -223,22 +223,14 @@ def test_build_complete_skill_match_result():
         preferred_skills=["Docker", "AWS"],
     )
 
-    assert (
-        result["required_skills"]["required_skill_coverage"]
-        == 66.67
-    )
+    assert result["required_skills"]["required_skill_coverage"] == 66.67
 
-    assert (
-        result["preferred_skills"]["preferred_skill_coverage"]
-        == 50.0
-    )
+    assert result["preferred_skills"]["preferred_skill_coverage"] == 50.0
 
     assert result["required_skills"]["missing_skills"] == ["sql"]
 
-    assert (
-        result["preferred_skills"]["missing_preferred_skills"]
-        == ["aws"]
-    )
+    assert result["preferred_skills"]["missing_preferred_skills"] == ["aws"]
+
 
 def test_skill_coverage_ignores_non_string_values():
     from app.services.matching.skill_matcher import (

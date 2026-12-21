@@ -1,4 +1,3 @@
-
 from app.services.auth.password import (
     hash_password,
     verify_password,
@@ -24,10 +23,13 @@ def test_correct_password_is_verified():
 def test_wrong_password_is_rejected():
     hashed = hash_password("TestPassword123")
 
-    assert verify_password(
-        "WrongPassword456",
-        hashed,
-    ) is False
+    assert (
+        verify_password(
+            "WrongPassword456",
+            hashed,
+        )
+        is False
+    )
 
 
 def test_same_password_generates_different_hashes():

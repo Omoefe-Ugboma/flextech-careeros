@@ -14,6 +14,7 @@ from app.services.matching.match_service import (
     run_candidate_job_match,
 )
 
+
 def create_candidate(
     db,
     email="candidate@example.com",
@@ -57,7 +58,7 @@ def create_cv(
         file_size=1024,
         processing_status=processing_status,
         review_status=review_status,
-                approved_data=(
+        approved_data=(
             approved_data
             if approved_data is not None
             else {
@@ -100,9 +101,7 @@ def test_get_approved_cv_document_not_found(test_db):
         )
 
     assert exc_info.value.status_code == 404
-    assert exc_info.value.detail == (
-        "CV document not found for this candidate."
-    )
+    assert exc_info.value.detail == ("CV document not found for this candidate.")
 
 
 def test_get_approved_cv_rejects_another_candidates_cv(test_db):
@@ -130,9 +129,7 @@ def test_get_approved_cv_rejects_another_candidates_cv(test_db):
         )
 
     assert exc_info.value.status_code == 404
-    assert exc_info.value.detail == (
-        "CV document not found for this candidate."
-    )
+    assert exc_info.value.detail == ("CV document not found for this candidate.")
 
 
 def test_get_approved_cv_rejects_unprocessed_cv(test_db):
@@ -153,9 +150,7 @@ def test_get_approved_cv_rejects_unprocessed_cv(test_db):
         )
 
     assert exc_info.value.status_code == 409
-    assert exc_info.value.detail == (
-        "CV document has not been processed successfully."
-    )
+    assert exc_info.value.detail == ("CV document has not been processed successfully.")
 
 
 def test_get_approved_cv_rejects_pending_review(test_db):
@@ -177,9 +172,8 @@ def test_get_approved_cv_rejects_pending_review(test_db):
         )
 
     assert exc_info.value.status_code == 409
-    assert exc_info.value.detail == (
-        "CV document has not been approved or contains no approved data."
-    )
+    assert exc_info.value.detail == ("CV document has not been approved or contains no approved data.")
+
 
 def test_get_approved_cv_rejects_empty_approved_data(test_db):
     candidate = create_candidate(test_db)
@@ -201,9 +195,7 @@ def test_get_approved_cv_rejects_empty_approved_data(test_db):
         )
 
     assert exc_info.value.status_code == 409
-    assert exc_info.value.detail == (
-        "CV document has not been approved or contains no approved data."
-    )
+    assert exc_info.value.detail == ("CV document has not been approved or contains no approved data.")
 
 
 def test_get_approved_cv_returns_valid_cv(test_db):
@@ -254,10 +246,7 @@ def create_job_description(
         job_title="Python Backend Developer",
         company_name="Test Company",
         location="Mauritius",
-        original_description=(
-            "We require a Python developer with FastAPI "
-            "and PostgreSQL experience."
-        ),
+        original_description=("We require a Python developer with FastAPI and PostgreSQL experience."),
         processing_status=processing_status,
         visibility_status=visibility_status,
         extracted_data=(
@@ -320,6 +309,7 @@ def test_get_processed_job_description_returns_valid_job(test_db):
         "Python",
         "FastAPI",
     ]
+
 
 def test_run_candidate_job_match_saves_match_record(test_db):
     candidate = create_candidate(test_db)
@@ -419,9 +409,7 @@ def test_run_candidate_job_match_calculates_partial_weighted_score(test_db):
                 "Docker",
             ],
             "preferred_skills": [],
-            "qualifications": [
-                "Bachelor's degree in Computer Science"
-            ],
+            "qualifications": ["Bachelor's degree in Computer Science"],
             "experience_requirement": "3 years of experience",
         },
     )
@@ -492,9 +480,7 @@ def test_get_processed_job_description_rejects_draft_job(test_db):
         get_processed_job_description(test_db, job.id)
 
     assert exc.value.status_code == 409
-    assert exc.value.detail == (
-        "Only published job descriptions can be matched."
-    )
+    assert exc.value.detail == ("Only published job descriptions can be matched.")
 
 
 def test_get_processed_job_description_rejects_archived_job(test_db):
@@ -507,6 +493,4 @@ def test_get_processed_job_description_rejects_archived_job(test_db):
         get_processed_job_description(test_db, job.id)
 
     assert exc.value.status_code == 409
-    assert exc.value.detail == (
-        "Only published job descriptions can be matched."
-    )
+    assert exc.value.detail == ("Only published job descriptions can be matched.")

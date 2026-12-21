@@ -55,6 +55,7 @@ def fail(client, email, times, headers=None):
 
 # --- per-account lockout -------------------------------------------------------
 
+
 def test_account_locks_after_the_limit_and_refuses_even_the_right_password(client, account, clock):
     account()
     fail(client, "throttle@example.com", settings.LOGIN_MAX_ACCOUNT_FAILURES)
@@ -131,6 +132,7 @@ def test_unknown_and_real_accounts_answer_identically_when_locked(client, accoun
 
 # --- timing ------------------------------------------------------------------------
 
+
 def test_unknown_email_and_locked_account_still_run_a_password_check(client, account, clock, monkeypatch):
     account()
     calls = []
@@ -147,6 +149,7 @@ def test_unknown_email_and_locked_account_still_run_a_password_check(client, acc
 
 
 # --- per-client limit -----------------------------------------------------------------
+
 
 def test_no_client_limit_without_a_trusted_header(client, account, clock, monkeypatch):
     monkeypatch.setattr(settings, "CLIENT_IP_HEADER", None)
@@ -175,6 +178,7 @@ def test_client_limit_with_a_trusted_header(client, account, clock, monkeypatch)
 
 
 # --- privacy and retention -------------------------------------------------------------
+
 
 def test_attempts_store_neither_email_nor_address(client, account, clock, monkeypatch, test_db):
     monkeypatch.setattr(settings, "CLIENT_IP_HEADER", "Fly-Client-IP")

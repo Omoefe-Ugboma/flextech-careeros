@@ -85,6 +85,7 @@ def unsavable_text_category(text: str) -> str | None:
         return "phone_number"
     return None
 
+
 # Fields of each CV entry that can be quoted as evidence. Locations
 # are never included (they are not in the snapshot either).
 ENTRY_FIELDS = {
@@ -131,14 +132,10 @@ def iter_cv_items(cv_snapshot: dict[str, Any]) -> Iterator[tuple[str, dict[str, 
                 continue
 
             label = f"{section}[{index}]"
-            values = {
-                name: entry[name] for name in fields if _text(entry.get(name))
-            }
+            values = {name: entry[name] for name in fields if _text(entry.get(name))}
 
             if section == "projects":
-                technologies = [
-                    item for item in entry.get("technologies") or [] if _text(item)
-                ]
+                technologies = [item for item in entry.get("technologies") or [] if _text(item)]
                 if technologies:
                     values["technologies"] = ", ".join(technologies)
 
@@ -317,9 +314,7 @@ def validate_generation(
     cover_letter = output.cover_letter.strip()
 
     if not cover_letter or len(cover_letter) > MAX_COVER_LETTER_LENGTH:
-        raise InvalidAIResponseError(
-            "The generated cover letter is empty or too long."
-        )
+        raise InvalidAIResponseError("The generated cover letter is empty or too long.")
 
     category = unsavable_text_category(cover_letter)
     if category is not None:

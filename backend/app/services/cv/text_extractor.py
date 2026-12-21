@@ -51,6 +51,7 @@ class DocumentParseError(ValueError):
 # Parsers (run in the child process)
 # ---------------------------------------------------------------------
 
+
 class _TooLong(Exception):
     pass
 
@@ -84,9 +85,7 @@ def extract_text_from_pdf(file_path: str, *, max_pages: int, max_chars: int) -> 
     if len(reader.pages) > max_pages:
         raise DocumentParseError("too_many_pages")
 
-    return _collect(
-        ((page.extract_text() or "") for page in reader.pages), max_chars
-    )
+    return _collect(((page.extract_text() or "") for page in reader.pages), max_chars)
 
 
 def check_archive(file_path: str) -> None:
@@ -190,18 +189,14 @@ def run_in_child(target, args: tuple, *, timeout: float, max_processes: int):
     try:
         context = multiprocessing.get_context("spawn")
         receiver, sender = context.Pipe(duplex=False)
-        process = context.Process(
-            target=_child, args=(target, args, sender), daemon=True
-        )
+        process = context.Process(target=_child, args=(target, args, sender), daemon=True)
         process.start()
         sender.close()
 
         try:
             # Wake on a result or on the child ending (a crash), not
             # only at the timeout.
-            ready = multiprocessing.connection.wait(
-                [receiver, process.sentinel], timeout
-            )
+            ready = multiprocessing.connection.wait([receiver, process.sentinel], timeout)
 
             if not ready:
                 raise DocumentParseError("parse_timeout")

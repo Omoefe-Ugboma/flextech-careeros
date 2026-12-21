@@ -28,9 +28,7 @@ class AIUsageEvent(Base):
     __tablename__ = "ai_usage_events"
     __table_args__ = (
         CheckConstraint(
-            "operation IN ("
-            + ", ".join(f"'{operation}'" for operation in AI_USAGE_OPERATIONS)
-            + ")",
+            "operation IN (" + ", ".join(f"'{operation}'" for operation in AI_USAGE_OPERATIONS) + ")",
             name="ck_ai_usage_events_operation",
         ),
         Index("ix_ai_usage_events_user_operation_created", "user_id", "operation", "created_at"),

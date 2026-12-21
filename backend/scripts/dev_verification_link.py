@@ -73,8 +73,7 @@ class NotEligible(Exception):
 def check_environment(app_env: str) -> None:
     if app_env != ALLOWED_ENVIRONMENT:
         raise Refused(
-            "APP_ENV is not 'development'. This tool only runs in local "
-            "development (APP_ENV defaults to production)."
+            "APP_ENV is not 'development'. This tool only runs in local development (APP_ENV defaults to production)."
         )
 
 
@@ -88,9 +87,7 @@ def normalise_synthetic_email(email: str) -> str:
         or domain != ALLOWED_DOMAIN
         or any(character.isspace() for character in address)
     ):
-        raise Refused(
-            f"Only synthetic accounts on exactly @{ALLOWED_DOMAIN} are allowed."
-        )
+        raise Refused(f"Only synthetic accounts on exactly @{ALLOWED_DOMAIN} are allowed.")
 
     return address
 
@@ -110,9 +107,7 @@ def check_configured_database(database_url: str) -> None:
         raise Refused("DATABASE_URL does not point to this computer.")
 
     if url.database != ALLOWED_DATABASE:
-        raise Refused(
-            f"DATABASE_URL does not name the {ALLOWED_DATABASE} database."
-        )
+        raise Refused(f"DATABASE_URL does not name the {ALLOWED_DATABASE} database.")
 
 
 def check_server_identity(db: Session) -> None:
@@ -125,9 +120,7 @@ def check_server_identity(db: Session) -> None:
     actual = db.execute(text("SELECT current_database()")).scalar()
 
     if actual != ALLOWED_DATABASE:
-        raise Refused(
-            f"The connected server is not the {ALLOWED_DATABASE} database."
-        )
+        raise Refused(f"The connected server is not the {ALLOWED_DATABASE} database.")
 
     table, column = REBUILD_SCHEMA_MARKER
     has_marker = db.execute(
@@ -140,9 +133,7 @@ def check_server_identity(db: Session) -> None:
     ).scalar()
 
     if not has_marker:
-        raise Refused(
-            "The connected database does not have the CareerOS rebuild schema."
-        )
+        raise Refused("The connected database does not have the CareerOS rebuild schema.")
 
 
 def issue_verification_link(
@@ -171,10 +162,7 @@ def issue_verification_link(
             ) from None
 
     if raw_token is None:
-        raise NotEligible(
-            "No eligible account: it must exist, be active and not yet "
-            "be verified."
-        )
+        raise NotEligible("No eligible account: it must exist, be active and not yet be verified.")
 
     return build_verification_url(raw_token)
 

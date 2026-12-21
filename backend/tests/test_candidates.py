@@ -1,4 +1,3 @@
-
 from types import SimpleNamespace
 
 import app.api.candidates as candidates_api
@@ -24,9 +23,7 @@ def test_create_candidate(client, authenticated_client, test_db):
     assert response.json()["full_name"] == "Test Candidate"
     assert response.json()["email"] == "test@example.com"
 
-    candidate = test_db.query(Candidate).filter_by(
-        email="test@example.com"
-    ).first()
+    candidate = test_db.query(Candidate).filter_by(email="test@example.com").first()
 
     assert candidate is not None
     assert candidate.user_id == user.id
@@ -67,11 +64,8 @@ def test_get_candidate(client, authenticated_client):
     assert response.json()["id"] == candidate_id
 
 
-
 def test_get_my_candidate_profile(client, authenticated_client):
-    user, headers = authenticated_client(
-        email="myprofile@example.com"
-    )
+    user, headers = authenticated_client(email="myprofile@example.com")
 
     client.post(
         "/api/v1/candidates",
@@ -96,9 +90,7 @@ def test_get_my_candidate_profile_not_found(
     client,
     authenticated_client,
 ):
-    _, headers = authenticated_client(
-        email="noprofile@example.com"
-    )
+    _, headers = authenticated_client(email="noprofile@example.com")
 
     response = client.get(
         "/api/v1/candidates/me",
@@ -182,13 +174,9 @@ def test_user_cannot_view_another_users_candidate(
     client,
     authenticated_client,
 ):
-    _, owner_headers = authenticated_client(
-        email="owner@example.com"
-    )
+    _, owner_headers = authenticated_client(email="owner@example.com")
 
-    _, other_user_headers = authenticated_client(
-        email="otheruser@example.com"
-    )
+    _, other_user_headers = authenticated_client(email="otheruser@example.com")
 
     create_response = client.post(
         "/api/v1/candidates",
@@ -214,13 +202,9 @@ def test_user_cannot_update_another_users_candidate(
     authenticated_client,
     test_db,
 ):
-    _, owner_headers = authenticated_client(
-        email="owner2@example.com"
-    )
+    _, owner_headers = authenticated_client(email="owner2@example.com")
 
-    _, other_user_headers = authenticated_client(
-        email="otheruser2@example.com"
-    )
+    _, other_user_headers = authenticated_client(email="otheruser2@example.com")
 
     create_response = client.post(
         "/api/v1/candidates",
@@ -294,9 +278,7 @@ def test_candidate_owner_can_upload_cv(
     monkeypatch.setattr(
         cv_processing,
         "extract_candidate_information",
-        lambda text: SimpleNamespace(
-            model_dump=lambda mode: {}
-        ),
+        lambda text: SimpleNamespace(model_dump=lambda mode: {}),
     )
 
     response = client.post(
@@ -334,13 +316,9 @@ def test_user_cannot_upload_cv_to_another_users_candidate(
     client,
     authenticated_client,
 ):
-    _, owner_headers = authenticated_client(
-        email="cvowner2@example.com"
-    )
+    _, owner_headers = authenticated_client(email="cvowner2@example.com")
 
-    _, other_user_headers = authenticated_client(
-        email="othercvuser@example.com"
-    )
+    _, other_user_headers = authenticated_client(email="othercvuser@example.com")
 
     create_response = client.post(
         "/api/v1/candidates",
@@ -366,7 +344,6 @@ def test_user_cannot_upload_cv_to_another_users_candidate(
     )
 
     assert response.status_code == 404
-
 
 
 def create_candidate_with_cv(
@@ -415,9 +392,7 @@ def create_candidate_with_cv(
     monkeypatch.setattr(
         cv_processing,
         "extract_candidate_information",
-        lambda text: SimpleNamespace(
-            model_dump=lambda mode: {}
-        ),
+        lambda text: SimpleNamespace(model_dump=lambda mode: {}),
     )
 
     upload_response = client.post(
@@ -445,9 +420,7 @@ def test_candidate_owner_can_retrieve_cv(
     monkeypatch,
     tmp_path,
 ):
-    _, headers = authenticated_client(
-        email="retrieveowner@example.com"
-    )
+    _, headers = authenticated_client(email="retrieveowner@example.com")
 
     candidate_id, cv_document_id = create_candidate_with_cv(
         client,
@@ -472,9 +445,7 @@ def test_unauthenticated_user_cannot_retrieve_cv(
     monkeypatch,
     tmp_path,
 ):
-    _, owner_headers = authenticated_client(
-        email="unauthretrieve@example.com"
-    )
+    _, owner_headers = authenticated_client(email="unauthretrieve@example.com")
 
     candidate_id, cv_document_id = create_candidate_with_cv(
         client,
@@ -497,13 +468,9 @@ def test_user_cannot_retrieve_another_users_cv(
     monkeypatch,
     tmp_path,
 ):
-    _, owner_headers = authenticated_client(
-        email="cvretrieveowner@example.com"
-    )
+    _, owner_headers = authenticated_client(email="cvretrieveowner@example.com")
 
-    _, other_user_headers = authenticated_client(
-        email="cvretrieveother@example.com"
-    )
+    _, other_user_headers = authenticated_client(email="cvretrieveother@example.com")
 
     candidate_id, cv_document_id = create_candidate_with_cv(
         client,

@@ -82,14 +82,17 @@ def test_schema_has_family_table_and_token_columns(test_db):
 
     family_columns = {c["name"]: c for c in inspector.get_columns("refresh_token_families")}
     assert set(family_columns) == {
-        "id", "user_id", "created_at", "absolute_expires_at",
-        "revoked_at", "revoked_reason",
+        "id",
+        "user_id",
+        "created_at",
+        "absolute_expires_at",
+        "revoked_at",
+        "revoked_reason",
     }
     assert family_columns["absolute_expires_at"]["nullable"] is False
 
     token_columns = {c["name"]: c for c in inspector.get_columns("refresh_tokens")}
-    for name in ("family_id", "parent_id", "state", "confirmed_at",
-                 "rotated_at", "superseded_at", "is_revoked"):
+    for name in ("family_id", "parent_id", "state", "confirmed_at", "rotated_at", "superseded_at", "is_revoked"):
         assert name in token_columns
     assert token_columns["family_id"]["nullable"] is False
     assert token_columns["state"]["nullable"] is False
@@ -122,9 +125,10 @@ def test_active_with_pending_and_other_families_allowed(test_db):
     make_token(test_db, user, other, "other-active")
     test_db.commit()
 
-    assert test_db.scalar(
-        select(RefreshToken).where(RefreshToken.token_hash == hash_refresh_token("child-2"))
-    ).parent_id == parent.id
+    assert (
+        test_db.scalar(select(RefreshToken).where(RefreshToken.token_hash == hash_refresh_token("child-2"))).parent_id
+        == parent.id
+    )
 
 
 def test_token_state_is_checked(test_db):
@@ -138,12 +142,14 @@ def test_token_state_is_checked(test_db):
 
 def test_token_requires_family(test_db):
     user = make_user(test_db)
-    test_db.add(RefreshToken(
-        user_id=user.id,
-        state="active",
-        token_hash=hash_refresh_token("orphan"),
-        expires_at=datetime.now(timezone.utc) + timedelta(days=7),
-    ))
+    test_db.add(
+        RefreshToken(
+            user_id=user.id,
+            state="active",
+            token_hash=hash_refresh_token("orphan"),
+            expires_at=datetime.now(timezone.utc) + timedelta(days=7),
+        )
+    )
 
     with pytest.raises(IntegrityError):
         test_db.flush()
@@ -174,16 +180,16 @@ def test_sign_in_creates_family_with_active_token(test_db):
 
     raw = create_refresh_token(test_db, user.id)
 
-    token = test_db.scalar(
-        select(RefreshToken).where(RefreshToken.token_hash == hash_refresh_token(raw))
-    )
+    token = test_db.scalar(select(RefreshToken).where(RefreshToken.token_hash == hash_refresh_token(raw)))
     family = test_db.get(RefreshTokenFamily, token.family_id)
 
     assert family.user_id == user.id
     assert family.revoked_at is None
-    assert before + timedelta(days=30) <= utc(family.absolute_expires_at) <= datetime.now(
-        timezone.utc
-    ) + timedelta(days=30)
+    assert (
+        before + timedelta(days=30)
+        <= utc(family.absolute_expires_at)
+        <= datetime.now(timezone.utc) + timedelta(days=30)
+    )
     assert token.state == "active"
     assert token.parent_id is None
     assert token.is_revoked is False
@@ -199,9 +205,7 @@ def test_each_sign_in_is_its_own_family(test_db):
     second = create_refresh_token(test_db, user.id)
 
     families = {
-        test_db.scalar(
-            select(RefreshToken.family_id).where(RefreshToken.token_hash == hash_refresh_token(raw))
-        )
+        test_db.scalar(select(RefreshToken.family_id).where(RefreshToken.token_hash == hash_refresh_token(raw)))
         for raw in (first, second)
     }
     assert len(families) == 2
@@ -215,9 +219,7 @@ def test_idle_expiry_capped_by_short_family_lifetime(test_db, monkeypatch):
     user = make_user(test_db)
 
     raw = create_refresh_token(test_db, user.id)
-    token = test_db.scalar(
-        select(RefreshToken).where(RefreshToken.token_hash == hash_refresh_token(raw))
-    )
+    token = test_db.scalar(select(RefreshToken).where(RefreshToken.token_hash == hash_refresh_token(raw)))
     family = test_db.get(RefreshTokenFamily, token.family_id)
 
     assert utc(token.expires_at) == utc(family.absolute_expires_at)
@@ -230,8 +232,16 @@ def test_refresh_keeps_family_and_records_lineage(test_db):
     child_raw = refresh_session(test_db, raw).new_refresh_token
     refresh_session(test_db, child_raw)  # confirms the child
 
-    old = test_db.scalar(select(RefreshToken).where(RefreshToken.token_hash == hash_refresh_token(raw)).execution_options(populate_existing=True))
-    new = test_db.scalar(select(RefreshToken).where(RefreshToken.token_hash == hash_refresh_token(child_raw)).execution_options(populate_existing=True))
+    old = test_db.scalar(
+        select(RefreshToken)
+        .where(RefreshToken.token_hash == hash_refresh_token(raw))
+        .execution_options(populate_existing=True)
+    )
+    new = test_db.scalar(
+        select(RefreshToken)
+        .where(RefreshToken.token_hash == hash_refresh_token(child_raw))
+        .execution_options(populate_existing=True)
+    )
 
     assert new.family_id == old.family_id
     assert new.parent_id == old.id

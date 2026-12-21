@@ -13,7 +13,7 @@ from pathlib import Path
 
 BACKEND = Path(__file__).resolve().parents[1]
 
-CHECKS = textwrap.dedent('''
+CHECKS = textwrap.dedent("""
     import json
     from fastapi.testclient import TestClient
     from app.serve import app
@@ -27,14 +27,18 @@ CHECKS = textwrap.dedent('''
         "/../secret.txt", "/%2e%2e/secret.txt", "/assets/../../secret.txt",
         "/assets/missing-old-bundle.js",
     ]}))
-''')
+""")
 
 
 def run_checks(tmp_path, dist):
     env = {**os.environ, "FRONTEND_DIST_DIR": str(dist) if dist else "", "PYTHONPATH": str(BACKEND)}
     result = subprocess.run(
-        [sys.executable, "-c", CHECKS], cwd=BACKEND, env=env,
-        capture_output=True, text=True, timeout=120,
+        [sys.executable, "-c", CHECKS],
+        cwd=BACKEND,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
     )
     assert result.returncode == 0, result.stderr[-2000:]
     return json.loads(result.stdout.strip().splitlines()[-1])

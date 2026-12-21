@@ -34,23 +34,15 @@ down_revision: Union[str, Sequence[str], None] = "3f8a1c2d9b47"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
-JSON_TYPE = sa.JSON().with_variant(
-    postgresql.JSONB(astext_type=sa.Text()), "postgresql"
-)
+JSON_TYPE = sa.JSON().with_variant(postgresql.JSONB(astext_type=sa.Text()), "postgresql")
 
 # The email's domain is exactly example.com, or a subdomain of it: the
 # "@" anchors the domain, so myexample.com and example.com.evil.org do
 # not match. Plain LIKE (no dialect functions), so tests can run it on
 # SQLite too.
-SYNTHETIC_EMAIL_PREDICATE = (
-    "(lower(company_email) LIKE '%@example.com' "
-    "OR lower(company_email) LIKE '%@%.example.com')"
-)
+SYNTHETIC_EMAIL_PREDICATE = "(lower(company_email) LIKE '%@example.com' OR lower(company_email) LIKE '%@%.example.com')"
 
-BACKFILL_EMPLOYER_SQL = (
-    "UPDATE job_descriptions SET source = 'employer' "
-    "WHERE organization_id IS NOT NULL"
-)
+BACKFILL_EMPLOYER_SQL = "UPDATE job_descriptions SET source = 'employer' WHERE organization_id IS NOT NULL"
 
 BACKFILL_SYNTHETIC_SQL = (
     "UPDATE job_descriptions SET source = 'synthetic' "
@@ -79,9 +71,7 @@ def upgrade() -> None:
             nullable=False,
         ),
     )
-    op.create_index(
-        op.f("ix_job_descriptions_source"), "job_descriptions", ["source"]
-    )
+    op.create_index(op.f("ix_job_descriptions_source"), "job_descriptions", ["source"])
     op.create_check_constraint(
         "ck_job_descriptions_source",
         "job_descriptions",
@@ -101,22 +91,14 @@ def upgrade() -> None:
             server_default=sa.text("now()"),
             nullable=False,
         ),
-        sa.ForeignKeyConstraint(
-            ["candidate_id"], ["candidates.id"], ondelete="CASCADE"
-        ),
-        sa.ForeignKeyConstraint(
-            ["job_description_id"], ["job_descriptions.id"], ondelete="CASCADE"
-        ),
+        sa.ForeignKeyConstraint(["candidate_id"], ["candidates.id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["job_description_id"], ["job_descriptions.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
-        sa.UniqueConstraint(
-            "candidate_id", "job_description_id", name="uq_saved_jobs_candidate_job"
-        ),
+        sa.UniqueConstraint("candidate_id", "job_description_id", name="uq_saved_jobs_candidate_job"),
     )
     op.create_index(op.f("ix_saved_jobs_id"), "saved_jobs", ["id"])
     op.create_index(op.f("ix_saved_jobs_candidate_id"), "saved_jobs", ["candidate_id"])
-    op.create_index(
-        op.f("ix_saved_jobs_job_description_id"), "saved_jobs", ["job_description_id"]
-    )
+    op.create_index(op.f("ix_saved_jobs_job_description_id"), "saved_jobs", ["job_description_id"])
 
     op.create_table(
         "application_tracking_events",
@@ -126,9 +108,7 @@ def upgrade() -> None:
         sa.Column("occurred_on", sa.Date(), nullable=False),
         sa.Column("note", sa.Text(), nullable=True),
         sa.Column("follow_up_on", sa.Date(), nullable=True),
-        sa.Column(
-            "follow_up_done", sa.Boolean(), server_default="false", nullable=False
-        ),
+        sa.Column("follow_up_done", sa.Boolean(), server_default="false", nullable=False),
         sa.Column(
             "created_at",
             sa.DateTime(timezone=True),
@@ -139,14 +119,10 @@ def upgrade() -> None:
             "stage IN ('submitted', 'interview', 'offer', 'rejected', 'note')",
             name="ck_application_tracking_events_stage",
         ),
-        sa.ForeignKeyConstraint(
-            ["application_id"], ["job_applications.id"], ondelete="CASCADE"
-        ),
+        sa.ForeignKeyConstraint(["application_id"], ["job_applications.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
     )
-    op.create_index(
-        op.f("ix_application_tracking_events_id"), "application_tracking_events", ["id"]
-    )
+    op.create_index(op.f("ix_application_tracking_events_id"), "application_tracking_events", ["id"])
     op.create_index(
         op.f("ix_application_tracking_events_application_id"),
         "application_tracking_events",
@@ -181,20 +157,12 @@ def upgrade() -> None:
             server_default=sa.text("now()"),
             nullable=False,
         ),
-        sa.ForeignKeyConstraint(
-            ["candidate_id"], ["candidates.id"], ondelete="CASCADE"
-        ),
-        sa.ForeignKeyConstraint(
-            ["job_description_id"], ["job_descriptions.id"], ondelete="CASCADE"
-        ),
-        sa.ForeignKeyConstraint(
-            ["cv_document_id"], ["cv_documents.id"], ondelete="SET NULL"
-        ),
+        sa.ForeignKeyConstraint(["candidate_id"], ["candidates.id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["job_description_id"], ["job_descriptions.id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["cv_document_id"], ["cv_documents.id"], ondelete="SET NULL"),
         sa.PrimaryKeyConstraint("id"),
     )
-    op.create_index(
-        op.f("ix_interview_preparations_id"), "interview_preparations", ["id"]
-    )
+    op.create_index(op.f("ix_interview_preparations_id"), "interview_preparations", ["id"])
     op.create_index(
         op.f("ix_interview_preparations_candidate_id"),
         "interview_preparations",

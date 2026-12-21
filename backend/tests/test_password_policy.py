@@ -14,14 +14,33 @@ from app.services.auth.password_policy import (
 )
 
 WEAK = [
-    "Password2024!", "p@ssw0rd!2024", "P4ssw0rd12345", "123456789012", "098765432109",
-    "abcdefghijkl", "lkjihgfedcba", "qwertyuiopas", "aaaaaaaaaaaa", "Welcome2024!!",
-    "!!Summer2024!!", "passwordpassword1", "CareerOS2024!!", "letmein123456",
-    "QWERTY123456!", "correct horse battery staple", "iloveyou1234",
+    "Password2024!",
+    "p@ssw0rd!2024",
+    "P4ssw0rd12345",
+    "123456789012",
+    "098765432109",
+    "abcdefghijkl",
+    "lkjihgfedcba",
+    "qwertyuiopas",
+    "aaaaaaaaaaaa",
+    "Welcome2024!!",
+    "!!Summer2024!!",
+    "passwordpassword1",
+    "CareerOS2024!!",
+    "letmein123456",
+    "QWERTY123456!",
+    "correct horse battery staple",
+    "iloveyou1234",
 ]
 STRONG = [
-    "Blue-kettle-orbit-71", "7#2$9!4%1^6&x", "x8$kQ2!q9z7#m", "MyPassword is long and silly 2024",
-    "Tr0ub4dor&3-horse-staple", "StrongPassword123", "ValidPassword123!", "mountain lantern 93 velvet",
+    "Blue-kettle-orbit-71",
+    "7#2$9!4%1^6&x",
+    "x8$kQ2!q9z7#m",
+    "MyPassword is long and silly 2024",
+    "Tr0ub4dor&3-horse-staple",
+    "StrongPassword123",
+    "ValidPassword123!",
+    "mountain lantern 93 velvet",
 ]
 
 
@@ -47,8 +66,12 @@ def test_short_email_names_do_not_block_ordinary_passwords():
 
 # --- every endpoint that sets a new password ---------------------------------------
 
+
 def test_register_refuses_a_weak_password_and_creates_nothing(client, test_db):
-    response = client.post("/api/v1/auth/register", json={"full_name": "Test User", "email": "weak@example.com", "password": "Password2024!"})
+    response = client.post(
+        "/api/v1/auth/register",
+        json={"full_name": "Test User", "email": "weak@example.com", "password": "Password2024!"},
+    )
     assert response.status_code == 400
     assert response.json()["detail"] == PASSWORD_TOO_COMMON
     assert test_db.query(User).filter_by(email="weak@example.com").first() is None
@@ -56,16 +79,25 @@ def test_register_refuses_a_weak_password_and_creates_nothing(client, test_db):
 
 
 def test_register_refuses_a_password_based_on_the_email(client):
-    response = client.post("/api/v1/auth/register", json={"full_name": "Test User", "email": "joebloggs@example.com", "password": "joebloggs2024!!"})
+    response = client.post(
+        "/api/v1/auth/register",
+        json={"full_name": "Test User", "email": "joebloggs@example.com", "password": "joebloggs2024!!"},
+    )
     assert (response.status_code, response.json()["detail"]) == (400, PASSWORD_CONTAINS_EMAIL)
 
 
 def test_company_registration_refuses_a_weak_password(client, test_db):
-    response = client.post("/api/v1/auth/register/company", json={
-        "admin_full_name": "Test Admin", "contact_phone": "+44 20 7946 0000",
-        "company_name": "Weak Ltd", "company_email": "hiring@weak.example.com",
-        "admin_email": "admin@weak.example.com", "password": "Welcome2024!!",
-    })
+    response = client.post(
+        "/api/v1/auth/register/company",
+        json={
+            "admin_full_name": "Test Admin",
+            "contact_phone": "+44 20 7946 0000",
+            "company_name": "Weak Ltd",
+            "company_email": "hiring@weak.example.com",
+            "admin_email": "admin@weak.example.com",
+            "password": "Welcome2024!!",
+        },
+    )
     assert (response.status_code, response.json()["detail"]) == (400, PASSWORD_TOO_COMMON)
     assert test_db.query(User).filter_by(email="admin@weak.example.com").first() is None
 
@@ -80,18 +112,24 @@ def test_change_password_refuses_a_weak_password_and_keeps_the_old_one(authentic
     user.hashed_password = hash_password("Blue-kettle-orbit-71")
     test_db.commit()
 
-    response = client.post("/api/v1/auth/change-password", headers=headers, json={
-        "current_password": "Blue-kettle-orbit-71", "new_password": "changer2024!!!"})
+    response = client.post(
+        "/api/v1/auth/change-password",
+        headers=headers,
+        json={"current_password": "Blue-kettle-orbit-71", "new_password": "changer2024!!!"},
+    )
 
     assert (response.status_code, response.json()["detail"]) == (400, PASSWORD_CONTAINS_EMAIL)
     test_db.refresh(user)
     from app.services.auth.password import verify_password
+
     assert verify_password("Blue-kettle-orbit-71", user.hashed_password)
 
 
 def test_existing_weak_passwords_still_sign_in(client, test_db):
     """The rules apply to new passwords only: nobody is locked out."""
-    user = User(email="legacy@example.com", hashed_password=hash_password("Password2024!"), is_active=True, is_verified=True)
+    user = User(
+        email="legacy@example.com", hashed_password=hash_password("Password2024!"), is_active=True, is_verified=True
+    )
     test_db.add(user)
     test_db.flush()
     test_db.add(UserRole(user_id=user.id, role="job_seeker"))

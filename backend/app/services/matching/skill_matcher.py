@@ -47,10 +47,7 @@ def compare_skills(
             missing.add(normalised.canonical)
     missing -= matched
 
-    extra = {
-        skill for skill in candidate_canonical
-        if skill not in used and skill not in matched
-    }
+    extra = {skill for skill in candidate_canonical if skill not in used and skill not in matched}
 
     return {
         "matched_skills": sorted(matched),
@@ -64,26 +61,16 @@ def calculate_skill_coverage(
     required_skills: list[str],
 ) -> float | None:
 
-    normalized_required = {
-        normalize_skill(skill)
-        for skill in required_skills
-        if normalize_skill(skill)
-    }
+    normalized_required = {normalize_skill(skill) for skill in required_skills if normalize_skill(skill)}
 
-    normalized_matched = {
-        normalize_skill(skill)
-        for skill in matched_skills
-        if normalize_skill(skill)
-    }
+    normalized_matched = {normalize_skill(skill) for skill in matched_skills if normalize_skill(skill)}
 
     if not normalized_required:
         return None
 
     valid_matches = normalized_matched & normalized_required
 
-    coverage = (
-        len(valid_matches) / len(normalized_required)
-    ) * 100
+    coverage = (len(valid_matches) / len(normalized_required)) * 100
 
     return round(coverage, 2)
 
@@ -96,22 +83,27 @@ def collect_skill_evidence(
 
     for skill in approved_cv.get("skills", []):
         for key in sorted(_skill_keys(skill)):
-            evidence.setdefault(key, []).append({
-                "source": "cv_skill",
-                "details": "Listed in candidate skills",
-            })
+            evidence.setdefault(key, []).append(
+                {
+                    "source": "cv_skill",
+                    "details": "Listed in candidate skills",
+                }
+            )
 
     for project in approved_cv.get("projects", []):
         project_name = project.get("name")
 
         for technology in project.get("technologies", []):
             for key in sorted(_skill_keys(technology)):
-                evidence.setdefault(key, []).append({
-                    "source": "project",
-                    "details": project_name,
-                })
+                evidence.setdefault(key, []).append(
+                    {
+                        "source": "project",
+                        "details": project_name,
+                    }
+                )
 
     return evidence
+
 
 def _evidence_for(
     evidence: dict,
@@ -156,7 +148,9 @@ def build_skill_match_result(
     )
 
     matched_evidence = _evidence_for(
-        evidence, comparison["matched_skills"], required_skills,
+        evidence,
+        comparison["matched_skills"],
+        required_skills,
     )
 
     return {
@@ -186,7 +180,9 @@ def build_preferred_skill_result(
     )
 
     matched_evidence = _evidence_for(
-        evidence, comparison["matched_skills"], preferred_skills,
+        evidence,
+        comparison["matched_skills"],
+        preferred_skills,
     )
 
     return {
@@ -195,7 +191,6 @@ def build_preferred_skill_result(
         "preferred_skill_coverage": coverage,
         "preferred_skill_evidence": matched_evidence,
     }
-
 
 
 def build_complete_skill_match_result(

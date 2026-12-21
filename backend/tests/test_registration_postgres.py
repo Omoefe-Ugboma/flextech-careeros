@@ -72,18 +72,25 @@ def test_simultaneous_candidate_registrations_create_one_account(pg):
 def test_simultaneous_organisation_registrations_create_one_organisation(pg):
     def body(n):
         return CompanyRegister(
-            company_name="Race Ltd", company_email="hiring@race.example.com", contact_phone="+44 20 7946 0000",
-            admin_full_name="Race Admin", admin_email=f"admin{n}@race.example.com", password=PASSWORD,
+            company_name="Race Ltd",
+            company_email="hiring@race.example.com",
+            contact_phone="+44 20 7946 0000",
+            admin_full_name="Race Admin",
+            admin_email=f"admin{n}@race.example.com",
+            password=PASSWORD,
         )
 
     answers = race(pg, [lambda db, n=n: register_company_endpoint(body(n), db) for n in range(5)])
 
     assert len(answers) == 5
     with pg() as db:
-        assert db.scalar(
-            select(func.count()).select_from(Organization).where(Organization.company_email == "hiring@race.example.com")
-        ) == 1
+        assert (
+            db.scalar(
+                select(func.count())
+                .select_from(Organization)
+                .where(Organization.company_email == "hiring@race.example.com")
+            )
+            == 1
+        )
         # Only the winner's administrator account exists.
-        assert db.scalar(
-            select(func.count()).select_from(User).where(User.email.like("admin%@race.example.com"))
-        ) == 1
+        assert db.scalar(select(func.count()).select_from(User).where(User.email.like("admin%@race.example.com"))) == 1

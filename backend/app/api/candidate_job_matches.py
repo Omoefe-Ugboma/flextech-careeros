@@ -1,4 +1,3 @@
-
 from fastapi import APIRouter, Depends
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -25,9 +24,7 @@ router = APIRouter(
 @router.get("", response_model=list[CandidateJobMatchRead])
 def list_candidate_job_matches(
     db: Session = Depends(get_db),
-    current_user: User = Depends(
-        require_platform_role(["job_seeker"])
-    ),
+    current_user: User = Depends(require_platform_role(["job_seeker"])),
 ):
     """
     Retrieve the authenticated job seeker's saved match assessments.
@@ -54,9 +51,7 @@ def list_candidate_job_matches(
 def create_candidate_job_match(
     match_data: CandidateJobMatchCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(
-        require_platform_role(["job_seeker"])
-    ),
+    current_user: User = Depends(require_platform_role(["job_seeker"])),
 ):
     return run_candidate_job_match(
         db=db,

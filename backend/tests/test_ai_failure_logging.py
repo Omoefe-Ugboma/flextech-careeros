@@ -30,8 +30,7 @@ from app.schemas.job_description import JobDescriptionExtraction
 CV_CONTENT = "Jane Doe, 12 Private Lane, jane.private@example.com, Python"
 
 JOB_TEXT = (
-    "We are hiring a Python developer to build FastAPI services. "
-    "Required skills: Python, FastAPI and PostgreSQL."
+    "We are hiring a Python developer to build FastAPI services. Required skills: Python, FastAPI and PostgreSQL."
 )
 
 
@@ -50,9 +49,7 @@ def provider_status_error(cls, status_code, message="provider said no"):
 
 def pydantic_validation_error():
     try:
-        JobDescriptionExtraction.model_validate(
-            {"required_skills": "Jane Doe's private notes"}
-        )
+        JobDescriptionExtraction.model_validate({"required_skills": "Jane Doe's private notes"})
     except Exception as exc:  # pydantic.ValidationError
         return exc
 
@@ -69,6 +66,7 @@ def reset_client_cache():
 # ---------------------------------------------------------------------
 # Classification
 # ---------------------------------------------------------------------
+
 
 @pytest.mark.parametrize(
     "exc, reason",
@@ -172,6 +170,7 @@ def test_unexpected_failure_is_logged_as_error_with_traceback(log_capture):
 # ---------------------------------------------------------------------
 # End to end: CV upload
 # ---------------------------------------------------------------------
+
 
 @pytest.fixture
 def cv_upload(client, authenticated_client, monkeypatch, tmp_path):
@@ -320,6 +319,7 @@ def test_cv_without_readable_text_is_marked_failed_and_logged(
 # End to end: job description creation
 # ---------------------------------------------------------------------
 
+
 @pytest.fixture
 def create_job(client, test_db, authenticated_client):
     user, headers = authenticated_client(email="admin@example.com")
@@ -386,9 +386,7 @@ def test_job_creation_invalid_ai_output_is_marked_failed(
     log_capture,
 ):
     fake_client = SimpleNamespace(
-        responses=SimpleNamespace(
-            parse=Mock(return_value=SimpleNamespace(output_parsed=None))
-        )
+        responses=SimpleNamespace(parse=Mock(return_value=SimpleNamespace(output_parsed=None)))
     )
     monkeypatch.setattr(
         "app.services.job_description.ai_extractor.get_openai_client",

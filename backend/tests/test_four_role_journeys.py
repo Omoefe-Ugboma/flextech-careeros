@@ -61,7 +61,12 @@ def test_four_role_journeys(client, test_db, mail):
     verify(client, mail, ORG["admin_email"])
     ada_h = sign_in(client, ORG["admin_email"])
     [org] = client.get("/api/v1/me/workspace", headers=ada_h).json()["organizations"]
-    assert (org["role"], org["membership_status"], org["is_verified"], org["can_manage_jobs"]) == ("company_admin", "pending", False, False)
+    assert (org["role"], org["membership_status"], org["is_verified"], org["can_manage_jobs"]) == (
+        "company_admin",
+        "pending",
+        False,
+        False,
+    )
     org_id = org["id"]
     team = f"/api/v1/organizations/{org_id}"
 
@@ -85,11 +90,19 @@ def test_four_role_journeys(client, test_db, mail):
     assert "token" not in invited.text
     token = mail["invitation"][-1]["invitation_token"]
     lookup = client.post("/api/v1/invitations/lookup", json={"token": token}).json()
-    assert (lookup["organization_name"], lookup["email"], lookup["account_exists"]) == ("Journey Ltd", "rex@journey.example.com", False)
-    accepted = client.post("/api/v1/invitations/accept-new", json={"token": token, "full_name": "Rex Recruiter", "password": PASSWORD})
+    assert (lookup["organization_name"], lookup["email"], lookup["account_exists"]) == (
+        "Journey Ltd",
+        "rex@journey.example.com",
+        False,
+    )
+    accepted = client.post(
+        "/api/v1/invitations/accept-new", json={"token": token, "full_name": "Rex Recruiter", "password": PASSWORD}
+    )
     assert accepted.status_code == 201
     # The link works once.
-    again = client.post("/api/v1/invitations/accept-new", json={"token": token, "full_name": "Rex Again", "password": PASSWORD})
+    again = client.post(
+        "/api/v1/invitations/accept-new", json={"token": token, "full_name": "Rex Again", "password": PASSWORD}
+    )
     assert again.status_code == 410
 
     rex_h = sign_in(client, "rex@journey.example.com")
@@ -106,7 +119,9 @@ def test_four_role_journeys(client, test_db, mail):
     verify(client, mail, CANDIDATE["email"])
     cal_h = sign_in(client, CANDIDATE["email"])
     assert client.get("/api/v1/jobs", headers=cal_h).status_code == 200
-    profile = client.post("/api/v1/candidates", headers=cal_h, json={"full_name": "Cal Candidate", "email": CANDIDATE["email"]})
+    profile = client.post(
+        "/api/v1/candidates", headers=cal_h, json={"full_name": "Cal Candidate", "email": CANDIDATE["email"]}
+    )
     assert profile.status_code in (200, 201), profile.json()
     candidate_id = profile.json()["id"]
     # The candidate reaches no employer or administrator function.
@@ -115,7 +130,12 @@ def test_four_role_journeys(client, test_db, mail):
     assert client.get("/api/v1/admin/metrics", headers=cal_h).status_code == 403
     # The recruiter cannot read the candidate's profile without the candidate's consent.
     assert client.get(f"/api/v1/candidates/{candidate_id}", headers=rex_h).status_code == 404
-    assert client.get(f"/api/v1/candidate-access/candidates/{candidate_id}", headers=rex_h, params={"organization_id": org_id}).status_code == 404
+    assert (
+        client.get(
+            f"/api/v1/candidate-access/candidates/{candidate_id}", headers=rex_h, params={"organization_id": org_id}
+        ).status_code
+        == 404
+    )
 
     # --- The administrator removes the recruiter: access ends at the next request.
     rex_id = client.get("/api/v1/auth/me", headers=rex_h).json()["id"]
@@ -126,14 +146,26 @@ def test_four_role_journeys(client, test_db, mail):
     suspend = {"confirm": True, "reason": "Journey test suspension"}
     assert client.post(f"/api/v1/admin/organizations/{org_id}/suspend", headers=ops_h, json=suspend).status_code == 200
     assert client.get(f"{team}/members", headers=ada_h).status_code == 403
-    assert client.post(f"/api/v1/admin/organizations/{org_id}/reactivate", headers=ops_h, json={"confirm": True}).status_code == 200
+    assert (
+        client.post(
+            f"/api/v1/admin/organizations/{org_id}/reactivate", headers=ops_h, json={"confirm": True}
+        ).status_code
+        == 200
+    )
     assert client.get(f"{team}/members", headers=ada_h).status_code == 200
 
     # --- The platform suspends the candidate: signed out and cannot sign in.
     cal_id = client.get("/api/v1/auth/me", headers=cal_h).json()["id"]
-    assert client.post(f"/api/v1/admin/users/{cal_id}/suspend", headers=ops_h, json={"confirm": True, "reason": "Journey test"}).status_code == 200
+    assert (
+        client.post(
+            f"/api/v1/admin/users/{cal_id}/suspend", headers=ops_h, json={"confirm": True, "reason": "Journey test"}
+        ).status_code
+        == 200
+    )
     assert client.get("/api/v1/auth/me", headers=cal_h).status_code == 401
-    assert client.post("/api/v1/auth/login", json={"email": CANDIDATE["email"], "password": PASSWORD}).status_code == 403
+    assert (
+        client.post("/api/v1/auth/login", json={"email": CANDIDATE["email"], "password": PASSWORD}).status_code == 403
+    )
 
     # --- Every change is in the audit trail, in order.
     actions = [e.action for e in test_db.query(AuditEvent).populate_existing().order_by(AuditEvent.id)]

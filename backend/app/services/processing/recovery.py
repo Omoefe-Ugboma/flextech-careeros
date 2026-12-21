@@ -117,9 +117,7 @@ def _resume_cv_uploaded(db: Session, record_id: int, token: str, row) -> None:
 
 
 def _resume_cv_text_extracted(db: Session, record_id: int, token: str, row) -> None:
-    run_cv_ai_extraction(
-        db, record_id, token, row.extracted_text, candidate_id=row.candidate_id
-    )
+    run_cv_ai_extraction(db, record_id, token, row.extracted_text, candidate_id=row.candidate_id)
 
 
 def _resume_job_pending(db: Session, record_id: int, token: str, row) -> None:
@@ -133,9 +131,7 @@ def _resume_job_pending(db: Session, record_id: int, token: str, row) -> None:
 
 
 def _finalize_application_pending(db: Session, record_id: int, guard: list) -> bool:
-    return finalize_interrupted(
-        db, record_id, reason=INTERRUPTED_ABANDONED, guard=guard
-    )
+    return finalize_interrupted(db, record_id, reason=INTERRUPTED_ABANDONED, guard=guard)
 
 
 STAGES = (
@@ -244,9 +240,7 @@ def _exactly_as_read(candidate: AbandonedRecord, cutoff: datetime) -> list:
     return conditions
 
 
-def find_abandoned(
-    db: Session, stage: Stage, cutoff: datetime, limit: int
-) -> list[AbandonedRecord]:
+def find_abandoned(db: Session, stage: Stage, cutoff: datetime, limit: int) -> list[AbandonedRecord]:
     """Oldest abandoned records in ``stage``, at most ``limit``."""
 
     model = stage.model
@@ -266,8 +260,7 @@ def find_abandoned(
     db.commit()  # end the read transaction: hold nothing between steps
 
     return [
-        AbandonedRecord(stage, row.id, row.processing_token, row.processing_attempts,
-                  row.processing_started_at)
+        AbandonedRecord(stage, row.id, row.processing_token, row.processing_attempts, row.processing_started_at)
         for row in rows
     ]
 
@@ -357,9 +350,7 @@ def _log_context(candidate: AbandonedRecord, now: datetime) -> dict:
     return context
 
 
-def recover_record(
-    db: Session, candidate: AbandonedRecord, cutoff: datetime, max_attempts: int
-) -> str:
+def recover_record(db: Session, candidate: AbandonedRecord, cutoff: datetime, max_attempts: int) -> str:
     """Recover one abandoned record. Returns recovered, finalized or
     skipped."""
 
@@ -368,9 +359,7 @@ def recover_record(
 
     if candidate.stage.finalize_abandoned is not None:
         # Never repeated: finalised as found (no attempt limit applies).
-        if not candidate.stage.finalize_abandoned(
-            db, candidate.record_id, _exactly_as_read(candidate, cutoff)
-        ):
+        if not candidate.stage.finalize_abandoned(db, candidate.record_id, _exactly_as_read(candidate, cutoff)):
             return "skipped"
 
         logger.warning(
@@ -386,8 +375,7 @@ def recover_record(
 
         logger.warning(
             "Processing abandoned after max attempts",
-            extra={**context, "final_status": candidate.stage.final_status,
-                   "max_attempts": max_attempts},
+            extra={**context, "final_status": candidate.stage.final_status, "max_attempts": max_attempts},
         )
         return "finalized"
 
@@ -431,9 +419,7 @@ def run_recovery_pass(
     stop_event = stop_event or threading.Event()
     result = RecoveryResult()
     max_attempts = settings.PROCESSING_MAX_ATTEMPTS
-    cutoff = utc_now() - timedelta(
-        seconds=settings.PROCESSING_RECOVERY_TIMEOUT_SECONDS
-    )
+    cutoff = utc_now() - timedelta(seconds=settings.PROCESSING_RECOVERY_TIMEOUT_SECONDS)
 
     with cancellation_scope(stop_event):
         try:
@@ -441,9 +427,7 @@ def run_recovery_pass(
                 check_cancelled()
 
                 with session_factory() as db:
-                    candidates = find_abandoned(
-                        db, stage, cutoff, settings.PROCESSING_RECOVERY_BATCH_SIZE
-                    )
+                    candidates = find_abandoned(db, stage, cutoff, settings.PROCESSING_RECOVERY_BATCH_SIZE)
 
                 result.scanned += len(candidates)
 
@@ -535,9 +519,7 @@ class RecoveryWorker:
         return self._thread
 
     def start(self) -> None:
-        self._thread = threading.Thread(
-            target=self._run, name="processing-recovery", daemon=True
-        )
+        self._thread = threading.Thread(target=self._run, name="processing-recovery", daemon=True)
         self._thread.start()
         logger.info(
             "Processing recovery started",

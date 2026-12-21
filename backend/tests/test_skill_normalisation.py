@@ -93,7 +93,8 @@ def test_l3_data_analyst_job_against_l2_cv():
     """The live L-3 finding: verbatim job skills now match bare CV skills."""
     cv = {"skills": ["SQL", "Excel", "Power BI", "Python"], "projects": []}
     result = build_skill_match_result(
-        cv, ["Strong SQL.", "Power BI or a similar BI tool.", "Advanced Excel"],
+        cv,
+        ["Strong SQL.", "Power BI or a similar BI tool.", "Advanced Excel"],
     )
     assert result["matched_skills"] == ["excel", "power bi", "sql"]
     assert result["missing_skills"] == []

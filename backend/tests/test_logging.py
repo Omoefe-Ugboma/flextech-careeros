@@ -37,6 +37,7 @@ def make_record(message="hello", level=logging.INFO, exc_info=None, **extra):
 # Structure
 # ---------------------------------------------------------------------
 
+
 def test_json_formatter_emits_core_fields_and_context():
     record = make_record(
         "Request completed",
@@ -88,6 +89,7 @@ def test_text_formatter_includes_request_id_and_context():
 # ---------------------------------------------------------------------
 # Redaction
 # ---------------------------------------------------------------------
+
 
 @pytest.mark.parametrize(
     "secret_text, secret",
@@ -144,6 +146,7 @@ def test_secrets_in_exception_messages_are_redacted():
 # Configuration
 # ---------------------------------------------------------------------
 
+
 @pytest.fixture
 def restore_root_logger():
     root = logging.getLogger()
@@ -159,11 +162,7 @@ def test_configure_logging_is_idempotent(restore_root_logger):
     configure_logging("INFO", "json")
     configure_logging("WARNING", "text")
 
-    ours = [
-        handler
-        for handler in restore_root_logger.handlers
-        if getattr(handler, "_careeros_handler", False)
-    ]
+    ours = [handler for handler in restore_root_logger.handlers if getattr(handler, "_careeros_handler", False)]
 
     assert len(ours) == 1
     assert isinstance(ours[0].formatter, TextFormatter)

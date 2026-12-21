@@ -40,6 +40,7 @@ Revises: e7a99196dc73
 Create Date: 2026-12-16 12:00:00.000000
 
 """
+
 import logging
 import re
 from typing import Sequence, Union
@@ -140,9 +141,7 @@ def lookup_foreign_key(connection, schema: str, table: str, column: str, referre
         if fk["constrained_columns"] == [column] and fk["referred_table"] == referred
     ]
     if len(matches) != 1:
-        raise RuntimeError(
-            f"expected exactly one foreign key on {table}.{column}, found {len(matches)}"
-        )
+        raise RuntimeError(f"expected exactly one foreign key on {table}.{column}, found {len(matches)}")
     return matches[0]
 
 
@@ -228,10 +227,9 @@ def upgrade() -> None:
     # Lock before reading anything, so the orphan baseline can't change
     # before the post-check (held until the transaction ends).
     connection.execute(sa.text(f"SET LOCAL lock_timeout = '{LOCK_TIMEOUT}'"))
-    connection.execute(sa.text(
-        "LOCK TABLE " + ", ".join(f"{schema}.{table}" for table in LOCKED_TABLES)
-        + " IN ACCESS EXCLUSIVE MODE"
-    ))
+    connection.execute(
+        sa.text("LOCK TABLE " + ", ".join(f"{schema}.{table}" for table in LOCKED_TABLES) + " IN ACCESS EXCLUSIVE MODE")
+    )
 
     before = orphan_snapshot(connection, schema)
     logger.info("orphaned approvals before: count=%d checksum=%s", *before)
@@ -245,31 +243,45 @@ def upgrade() -> None:
 
     op.drop_constraint(approvals_fk, "job_application_approvals", type_="foreignkey")
     op.create_foreign_key(
-        approvals_fk, "job_application_approvals", "job_applications",
-        ["application_id"], ["id"], ondelete="CASCADE",
+        approvals_fk,
+        "job_application_approvals",
+        "job_applications",
+        ["application_id"],
+        ["id"],
+        ondelete="CASCADE",
     )
     op.drop_constraint(applications_fk, "job_applications", type_="foreignkey")
     op.create_foreign_key(
-        applications_fk, "job_applications", "job_descriptions",
-        ["job_description_id"], ["id"], ondelete="RESTRICT",
+        applications_fk,
+        "job_applications",
+        "job_descriptions",
+        ["job_description_id"],
+        ["id"],
+        ondelete="RESTRICT",
     )
 
     connection.execute(sa.text(_approvals_guard(schema)))
-    connection.execute(sa.text(
-        "CREATE TRIGGER guard_job_application_approvals BEFORE UPDATE OR DELETE "
-        "ON job_application_approvals FOR EACH ROW EXECUTE FUNCTION guard_job_application_approvals()"
-    ))
+    connection.execute(
+        sa.text(
+            "CREATE TRIGGER guard_job_application_approvals BEFORE UPDATE OR DELETE "
+            "ON job_application_approvals FOR EACH ROW EXECUTE FUNCTION guard_job_application_approvals()"
+        )
+    )
     connection.execute(sa.text(_events_guard(schema)))
-    connection.execute(sa.text(
-        "CREATE TRIGGER guard_job_application_events BEFORE UPDATE OR DELETE "
-        "ON job_application_events FOR EACH ROW EXECUTE FUNCTION guard_job_application_events()"
-    ))
+    connection.execute(
+        sa.text(
+            "CREATE TRIGGER guard_job_application_events BEFORE UPDATE OR DELETE "
+            "ON job_application_events FOR EACH ROW EXECUTE FUNCTION guard_job_application_events()"
+        )
+    )
     connection.execute(sa.text(_truncate_guard(schema)))
     for trigger, table in TRIGGERS[2:]:
-        connection.execute(sa.text(
-            f"CREATE TRIGGER {trigger} BEFORE TRUNCATE ON {table} "
-            "FOR EACH STATEMENT EXECUTE FUNCTION refuse_audit_truncate()"
-        ))
+        connection.execute(
+            sa.text(
+                f"CREATE TRIGGER {trigger} BEFORE TRUNCATE ON {table} "
+                "FOR EACH STATEMENT EXECUTE FUNCTION refuse_audit_truncate()"
+            )
+        )
 
     after = orphan_snapshot(connection, schema)
     logger.info("orphaned approvals after: count=%d checksum=%s", *after)
@@ -296,14 +308,22 @@ def downgrade() -> None:
     )
     op.drop_constraint(applications_fk, "job_applications", type_="foreignkey")
     op.create_foreign_key(
-        applications_fk, "job_applications", "job_descriptions",
-        ["job_description_id"], ["id"], ondelete="CASCADE",
+        applications_fk,
+        "job_applications",
+        "job_descriptions",
+        ["job_description_id"],
+        ["id"],
+        ondelete="CASCADE",
     )
     approvals_fk = lookup_foreign_key(
         connection, schema, "job_application_approvals", "application_id", "job_applications"
     )
     op.drop_constraint(approvals_fk, "job_application_approvals", type_="foreignkey")
     op.create_foreign_key(
-        approvals_fk, "job_application_approvals", "job_applications",
-        ["application_id"], ["id"], ondelete="SET NULL",
+        approvals_fk,
+        "job_application_approvals",
+        "job_applications",
+        ["application_id"],
+        ["id"],
+        ondelete="SET NULL",
     )

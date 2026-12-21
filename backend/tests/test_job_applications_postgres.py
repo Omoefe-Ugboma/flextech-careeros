@@ -109,14 +109,20 @@ def make_job_seeker_with_job(SessionFactory, email="alex.sample@example.com"):
 
 def application_row(candidate_id, cv_id, job_id, status="draft"):
     return JobApplication(
-        candidate_id=candidate_id, cv_document_id=cv_id, job_description_id=job_id,
-        status=status, cv_snapshot={}, job_snapshot={}, job_snapshot_hash="0" * 64,
+        candidate_id=candidate_id,
+        cv_document_id=cv_id,
+        job_description_id=job_id,
+        status=status,
+        cv_snapshot={},
+        job_snapshot={},
+        job_snapshot_hash="0" * 64,
     )
 
 
 # ---------------------------------------------------------------------
 # Migration
 # ---------------------------------------------------------------------
+
 
 def test_migration_creates_and_removes_application_tables(pg_engine):
     assert APPLICATION_TABLES <= set(inspect(pg_engine).get_table_names())
@@ -135,10 +141,7 @@ def test_migration_creates_and_removes_application_tables(pg_engine):
 def test_active_application_index_is_partial_and_unique(pg_engine):
     with pg_engine.connect() as connection:
         definition = connection.execute(
-            text(
-                "SELECT indexdef FROM pg_indexes "
-                "WHERE indexname = 'uq_job_applications_one_active_per_candidate_job'"
-            )
+            text("SELECT indexdef FROM pg_indexes WHERE indexname = 'uq_job_applications_one_active_per_candidate_job'")
         ).scalar_one()
 
     assert definition.startswith("CREATE UNIQUE INDEX")
@@ -150,15 +153,18 @@ def test_active_application_index_is_partial_and_unique(pg_engine):
 # One active application per candidate and job
 # ---------------------------------------------------------------------
 
+
 def test_index_allows_withdrawn_rows_and_rejects_a_second_active_one(pg):
     _, _, candidate_id, cv_id, job_id = make_job_seeker_with_job(pg)
 
     with pg() as db:
-        db.add_all([
-            application_row(candidate_id, cv_id, job_id, "withdrawn"),
-            application_row(candidate_id, cv_id, job_id, "withdrawn"),
-            application_row(candidate_id, cv_id, job_id, "draft"),
-        ])
+        db.add_all(
+            [
+                application_row(candidate_id, cv_id, job_id, "withdrawn"),
+                application_row(candidate_id, cv_id, job_id, "withdrawn"),
+                application_row(candidate_id, cv_id, job_id, "draft"),
+            ]
+        )
         db.commit()
 
     with pg() as db:
@@ -189,9 +195,7 @@ def test_concurrent_inserts_wait_on_the_index_and_one_fails(pg):
                 outcome["result"] = "committed"
             except IntegrityError as exc:
                 outcome["result"] = (
-                    "active_violation"
-                    if service._is_active_application_violation(exc)
-                    else "other_violation"
+                    "active_violation" if service._is_active_application_violation(exc) else "other_violation"
                 )
 
     thread = threading.Thread(target=second_insert)
@@ -215,9 +219,7 @@ def test_concurrent_create_requests_have_exactly_one_winner(pg, pg_client):
     def contender():
         with TestClient(app) as client:
             barrier.wait()
-            responses.append(
-                client.post(ENDPOINT, headers=headers, json={"job_description_id": job_id})
-            )
+            responses.append(client.post(ENDPOINT, headers=headers, json={"job_description_id": job_id}))
 
     threads = [threading.Thread(target=contender) for _ in range(contenders)]
     for thread in threads:
@@ -227,9 +229,7 @@ def test_concurrent_create_requests_have_exactly_one_winner(pg, pg_client):
 
     statuses = sorted(response.status_code for response in responses)
     assert statuses == [201] + [409] * (contenders - 1)
-    assert {
-        response.json()["code"] for response in responses if response.status_code == 409
-    } == {"application_exists"}
+    assert {response.json()["code"] for response in responses if response.status_code == 409} == {"application_exists"}
 
     with pg() as db:
         assert len(db.scalars(select(JobApplication)).all()) == 1
@@ -255,13 +255,12 @@ def test_create_again_after_withdrawal(pg, pg_client):
 # Withdrawal under concurrency
 # ---------------------------------------------------------------------
 
+
 def test_concurrent_withdrawals_succeed_once(pg, pg_client):
     _, headers, _, _, job_id = make_job_seeker_with_job(pg)
 
     with TestClient(app) as client:
-        application_id = client.post(
-            ENDPOINT, headers=headers, json={"job_description_id": job_id}
-        ).json()["id"]
+        application_id = client.post(ENDPOINT, headers=headers, json={"job_description_id": job_id}).json()["id"]
 
     contenders = 4
     barrier = threading.Barrier(contenders)
@@ -270,9 +269,7 @@ def test_concurrent_withdrawals_succeed_once(pg, pg_client):
     def contender():
         with TestClient(app) as client:
             barrier.wait()
-            statuses.append(
-                client.post(f"{ENDPOINT}/{application_id}/withdraw", headers=headers).status_code
-            )
+            statuses.append(client.post(f"{ENDPOINT}/{application_id}/withdraw", headers=headers).status_code)
 
     threads = [threading.Thread(target=contender) for _ in range(contenders)]
     for thread in threads:
@@ -283,9 +280,7 @@ def test_concurrent_withdrawals_succeed_once(pg, pg_client):
     assert sorted(statuses) == [200] + [409] * (contenders - 1)
 
     with pg() as db:
-        events = db.scalars(
-            select(JobApplicationEvent).order_by(JobApplicationEvent.id)
-        ).all()
+        events = db.scalars(select(JobApplicationEvent).order_by(JobApplicationEvent.id)).all()
         assert [event.event_type for event in events] == ["created", "withdrawn"]
 
 
@@ -293,20 +288,23 @@ def test_concurrent_withdrawals_succeed_once(pg, pg_client):
 # Audit history outlives deleted records
 # ---------------------------------------------------------------------
 
+
 def test_events_are_kept_when_the_candidate_is_deleted(pg, pg_client):
     user_id, headers, candidate_id, _, job_id = make_job_seeker_with_job(pg)
 
     with TestClient(app) as client:
-        application_id = client.post(
-            ENDPOINT, headers=headers, json={"job_description_id": job_id}
-        ).json()["id"]
+        application_id = client.post(ENDPOINT, headers=headers, json={"job_description_id": job_id}).json()["id"]
 
     # Phase 3.8: an approval of the application (the current one).
     with pg() as db:
         approval = JobApplicationApproval(
-            application_id=application_id, actor_user_id=user_id,
-            application_id_snapshot=application_id, actor_user_id_snapshot=user_id,
-            content_version=1, approved_content={"cover_letter": "Synthetic"}, content_hash="a" * 64,
+            application_id=application_id,
+            actor_user_id=user_id,
+            application_id_snapshot=application_id,
+            actor_user_id_snapshot=user_id,
+            content_version=1,
+            approved_content={"cover_letter": "Synthetic"},
+            content_hash="a" * 64,
         )
         db.add(approval)
         db.flush()
@@ -331,6 +329,7 @@ def test_events_are_kept_when_the_candidate_is_deleted(pg, pg_client):
 # ---------------------------------------------------------------------
 # AI generation (fake AI)
 # ---------------------------------------------------------------------
+
 
 def generation_output(letter="Dear Example Company hiring team."):
     return ApplicationGenerationOutput(
@@ -380,9 +379,7 @@ def created_application(pg):
     _, headers, _, _, job_id = make_job_seeker_with_job(pg)
 
     with TestClient(app) as client:
-        application_id = client.post(
-            ENDPOINT, headers=headers, json={"job_description_id": job_id}
-        ).json()["id"]
+        application_id = client.post(ENDPOINT, headers=headers, json={"job_description_id": job_id}).json()["id"]
 
     return application_id, headers
 
@@ -416,9 +413,7 @@ def test_ai_call_runs_without_holding_the_row_lock(pg, pg_client, pg_ai):
         with pg() as db:
             try:
                 db.execute(
-                    select(JobApplication.id)
-                    .where(JobApplication.id == application_id)
-                    .with_for_update(nowait=True)
+                    select(JobApplication.id).where(JobApplication.id == application_id).with_for_update(nowait=True)
                 )
                 seen["locked"] = False
             except OperationalError:
@@ -430,9 +425,7 @@ def test_ai_call_runs_without_holding_the_row_lock(pg, pg_client, pg_ai):
     pg_ai.hook = inside_ai_call
 
     with TestClient(app) as client:
-        response = client.post(
-            f"{ENDPOINT}/{application_id}/generate", headers=headers, json={"content_version": 0}
-        )
+        response = client.post(f"{ENDPOINT}/{application_id}/generate", headers=headers, json={"content_version": 0})
 
     assert response.json()["processing_status"] == "generated"
     assert seen == {"locked": False, "status": "pending"}
@@ -450,10 +443,13 @@ def test_concurrent_generate_requests_claim_once(pg, pg_client, pg_ai):
     def contender():
         with TestClient(app) as client:
             barrier.wait()
-            responses.append(client.post(
-                f"{ENDPOINT}/{application_id}/generate",
-                headers=headers, json={"content_version": 0},
-            ))
+            responses.append(
+                client.post(
+                    f"{ENDPOINT}/{application_id}/generate",
+                    headers=headers,
+                    json={"content_version": 0},
+                )
+            )
 
     threads = [threading.Thread(target=contender) for _ in range(contenders)]
     for thread in threads:
@@ -470,7 +466,9 @@ def test_concurrent_generate_requests_claim_once(pg, pg_client, pg_ai):
         assert (stored.generation_count, stored.content_version) == (1, 1)
         assert stored.processing_status == "generated"
     assert event_types(pg, application_id) == [
-        "created", "generation_requested", "generation_completed",
+        "created",
+        "generation_requested",
+        "generation_completed",
     ]
 
 
@@ -480,16 +478,12 @@ def test_withdrawal_is_refused_while_generation_runs(pg, pg_client, pg_ai):
 
     def withdraw_during_ai_call():
         with TestClient(app) as client:
-            withdrawal["response"] = client.post(
-                f"{ENDPOINT}/{application_id}/withdraw", headers=headers
-            )
+            withdrawal["response"] = client.post(f"{ENDPOINT}/{application_id}/withdraw", headers=headers)
 
     pg_ai.hook = withdraw_during_ai_call
 
     with TestClient(app) as client:
-        response = client.post(
-            f"{ENDPOINT}/{application_id}/generate", headers=headers, json={"content_version": 0}
-        )
+        response = client.post(f"{ENDPOINT}/{application_id}/generate", headers=headers, json={"content_version": 0})
 
     assert withdrawal["response"].status_code == 409
     assert withdrawal["response"].json()["code"] == "generation_in_progress"
@@ -508,10 +502,10 @@ def test_generate_and_withdraw_race_has_one_winner(pg, pg_client, pg_ai):
             results[name] = client.post(url, headers=headers, json=body)
 
     threads = [
-        threading.Thread(target=call, args=(
-            "generate", f"{ENDPOINT}/{application_id}/generate", {"content_version": 0})),
-        threading.Thread(target=call, args=(
-            "withdraw", f"{ENDPOINT}/{application_id}/withdraw", None)),
+        threading.Thread(
+            target=call, args=("generate", f"{ENDPOINT}/{application_id}/generate", {"content_version": 0})
+        ),
+        threading.Thread(target=call, args=("withdraw", f"{ENDPOINT}/{application_id}/withdraw", None)),
     ]
     for thread in threads:
         thread.start()
@@ -549,9 +543,7 @@ def test_stale_worker_cannot_overwrite_a_newer_claim(pg, pg_client, pg_ai):
     pg_ai.hook = taken_over
 
     with TestClient(app) as client:
-        response = client.post(
-            f"{ENDPOINT}/{application_id}/generate", headers=headers, json={"content_version": 0}
-        )
+        response = client.post(f"{ENDPOINT}/{application_id}/generate", headers=headers, json={"content_version": 0})
 
     assert response.json()["processing_status"] == "pending"
     with pg() as db:
@@ -570,8 +562,7 @@ def test_two_recoverers_finalise_an_abandoned_application_once(pg, pg_client, pg
             .values(
                 processing_status="pending",
                 processing_token=new_token(),
-                processing_started_at=utc_now() - timedelta(
-                    seconds=settings.PROCESSING_RECOVERY_TIMEOUT_SECONDS + 60),
+                processing_started_at=utc_now() - timedelta(seconds=settings.PROCESSING_RECOVERY_TIMEOUT_SECONDS + 60),
                 processing_attempts=1,
                 generation_count=1,
             )
@@ -609,15 +600,14 @@ def test_two_recoverers_finalise_an_abandoned_application_once(pg, pg_client, pg
 # Candidate editing (milestone 3, phase 3.2)
 # ---------------------------------------------------------------------
 
+
 def generated_application(pg, pg_ai):
     """An application generated once (content_version 1, fit point fp1)."""
 
     application_id, headers = created_application(pg)
 
     with TestClient(app) as client:
-        body = client.post(
-            f"{ENDPOINT}/{application_id}/generate", headers=headers, json={"content_version": 0}
-        ).json()
+        body = client.post(f"{ENDPOINT}/{application_id}/generate", headers=headers, json={"content_version": 0}).json()
 
     assert (body["processing_status"], body["content_version"]) == ("generated", 1)
     pg_ai.calls = 0
@@ -651,9 +641,7 @@ def test_concurrent_edits_of_one_version_save_once(pg, pg_client, pg_ai):
 
     statuses = sorted(r.status_code for r in responses.values())
     assert statuses == [200] + [409] * (contenders - 1)
-    assert {r.json()["code"] for r in responses.values() if r.status_code == 409} == {
-        "content_version_conflict"
-    }
+    assert {r.json()["code"] for r in responses.values() if r.status_code == 409} == {"content_version_conflict"}
     [winner] = [n for n, r in responses.items() if r.status_code == 200]
 
     with pg() as db:
@@ -676,9 +664,7 @@ def test_edit_is_refused_while_generation_runs(pg, pg_client, pg_ai):
     pg_ai.output = generation_output("A regenerated letter.")
 
     with TestClient(app) as client:
-        response = client.post(
-            f"{ENDPOINT}/{application_id}/generate", headers=headers, json={"content_version": 1}
-        )
+        response = client.post(f"{ENDPOINT}/{application_id}/generate", headers=headers, json={"content_version": 1})
 
     assert attempt["response"].status_code == 409
     assert attempt["response"].json()["code"] == "generation_in_progress"
@@ -730,9 +716,7 @@ def test_edit_and_generate_race_has_one_coherent_result(pg, pg_client, pg_ai):
         else:
             assert stored.content["cover_letter"] == "A regenerated letter."
             assert stored.generation_count == 2
-            assert results["edit"].json()["code"] in {
-                "generation_in_progress", "content_version_conflict"
-            }
+            assert results["edit"].json()["code"] in {"generation_in_progress", "content_version_conflict"}
             assert "content_edited" not in event_types(pg, application_id)
 
 
@@ -776,6 +760,7 @@ def test_edit_and_withdraw_race(pg, pg_client, pg_ai):
 # ---------------------------------------------------------------------
 # Candidate approval (milestone 3, phase 3.3)
 # ---------------------------------------------------------------------
+
 
 def approve_request(client, headers, application_id, body, ack=None):
     return client.post(
@@ -831,9 +816,7 @@ def test_concurrent_approvals_create_one_record(pg, pg_client, pg_ai):
     application_id, headers = generated_application(pg, pg_ai)
     body = current_body(application_id, headers)
 
-    results = race(*[
-        (n, lambda client: approve_request(client, headers, application_id, body)) for n in range(4)
-    ])
+    results = race(*[(n, lambda client: approve_request(client, headers, application_id, body)) for n in range(4)])
 
     # The first approves; the others find it already approved.
     assert [r.status_code for r in results.values()] == [200] * 4
@@ -865,9 +848,7 @@ def test_edit_and_approve_race(pg, pg_client, pg_ai):
         assert [(version, content["cover_letter"]) for _, version, content in records] == [
             (1, body["content"]["cover_letter"])
         ]
-        assert event_types(pg, application_id)[-3:] == [
-            "approved", "approval_invalidated", "content_edited"
-        ]
+        assert event_types(pg, application_id)[-3:] == ["approved", "approval_invalidated", "content_edited"]
     else:
         assert results["approve"].json()["code"] == "content_version_conflict"
         assert records == []
@@ -880,8 +861,12 @@ def test_generate_and_approve_race(pg, pg_client, pg_ai):
 
     results = race(
         ("approve", lambda client: approve_request(client, headers, application_id, body)),
-        ("generate", lambda client: client.post(
-            f"{ENDPOINT}/{application_id}/generate", headers=headers, json={"content_version": 1})),
+        (
+            "generate",
+            lambda client: client.post(
+                f"{ENDPOINT}/{application_id}/generate", headers=headers, json={"content_version": 1}
+            ),
+        ),
     )
 
     assert results["generate"].json()["processing_status"] == "generated"
@@ -896,9 +881,7 @@ def test_generate_and_approve_race(pg, pg_client, pg_ai):
         assert [version for _, version, _ in records] == [1]
         assert "approval_invalidated" in event_types(pg, application_id)
     else:
-        assert results["approve"].json()["code"] in {
-            "generation_in_progress", "content_version_conflict"
-        }
+        assert results["approve"].json()["code"] in {"generation_in_progress", "content_version_conflict"}
         assert records == []
 
 
@@ -920,9 +903,7 @@ def test_withdraw_and_approve_race(pg, pg_client, pg_ai):
 
     if results["approve"].status_code == 200:
         assert len(records) == 1
-        assert event_types(pg, application_id)[-3:] == [
-            "approved", "approval_invalidated", "withdrawn"
-        ]
+        assert event_types(pg, application_id)[-3:] == ["approved", "approval_invalidated", "withdrawn"]
     else:
         assert results["approve"].json()["code"] == "application_withdrawn"
         assert records == []
@@ -1027,9 +1008,7 @@ def test_real_lock_timeout_during_approval_logs_no_content(pg, pg_client, pg_ai,
 
     with pg() as employer:
         # An employer's uncommitted edit holds the job row.
-        employer.execute(
-            update(JobDescription).where(JobDescription.id == job_id).values(job_title="Held")
-        )
+        employer.execute(update(JobDescription).where(JobDescription.id == job_id).values(job_title="Held"))
         with TestClient(app) as client:
             response = approve_request(client, headers, application_id, body)
         employer.rollback()

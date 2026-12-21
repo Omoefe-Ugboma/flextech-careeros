@@ -1,4 +1,3 @@
-
 import re
 
 
@@ -182,11 +181,7 @@ def assess_qualification(
     required_level: str,
     required_field: str | None = None,
 ) -> dict:
-    normalized_required_field = (
-        normalize_field(required_field)
-        if required_field
-        else None
-    )
+    normalized_required_field = normalize_field(required_field) if required_field else None
 
     if not education:
         return {
@@ -277,9 +272,7 @@ def assess_qualification(
     if has_unknown_evidence and not has_not_met_evidence:
         return {
             "status": "unknown",
-            "reason": (
-                "Insufficient education information to assess the requirement"
-            ),
+            "reason": ("Insufficient education information to assess the requirement"),
             "evidence": [],
             "related_evidence": [],
         }
@@ -287,9 +280,7 @@ def assess_qualification(
     if has_not_met_evidence:
         return {
             "status": "not_met",
-            "reason": (
-                "Available education records do not satisfy the requirement"
-            ),
+            "reason": ("Available education records do not satisfy the requirement"),
             "evidence": [],
             "related_evidence": [],
         }

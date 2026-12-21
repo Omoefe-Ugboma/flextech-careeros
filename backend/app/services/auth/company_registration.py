@@ -23,7 +23,9 @@ class OrganizationEmailAlreadyRegisteredError(Exception):
     ``notice`` is the email due to the organisation's registered
     address, or None when one was sent too recently."""
 
-    def __init__(self, message: str = "This company email is already registered.", notice: RegistrationNotice | None = None):
+    def __init__(
+        self, message: str = "This company email is already registered.", notice: RegistrationNotice | None = None
+    ):
         super().__init__(message)
         self.notice = notice
 
@@ -55,19 +57,13 @@ def register_company(
 
     try:
         # Check whether the administrator's login email already exists.
-        existing_user = db.scalar(
-            select(User).where(User.email == admin_email)
-        )
+        existing_user = db.scalar(select(User).where(User.email == admin_email))
 
         if existing_user:
             raise duplicate_account(db, existing_user)
 
         # Check whether the company's official email already exists.
-        existing_organization = db.scalar(
-            select(Organization).where(
-                Organization.company_email == company_email
-            )
-        )
+        existing_organization = db.scalar(select(Organization).where(Organization.company_email == company_email))
 
         if existing_organization:
             notice = None

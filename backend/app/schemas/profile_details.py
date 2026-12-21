@@ -58,12 +58,10 @@ class LinkItem(_Strict):
 class CareerPreferences(_Strict):
     target_roles: list[str] = Field(default_factory=list, max_length=10)
     preferred_locations: list[str] = Field(default_factory=list, max_length=10)
-    work_arrangements: list[Literal["onsite", "hybrid", "remote"]] = Field(
-        default_factory=list, max_length=3
+    work_arrangements: list[Literal["onsite", "hybrid", "remote"]] = Field(default_factory=list, max_length=3)
+    employment_types: list[Literal["full_time", "part_time", "contract", "temporary", "internship"]] = Field(
+        default_factory=list, max_length=5
     )
-    employment_types: list[
-        Literal["full_time", "part_time", "contract", "temporary", "internship"]
-    ] = Field(default_factory=list, max_length=5)
     seniority: Literal["entry", "junior", "mid", "senior", "lead", "principal"] | None = None
     notice_period: str | None = Field(default=None, max_length=60)
     salary_expectation: str | None = Field(default=None, max_length=60)

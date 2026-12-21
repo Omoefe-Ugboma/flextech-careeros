@@ -27,6 +27,7 @@ from app.services.auth.password_reset import (
 from app.services.auth.refresh import hash_refresh_token
 from app.services.email import EmailDeliveryError
 
+
 def create_client(test_db):
     def override_get_db():
         yield test_db
@@ -57,12 +58,8 @@ def test_forgot_password_returns_generic_response_for_unknown_email(client):
     assert response.status_code == 200
 
     assert response.json() == {
-        "message": (
-            "If an account exists with that email, "
-            "password reset instructions will be sent."
-        )
+        "message": ("If an account exists with that email, password reset instructions will be sent.")
     }
-
 
 
 def test_forgot_password_returns_generic_response_for_inactive_user(
@@ -93,18 +90,12 @@ def test_forgot_password_returns_generic_response_for_inactive_user(
 
     assert response.status_code == 200
     assert response.json() == {
-        "message": (
-            "If an account exists with that email, "
-            "password reset instructions will be sent."
-        )
+        "message": ("If an account exists with that email, password reset instructions will be sent.")
     }
 
-    token_count = test_db.query(PasswordResetToken).filter_by(
-        user_id=user.id
-    ).count()
+    token_count = test_db.query(PasswordResetToken).filter_by(user_id=user.id).count()
 
     assert token_count == 0
-
 
 
 def test_register_endpoint(client):
@@ -176,9 +167,7 @@ def test_register_never_claims_an_undelivered_email_was_sent(
     # response says honestly that no email went out.
     assert response.status_code == 201
     assert response.json()["verification_email_sent"] is False
-    assert test_db.query(User).filter_by(
-        email="emailnotsent@example.com"
-    ).count() == 1
+    assert test_db.query(User).filter_by(email="emailnotsent@example.com").count() == 1
 
 
 def test_duplicate_registration_gets_the_same_answer_and_notifies_the_owner(client, test_db, monkeypatch):
@@ -203,12 +192,14 @@ def test_duplicate_registration_gets_the_same_answer_and_notifies_the_owner(clie
     # Nothing new was created or changed; the owner was told instead.
     [user] = test_db.query(User).filter_by(email="duplicateapi@example.com").all()
     assert user.full_name == "Test User"
-    assert notices == [{
-        "recipient": "duplicateapi@example.com",
-        "recipient_name": "Test User",
-        "kind": "account",
-        "attempted_admin_email": None,
-    }]
+    assert notices == [
+        {
+            "recipient": "duplicateapi@example.com",
+            "recipient_name": "Test User",
+            "kind": "account",
+            "attempted_admin_email": None,
+        }
+    ]
 
 
 def test_login_endpoint(client, test_db):
@@ -296,7 +287,6 @@ def test_me_endpoint_returns_authenticated_user(client, test_db):
     assert "hashed_password" not in response.json()
 
 
-
 def test_login_sets_httponly_refresh_cookie(client, test_db):
     client.post(
         "/api/v1/auth/register",
@@ -348,6 +338,7 @@ def test_refresh_endpoint_returns_new_access_token(client, test_db):
     assert "access_token" in response.json()
     assert response.json()["token_type"] == "bearer"
 
+
 def test_forgot_password_creates_reset_token(client, test_db):
     email = "resetuser@example.com"
 
@@ -370,12 +361,11 @@ def test_forgot_password_creates_reset_token(client, test_db):
 
     assert response.status_code == 200
 
-    token_record = test_db.query(
-        PasswordResetToken
-    ).filter_by(user_id=user.id).first()
+    token_record = test_db.query(PasswordResetToken).filter_by(user_id=user.id).first()
 
     assert token_record is not None
     assert token_record.used_at is None
+
 
 def test_forgot_password_sends_reset_email(
     client,
@@ -415,17 +405,14 @@ def test_forgot_password_sends_reset_email(
 
     user = test_db.query(User).filter_by(email=email).first()
 
-    token_record = test_db.query(
-        PasswordResetToken
-    ).filter_by(user_id=user.id).first()
+    token_record = test_db.query(PasswordResetToken).filter_by(user_id=user.id).first()
 
     assert response.status_code == 200
     assert captured["recipient"] == email
     assert captured["recipient_name"] == "Test User"  # the name given at registration
     assert captured["reset_token"]
-    assert token_record.token_hash == hash_password_reset_token(
-        captured["reset_token"]
-    )
+    assert token_record.token_hash == hash_password_reset_token(captured["reset_token"])
+
 
 def test_reset_password_rejects_invalid_token(client):
     response = client.post(
@@ -437,9 +424,7 @@ def test_reset_password_rejects_invalid_token(client):
     )
 
     assert response.status_code == 400
-    assert response.json()["detail"] == (
-        "Password reset link is invalid or expired."
-    )
+    assert response.json()["detail"] == ("Password reset link is invalid or expired.")
 
 
 def test_reset_password_rejects_expired_token(client, test_db):
@@ -462,15 +447,17 @@ def test_reset_password_rejects_expired_token(client, test_db):
         user.id,
     )
 
-    token_record = test_db.query(PasswordResetToken).filter_by(
-        user_id=user.id,
-    ).first()
+    token_record = (
+        test_db.query(PasswordResetToken)
+        .filter_by(
+            user_id=user.id,
+        )
+        .first()
+    )
 
     assert token_record is not None
 
-    token_record.expires_at = (
-        datetime.now(timezone.utc) - timedelta(minutes=5)
-    )
+    token_record.expires_at = datetime.now(timezone.utc) - timedelta(minutes=5)
     test_db.commit()
 
     response = client.post(
@@ -482,10 +469,7 @@ def test_reset_password_rejects_expired_token(client, test_db):
     )
 
     assert response.status_code == 400
-    assert response.json()["detail"] == (
-        "Password reset link is invalid or expired."
-    )
-
+    assert response.json()["detail"] == ("Password reset link is invalid or expired.")
 
 
 def test_reset_password_successfully_updates_user_password(
@@ -584,6 +568,7 @@ def test_reset_password_revokes_refresh_tokens_through_api(client, test_db):
     test_db.refresh(refresh_token)
     assert refresh_token.is_revoked is True
 
+
 def test_refresh_endpoint_replaces_old_cookie(client, test_db):
     client.post(
         "/api/v1/auth/register",
@@ -644,9 +629,9 @@ def test_refresh_endpoint_rotates_old_token_once_new_one_is_used(client, test_db
 
     # Phase 3.7: the new token is pending until the browser uses it; the
     # old one stays active, so a lost response doesn't sign the user out.
-    old_record = test_db.query(RefreshToken).filter_by(
-        token_hash=hash_refresh_token(old_token)
-    ).populate_existing().first()
+    old_record = (
+        test_db.query(RefreshToken).filter_by(token_hash=hash_refresh_token(old_token)).populate_existing().first()
+    )
 
     assert old_record is not None
     assert (old_record.state, old_record.is_revoked) == ("active", False)
@@ -655,9 +640,9 @@ def test_refresh_endpoint_rotates_old_token_once_new_one_is_used(client, test_db
     response = client.post("/api/v1/auth/refresh")
     assert response.status_code == 200
 
-    old_record = test_db.query(RefreshToken).filter_by(
-        token_hash=hash_refresh_token(old_token)
-    ).populate_existing().first()
+    old_record = (
+        test_db.query(RefreshToken).filter_by(token_hash=hash_refresh_token(old_token)).populate_existing().first()
+    )
 
     assert (old_record.state, old_record.is_revoked) == ("rotated", True)
 
@@ -680,6 +665,7 @@ def test_refresh_endpoint_rejects_invalid_cookie(client):
     response = client.post("/api/v1/auth/refresh")
 
     assert response.status_code == 401
+
 
 def test_logout_revokes_refresh_token(client, test_db):
     client.post(
@@ -707,9 +693,7 @@ def test_logout_revokes_refresh_token(client, test_db):
 
     assert response.status_code == 204
 
-    token_record = test_db.query(RefreshToken).filter_by(
-        token_hash=hash_refresh_token(old_token)
-    ).first()
+    token_record = test_db.query(RefreshToken).filter_by(token_hash=hash_refresh_token(old_token)).first()
 
     assert token_record is not None
     assert token_record.is_revoked is True
@@ -789,6 +773,7 @@ def test_logout_prevents_refresh_token_reuse(client, test_db):
 
     assert refresh_response.status_code == 401
 
+
 def test_login_rejects_unverified_email(client, test_db):
     client.post(
         "/api/v1/auth/register",
@@ -799,9 +784,7 @@ def test_login_rejects_unverified_email(client, test_db):
         },
     )
 
-    user = test_db.query(User).filter_by(
-        email="unverifiedapi@example.com"
-    ).first()
+    user = test_db.query(User).filter_by(email="unverifiedapi@example.com").first()
 
     assert user is not None
     assert user.is_verified is False
@@ -818,6 +801,7 @@ def test_login_rejects_unverified_email(client, test_db):
     assert "access_token" not in response.json()
     assert "refresh_token" not in response.cookies
 
+
 def test_verify_email_endpoint(client, test_db):
     client.post(
         "/api/v1/auth/register",
@@ -828,9 +812,7 @@ def test_verify_email_endpoint(client, test_db):
         },
     )
 
-    user = test_db.query(User).filter_by(
-        email="verifyapi@example.com"
-    ).first()
+    user = test_db.query(User).filter_by(email="verifyapi@example.com").first()
 
     assert user is not None
     assert user.is_verified is False
@@ -855,6 +837,7 @@ def test_verify_email_endpoint(client, test_db):
     test_db.refresh(user)
     assert user.is_verified is True
 
+
 def test_verify_email_rejects_invalid_token(client):
     response = client.post(
         "/api/v1/auth/verify-email",
@@ -864,9 +847,8 @@ def test_verify_email_rejects_invalid_token(client):
     )
 
     assert response.status_code == 400
-    assert response.json()["detail"] == (
-        "Verification link is invalid or expired."
-    )
+    assert response.json()["detail"] == ("Verification link is invalid or expired.")
+
 
 def test_verify_email_rejects_expired_token(client, test_db):
     client.post(
@@ -878,9 +860,7 @@ def test_verify_email_rejects_expired_token(client, test_db):
         },
     )
 
-    user = test_db.query(User).filter_by(
-        email="expiredverify@example.com"
-    ).first()
+    user = test_db.query(User).filter_by(email="expiredverify@example.com").first()
 
     assert user is not None
 
@@ -890,17 +870,13 @@ def test_verify_email_rejects_expired_token(client, test_db):
     )
     test_db.commit()
 
-    token_record = test_db.query(
-        EmailVerificationToken
-    ).filter_by(
-        token_hash=hash_verification_token(verification_token)
-    ).first()
+    token_record = (
+        test_db.query(EmailVerificationToken).filter_by(token_hash=hash_verification_token(verification_token)).first()
+    )
 
     assert token_record is not None
 
-    token_record.expires_at = (
-        datetime.now(timezone.utc) - timedelta(hours=1)
-    )
+    token_record.expires_at = datetime.now(timezone.utc) - timedelta(hours=1)
     test_db.commit()
 
     response = client.post(
@@ -911,12 +887,11 @@ def test_verify_email_rejects_expired_token(client, test_db):
     )
 
     assert response.status_code == 400
-    assert response.json()["detail"] == (
-        "Verification link is invalid or expired."
-    )
+    assert response.json()["detail"] == ("Verification link is invalid or expired.")
 
     test_db.refresh(user)
     assert user.is_verified is False
+
 
 def test_verify_email_rejects_reused_token(client, test_db):
     client.post(
@@ -928,9 +903,7 @@ def test_verify_email_rejects_reused_token(client, test_db):
         },
     )
 
-    user = test_db.query(User).filter_by(
-        email="reusedverify@example.com"
-    ).first()
+    user = test_db.query(User).filter_by(email="reusedverify@example.com").first()
 
     assert user is not None
 
@@ -958,9 +931,8 @@ def test_verify_email_rejects_reused_token(client, test_db):
     )
 
     assert second_response.status_code == 400
-    assert second_response.json()["detail"] == (
-        "Verification link is invalid or expired."
-    )
+    assert second_response.json()["detail"] == ("Verification link is invalid or expired.")
+
 
 def test_resend_verification_endpoint_returns_generic_response(
     client,
@@ -974,12 +946,7 @@ def test_resend_verification_endpoint_returns_generic_response(
     )
 
     assert response.status_code == 200
-    assert response.json() == {
-        "message": (
-            "If an eligible account exists, "
-            "verification instructions will be sent."
-        )
-    }
+    assert response.json() == {"message": ("If an eligible account exists, verification instructions will be sent.")}
 
 
 def test_resend_verification_endpoint_for_unverified_user(
@@ -1003,20 +970,13 @@ def test_resend_verification_endpoint_for_unverified_user(
     assert user is not None
     assert user.is_verified is False
 
-    original_token = test_db.query(
-        EmailVerificationToken
-    ).filter_by(
-        user_id=user.id
-    ).first()
+    original_token = test_db.query(EmailVerificationToken).filter_by(user_id=user.id).first()
 
     assert original_token is not None
 
-    original_token.created_at = (
-        datetime.now(timezone.utc) - timedelta(minutes=2)
-    )
+    original_token.created_at = datetime.now(timezone.utc) - timedelta(minutes=2)
 
     test_db.commit()
-
 
     response = client.post(
         "/api/v1/auth/resend-verification",
@@ -1024,16 +984,9 @@ def test_resend_verification_endpoint_for_unverified_user(
     )
 
     assert response.status_code == 200
-    assert response.json() == {
-        "message": (
-            "If an eligible account exists, "
-            "verification instructions will be sent."
-        )
-    }
+    assert response.json() == {"message": ("If an eligible account exists, verification instructions will be sent.")}
 
-    tokens = test_db.query(EmailVerificationToken).filter_by(
-        user_id=user.id
-    ).all()
+    tokens = test_db.query(EmailVerificationToken).filter_by(user_id=user.id).all()
 
     assert len(tokens) == 2
 
@@ -1077,9 +1030,7 @@ def test_reset_password_rejects_reused_token(client, test_db):
     )
 
     assert second_response.status_code == 400
-    assert second_response.json()["detail"] == (
-        "Password reset link is invalid or expired."
-    )
+    assert second_response.json()["detail"] == ("Password reset link is invalid or expired.")
 
 
 def test_resend_verification_invalidates_previous_token(
@@ -1100,17 +1051,11 @@ def test_resend_verification_invalidates_previous_token(
     user = test_db.query(User).filter_by(email=email).first()
     assert user is not None
 
-    previous_token = test_db.query(
-        EmailVerificationToken
-    ).filter_by(
-        user_id=user.id
-    ).first()
+    previous_token = test_db.query(EmailVerificationToken).filter_by(user_id=user.id).first()
 
     assert previous_token is not None
 
-    previous_token.created_at = (
-        datetime.now(timezone.utc) - timedelta(minutes=2)
-    )
+    previous_token.created_at = datetime.now(timezone.utc) - timedelta(minutes=2)
     test_db.commit()
 
     response = client.post(
@@ -1122,6 +1067,7 @@ def test_resend_verification_invalidates_previous_token(
 
     test_db.refresh(previous_token)
     assert previous_token.used_at is not None
+
 
 def test_resend_verification_cooldown_returns_generic_response(
     client,
@@ -1144,21 +1090,15 @@ def test_resend_verification_cooldown_returns_generic_response(
     )
 
     assert response.status_code == 200
-    assert response.json() == {
-        "message": (
-            "If an eligible account exists, "
-            "verification instructions will be sent."
-        )
-    }
+    assert response.json() == {"message": ("If an eligible account exists, verification instructions will be sent.")}
 
     user = test_db.query(User).filter_by(email=email).first()
     assert user is not None
 
-    tokens = test_db.query(EmailVerificationToken).filter_by(
-        user_id=user.id
-    ).all()
+    tokens = test_db.query(EmailVerificationToken).filter_by(user_id=user.id).all()
 
     assert len(tokens) == 1
+
 
 def test_resend_verification_for_verified_user_returns_generic_response(
     client,
@@ -1183,18 +1123,12 @@ def test_resend_verification_for_verified_user_returns_generic_response(
     )
 
     assert response.status_code == 200
-    assert response.json() == {
-        "message": (
-            "If an eligible account exists, "
-            "verification instructions will be sent."
-        )
-    }
+    assert response.json() == {"message": ("If an eligible account exists, verification instructions will be sent.")}
 
-    tokens = test_db.query(EmailVerificationToken).filter_by(
-        user_id=user.id
-    ).all()
+    tokens = test_db.query(EmailVerificationToken).filter_by(user_id=user.id).all()
 
     assert len(tokens) == 1
+
 
 def test_resend_verification_for_inactive_user_returns_generic_response(
     client,
@@ -1223,18 +1157,12 @@ def test_resend_verification_for_inactive_user_returns_generic_response(
     )
 
     assert response.status_code == 200
-    assert response.json() == {
-        "message": (
-            "If an eligible account exists, "
-            "verification instructions will be sent."
-        )
-    }
+    assert response.json() == {"message": ("If an eligible account exists, verification instructions will be sent.")}
 
-    tokens = test_db.query(EmailVerificationToken).filter_by(
-        user_id=user.id
-    ).all()
+    tokens = test_db.query(EmailVerificationToken).filter_by(user_id=user.id).all()
 
     assert len(tokens) == 1
+
 
 def test_forgot_password_handles_email_delivery_failure(
     client,
@@ -1267,14 +1195,13 @@ def test_forgot_password_handles_email_delivery_failure(
 
     user = test_db.query(User).filter_by(email=email).first()
 
-    token_record = test_db.query(
-        PasswordResetToken
-    ).filter_by(user_id=user.id).first()
+    token_record = test_db.query(PasswordResetToken).filter_by(user_id=user.id).first()
 
     assert response.status_code == 200
     assert "message" in response.json()
     assert token_record is not None
     assert token_record.used_at is None
+
 
 def test_resend_verification_sends_email(
     client,
@@ -1302,24 +1229,16 @@ def test_resend_verification_sends_email(
         },
     )
 
-    user = test_db.query(User).filter_by(
-        email=email
-    ).first()
+    user = test_db.query(User).filter_by(email=email).first()
 
     assert user is not None
 
     # Move the original token outside the resend cooldown.
-    original_token = test_db.query(
-        EmailVerificationToken
-    ).filter_by(
-        user_id=user.id
-    ).first()
+    original_token = test_db.query(EmailVerificationToken).filter_by(user_id=user.id).first()
 
     assert original_token is not None
 
-    original_token.created_at = (
-        datetime.now(timezone.utc) - timedelta(minutes=2)
-    )
+    original_token.created_at = datetime.now(timezone.utc) - timedelta(minutes=2)
     test_db.commit()
 
     response = client.post(
@@ -1335,19 +1254,20 @@ def test_resend_verification_sends_email(
     assert captured_email["verification_token"]
 
     # Confirm the raw token matches the hashed database token.
-    stored_token = test_db.query(
-        EmailVerificationToken
-    ).filter_by(
-        user_id=user.id,
-        token_hash=hash_verification_token(
-            captured_email["verification_token"]
-        ),
-    ).first()
+    stored_token = (
+        test_db.query(EmailVerificationToken)
+        .filter_by(
+            user_id=user.id,
+            token_hash=hash_verification_token(captured_email["verification_token"]),
+        )
+        .first()
+    )
 
     assert stored_token is not None
 
     # The API must never expose the raw verification token.
     assert captured_email["verification_token"] not in response.text
+
 
 def test_resend_verification_handles_email_delivery_failure(
     client,
@@ -1373,23 +1293,15 @@ def test_resend_verification_handles_email_delivery_failure(
         },
     )
 
-    user = test_db.query(User).filter_by(
-        email=email
-    ).first()
+    user = test_db.query(User).filter_by(email=email).first()
 
     assert user is not None
 
-    original_token = test_db.query(
-        EmailVerificationToken
-    ).filter_by(
-        user_id=user.id
-    ).first()
+    original_token = test_db.query(EmailVerificationToken).filter_by(user_id=user.id).first()
 
     assert original_token is not None
 
-    original_token.created_at = (
-        datetime.now(timezone.utc) - timedelta(minutes=2)
-    )
+    original_token.created_at = datetime.now(timezone.utc) - timedelta(minutes=2)
     test_db.commit()
 
     response = client.post(
@@ -1399,18 +1311,9 @@ def test_resend_verification_handles_email_delivery_failure(
 
     assert response.status_code == 200
 
-    assert response.json() == {
-        "message": (
-            "If an eligible account exists, "
-            "verification instructions will be sent."
-        )
-    }
+    assert response.json() == {"message": ("If an eligible account exists, verification instructions will be sent.")}
 
-    tokens = test_db.query(
-        EmailVerificationToken
-    ).filter_by(
-        user_id=user.id
-    ).all()
+    tokens = test_db.query(EmailVerificationToken).filter_by(user_id=user.id).all()
 
     assert len(tokens) == 2
 
@@ -1438,7 +1341,8 @@ def test_company_registration_endpoint_success(
     response = client.post(
         "/api/v1/auth/register/company",
         json={
-            "admin_full_name": "Test Admin", "contact_phone": "+44 20 7946 0000",
+            "admin_full_name": "Test Admin",
+            "contact_phone": "+44 20 7946 0000",
             "company_name": "FlexTech Solutions",
             "company_email": "contact@flextech.example",
             "website": "https://flextech.example",
@@ -1454,13 +1358,9 @@ def test_company_registration_endpoint_success(
         "verification_email_sent": True,
     }
 
-    user = test_db.query(User).filter_by(
-        email="admin@flextech.example"
-    ).first()
+    user = test_db.query(User).filter_by(email="admin@flextech.example").first()
 
-    organization = test_db.query(Organization).filter_by(
-        company_email="contact@flextech.example"
-    ).first()
+    organization = test_db.query(Organization).filter_by(company_email="contact@flextech.example").first()
 
     assert user is not None
     assert organization is not None
@@ -1472,10 +1372,14 @@ def test_company_registration_endpoint_success(
     # No platform role: neither a job seeker nor a platform admin.
     assert test_db.query(UserRole).filter_by(user_id=user.id).count() == 0
 
-    membership = test_db.query(OrganizationMembership).filter_by(
-        user_id=user.id,
-        organization_id=organization.id,
-    ).first()
+    membership = (
+        test_db.query(OrganizationMembership)
+        .filter_by(
+            user_id=user.id,
+            organization_id=organization.id,
+        )
+        .first()
+    )
 
     assert membership is not None
     assert membership.role == "company_admin"
@@ -1484,14 +1388,10 @@ def test_company_registration_endpoint_success(
     assert captured_email["recipient"] == "admin@flextech.example"
     assert captured_email["verification_token"]
 
-    stored_token = test_db.query(EmailVerificationToken).filter_by(
-        user_id=user.id
-    ).first()
+    stored_token = test_db.query(EmailVerificationToken).filter_by(user_id=user.id).first()
 
     assert stored_token is not None
-    assert stored_token.token_hash == hash_verification_token(
-        captured_email["verification_token"]
-    )
+    assert stored_token.token_hash == hash_verification_token(captured_email["verification_token"])
 
     assert captured_email["verification_token"] not in response.text
 
@@ -1533,12 +1433,14 @@ def test_company_registration_with_an_existing_account_email_creates_nothing(
     assert test_db.query(Organization).filter_by(company_email="third@company.example").count() == 0
     existing = test_db.query(User).filter_by(email="existingadmin@example.com").one()
     assert test_db.query(OrganizationMembership).filter_by(user_id=existing.id).count() == 0
-    assert notices == [{
-        "recipient": "existingadmin@example.com",
-        "recipient_name": "Existing Person",
-        "kind": "account",
-        "attempted_admin_email": None,
-    }]
+    assert notices == [
+        {
+            "recipient": "existingadmin@example.com",
+            "recipient_name": "Existing Person",
+            "kind": "account",
+            "attempted_admin_email": None,
+        }
+    ]
 
 
 def test_company_registration_with_a_registered_company_email_creates_nothing(
@@ -1551,13 +1453,21 @@ def test_company_registration_with_a_registered_company_email_creates_nothing(
 
     first_response = client.post(
         "/api/v1/auth/register/company",
-        json={**COMPANY, "company_name": "First Company", "company_email": "contact@duplicate.example",
-              "admin_email": "firstadmin@duplicate.example"},
+        json={
+            **COMPANY,
+            "company_name": "First Company",
+            "company_email": "contact@duplicate.example",
+            "admin_email": "firstadmin@duplicate.example",
+        },
     )
     second_response = client.post(
         "/api/v1/auth/register/company",
-        json={**COMPANY, "company_name": "Second Company", "company_email": "Contact@Duplicate.example",
-              "admin_email": "secondadmin@duplicate.example"},
+        json={
+            **COMPANY,
+            "company_name": "Second Company",
+            "company_email": "Contact@Duplicate.example",
+            "admin_email": "secondadmin@duplicate.example",
+        },
     )
 
     assert first_response.status_code == second_response.status_code == 201
@@ -1565,12 +1475,14 @@ def test_company_registration_with_a_registered_company_email_creates_nothing(
     assert test_db.query(User).filter_by(email="secondadmin@duplicate.example").count() == 0
     [organization] = test_db.query(Organization).filter_by(company_email="contact@duplicate.example").all()
     assert organization.name == "First Company"
-    assert notices == [{
-        "recipient": "contact@duplicate.example",
-        "recipient_name": "First Company",
-        "kind": "organization",
-        "attempted_admin_email": "secondadmin@duplicate.example",
-    }]
+    assert notices == [
+        {
+            "recipient": "contact@duplicate.example",
+            "recipient_name": "First Company",
+            "kind": "organization",
+            "attempted_admin_email": "secondadmin@duplicate.example",
+        }
+    ]
 
 
 def test_company_registration_handles_email_delivery_failure(
@@ -1589,7 +1501,8 @@ def test_company_registration_handles_email_delivery_failure(
     response = client.post(
         "/api/v1/auth/register/company",
         json={
-            "admin_full_name": "Test Admin", "contact_phone": "+44 20 7946 0000",
+            "admin_full_name": "Test Admin",
+            "contact_phone": "+44 20 7946 0000",
             "company_name": "Email Failure Company",
             "company_email": "contact@emailfailure.example",
             "admin_email": "admin@emailfailure.example",
@@ -1599,19 +1512,14 @@ def test_company_registration_handles_email_delivery_failure(
 
     assert response.status_code == 201
 
-    user = test_db.query(User).filter_by(
-        email="admin@emailfailure.example"
-    ).first()
+    user = test_db.query(User).filter_by(email="admin@emailfailure.example").first()
 
-    organization = test_db.query(Organization).filter_by(
-        company_email="contact@emailfailure.example"
-    ).first()
+    organization = test_db.query(Organization).filter_by(company_email="contact@emailfailure.example").first()
 
     assert user is not None
     assert organization is not None
     assert user.is_verified is False
     assert organization.is_verified is False
-
 
 
 # ---------------------------------------------------------------------
@@ -1663,12 +1571,8 @@ def unexpected_send(payload):
 def email_failure(request, monkeypatch):
     """Real email functions; the provider fails or email is disabled."""
 
-    monkeypatch.setattr(
-        auth_api, "send_verification_email", email_service.send_verification_email
-    )
-    monkeypatch.setattr(
-        auth_api, "send_password_reset_email", email_service.send_password_reset_email
-    )
+    monkeypatch.setattr(auth_api, "send_verification_email", email_service.send_verification_email)
+    monkeypatch.setattr(auth_api, "send_password_reset_email", email_service.send_password_reset_email)
 
     if request.param == "provider_error":
         monkeypatch.setattr(app_settings, "RESEND_API_KEY", "re_dummy_not_a_real_key")
@@ -1693,10 +1597,7 @@ def register_unverified(client, test_db, email):
 
     user = test_db.query(User).filter_by(email=email).one()
     test_db.query(EmailVerificationToken).filter_by(user_id=user.id).update(
-        {
-            "created_at": datetime.now(timezone.utc)
-            - timedelta(seconds=VERIFICATION_RESEND_COOLDOWN_SECONDS + 60)
-        }
+        {"created_at": datetime.now(timezone.utc) - timedelta(seconds=VERIFICATION_RESEND_COOLDOWN_SECONDS + 60)}
     )
     test_db.commit()
     return user
@@ -1737,18 +1638,8 @@ EMAIL_PATHS = {
 }
 
 GENERIC_BODIES = {
-    "resend_verification": {
-        "message": (
-            "If an eligible account exists, "
-            "verification instructions will be sent."
-        )
-    },
-    "password_reset": {
-        "message": (
-            "If an account exists with that email, "
-            "password reset instructions will be sent."
-        )
-    },
+    "resend_verification": {"message": ("If an eligible account exists, verification instructions will be sent.")},
+    "password_reset": {"message": ("If an account exists with that email, password reset instructions will be sent.")},
 }
 
 
@@ -1808,12 +1699,15 @@ def test_email_failure_is_logged_safely_and_response_is_unchanged(
     # Nothing sensitive reached any logger, checked on the raw records
     # (before the production redactor could mask it).
     for captured in caplog.records:
-        raw = _logging.Formatter().format(captured) + " " + " ".join(
-            str(value) for value in vars(captured).values()
-        )
+        raw = _logging.Formatter().format(captured) + " " + " ".join(str(value) for value in vars(captured).values())
         for secret in (
-            LEAKED_ADDRESS, LEAKED_TOKEN, LEAKED_ADVICE, account_email,
-            "verify-email?token=", "reset-password?token=", "Traceback",
+            LEAKED_ADDRESS,
+            LEAKED_TOKEN,
+            LEAKED_ADVICE,
+            account_email,
+            "verify-email?token=",
+            "reset-password?token=",
+            "Traceback",
         ):
             assert secret not in raw
 
@@ -1824,9 +1718,7 @@ def test_email_failure_is_logged_safely_and_response_is_unchanged(
     assert line["failure_reason"] == email_failure
 
 
-def test_unexpected_password_reset_failure_still_logs_a_traceback(
-    client, test_db, monkeypatch, caplog
-):
+def test_unexpected_password_reset_failure_still_logs_a_traceback(client, test_db, monkeypatch, caplog):
     """Unexpected (non-email) failures keep their existing traceback."""
 
     register_unverified(client, test_db, "reset.dbfail@example.com")
@@ -1837,17 +1729,12 @@ def test_unexpected_password_reset_failure_still_logs_a_traceback(
     monkeypatch.setattr(auth_api, "create_password_reset_token", database_failure)
     caplog.set_level(_logging.DEBUG)
 
-    response = client.post(
-        "/api/v1/auth/forgot-password", json={"email": "reset.dbfail@example.com"}
-    )
+    response = client.post("/api/v1/auth/forgot-password", json={"email": "reset.dbfail@example.com"})
 
     assert response.status_code == 200
     assert response.json() == GENERIC_BODIES["password_reset"]
 
-    [record] = [
-        r for r in caplog.records
-        if r.getMessage().startswith("Password reset request failed")
-    ]
+    [record] = [r for r in caplog.records if r.getMessage().startswith("Password reset request failed")]
     assert record.levelno == _logging.ERROR
     assert record.exc_info is not None
     assert not [r for r in caplog.records if r.getMessage() == "Email delivery failed"]
@@ -1863,7 +1750,9 @@ def test_forgot_password_is_throttled_per_account_without_revealing_it(client, t
 
     sent = []
     monkeypatch.setattr(auth_api, "send_password_reset_email", lambda **kwargs: sent.append(kwargs["recipient"]))
-    user = User(email="throttle@example.com", hashed_password=hash_password("Password123!"), is_active=True, is_verified=True)
+    user = User(
+        email="throttle@example.com", hashed_password=hash_password("Password123!"), is_active=True, is_verified=True
+    )
     test_db.add(user)
     test_db.commit()
 
@@ -1880,8 +1769,14 @@ def test_forgot_password_is_throttled_per_account_without_revealing_it(client, t
     now = datetime.now(timezone.utc)
     tokens[0].created_at = now - timedelta(minutes=50)
     for minutes in (40, 30, 20):
-        test_db.add(PasswordResetToken(user_id=user.id, token_hash=f"old-{minutes}".ljust(64, "0"),
-                                       expires_at=now, created_at=now - timedelta(minutes=minutes)))
+        test_db.add(
+            PasswordResetToken(
+                user_id=user.id,
+                token_hash=f"old-{minutes}".ljust(64, "0"),
+                expires_at=now,
+                created_at=now - timedelta(minutes=minutes),
+            )
+        )
     test_db.commit()
 
     assert client.post("/api/v1/auth/forgot-password", json={"email": "throttle@example.com"}).status_code == 200

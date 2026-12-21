@@ -29,9 +29,7 @@ def provider_request():
 
 
 def status_error(cls, status_code, headers=None):
-    response = httpx2.Response(
-        status_code, request=provider_request(), headers=headers or {}
-    )
+    response = httpx2.Response(status_code, request=provider_request(), headers=headers or {})
     return cls("provider error", response=response, body=None)
 
 
@@ -93,6 +91,7 @@ class ScriptedCall:
 # Configuration
 # ---------------------------------------------------------------------
 
+
 def test_default_limits():
     assert settings.OPENAI_TIMEOUT_SECONDS == 60.0
     assert settings.OPENAI_CONNECT_TIMEOUT_SECONDS == 5.0
@@ -118,6 +117,7 @@ def test_client_has_operation_timeouts_and_no_sdk_retries(monkeypatch):
 # ---------------------------------------------------------------------
 # Success, retry and no-retry
 # ---------------------------------------------------------------------
+
 
 def test_success_needs_one_attempt(clock):
     call = ScriptedCall("ok")
@@ -203,11 +203,10 @@ def test_long_retry_after_fails_fast_instead_of_waiting(clock):
 # The overall deadline
 # ---------------------------------------------------------------------
 
+
 def test_retry_gets_only_the_time_left(clock):
     # The first attempt uses 100 s of the 132 s budget and times out.
-    call = ScriptedCall(
-        timeout_error(), "ok", clock=clock, seconds_per_attempt=100.0
-    )
+    call = ScriptedCall(timeout_error(), "ok", clock=clock, seconds_per_attempt=100.0)
 
     assert call_with_deadline(call, operation="test") == "ok"
 
@@ -221,9 +220,7 @@ def test_retry_gets_only_the_time_left(clock):
 
 def test_no_retry_when_the_deadline_is_nearly_used(clock):
     # 131.5 s used: not enough left for a meaningful second attempt.
-    call = ScriptedCall(
-        timeout_error(), "never reached", clock=clock, seconds_per_attempt=131.5
-    )
+    call = ScriptedCall(timeout_error(), "never reached", clock=clock, seconds_per_attempt=131.5)
 
     with pytest.raises(openai.APITimeoutError):
         call_with_deadline(call, operation="test")
@@ -316,6 +313,7 @@ def test_deadline_failure_is_logged_with_the_deadline(log_capture):
 # not retried by default; extraction keeps OPENAI_MAX_RETRIES.
 # ---------------------------------------------------------------------
 
+
 class CountingClient:
     """A stand-in OpenAI client whose every call fails retryably."""
 
@@ -370,10 +368,13 @@ def test_candidate_generation_retry_can_be_enabled_explicitly(clock, monkeypatch
     assert client.calls == 2
 
 
-@pytest.mark.parametrize("module, function, argument", [
-    ("app.services.cv.ai_extractor", "extract_candidate_information", "Synthetic CV text."),
-    ("app.services.job_description.ai_extractor", "extract_job_requirements", "Synthetic job."),
-])
+@pytest.mark.parametrize(
+    "module, function, argument",
+    [
+        ("app.services.cv.ai_extractor", "extract_candidate_information", "Synthetic CV text."),
+        ("app.services.job_description.ai_extractor", "extract_job_requirements", "Synthetic job."),
+    ],
+)
 def test_extraction_keeps_its_retry(clock, monkeypatch, module, function, argument):
     import importlib
 

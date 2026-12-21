@@ -45,9 +45,7 @@ def get_workspace(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> Workspace:
-    roles = sorted(
-        set(db.scalars(select(UserRole.role).where(UserRole.user_id == current_user.id)))
-    )
+    roles = sorted(set(db.scalars(select(UserRole.role).where(UserRole.user_id == current_user.id))))
     rows = db.execute(
         select(OrganizationMembership, Organization)
         .join(Organization, Organization.id == OrganizationMembership.organization_id)

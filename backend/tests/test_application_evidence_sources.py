@@ -31,10 +31,7 @@ CV_SNAPSHOT = {
     "professional_headline": "Backend Developer",
     "professional_summary": "Builds APIs with Python.",
     "skills": ["Python", "FastAPI", "PostgreSQL"],
-    "education": [
-        {"institution": "Example University", "qualification": "BSc",
-         "field_of_study": "Computer Science"}
-    ],
+    "education": [{"institution": "Example University", "qualification": "BSc", "field_of_study": "Computer Science"}],
     "work_experience": [
         {
             "job_title": "Developer",
@@ -44,8 +41,7 @@ CV_SNAPSHOT = {
             "responsibilities": ["Built REST APIs.", "Mentored two juniors."],
         }
     ],
-    "projects": [{"name": "Job Board", "description": "A small job board.",
-                  "technologies": ["React", "Python"]}],
+    "projects": [{"name": "Job Board", "description": "A small job board.", "technologies": ["React", "Python"]}],
     "certifications": [],
 }
 
@@ -69,33 +65,28 @@ def content_citing(*source_ids):
 # build_evidence_sources (pure)
 # ---------------------------------------------------------------------
 
+
 def test_only_cited_entries_are_returned_in_citation_order():
-    sources = build_evidence_sources(
-        content_citing("skills[1]", "projects[0]", "professional_summary"), CV_SNAPSHOT
-    )
+    sources = build_evidence_sources(content_citing("skills[1]", "projects[0]", "professional_summary"), CV_SNAPSHOT)
 
     assert list(sources) == ["skills[1]", "projects[0]", "professional_summary"]
     assert sources["skills[1]"] == {"section": "skills", "fields": {"text": "FastAPI"}, "parent": None}
     assert sources["projects[0]"] == {
         "section": "projects",
-        "fields": {"name": "Job Board", "description": "A small job board.",
-                   "technologies": "React, Python"},
+        "fields": {"name": "Job Board", "description": "A small job board.", "technologies": "React, Python"},
         "parent": None,
     }
     assert sources["professional_summary"]["section"] == "professional_summary"
 
 
 def test_responsibility_has_its_job_as_parent():
-    sources = build_evidence_sources(
-        content_citing("work_experience[0].responsibilities[1]"), CV_SNAPSHOT
-    )
+    sources = build_evidence_sources(content_citing("work_experience[0].responsibilities[1]"), CV_SNAPSHOT)
 
     assert sources == {
         "work_experience[0].responsibilities[1]": {
             "section": "work_experience",
             "fields": {"text": "Mentored two juniors."},
-            "parent": {"job_title": "Developer", "company": "Example Ltd",
-                       "start_date": "2019", "end_date": "2023"},
+            "parent": {"job_title": "Developer", "company": "Example Ltd", "start_date": "2019", "end_date": "2023"},
         }
     }
 
@@ -177,46 +168,60 @@ def test_snapshot_section_of_the_wrong_type_gives_no_sources(section_values):
 
 def test_valid_content_is_returned_exactly_as_before():
     content = content_citing(
-        "skills[0]", "work_experience[0]", "work_experience[0].responsibilities[0]",
-        "education[0]", "projects[0]", "professional_headline",
+        "skills[0]",
+        "work_experience[0]",
+        "work_experience[0].responsibilities[0]",
+        "education[0]",
+        "projects[0]",
+        "professional_headline",
     )
 
     assert build_evidence_sources(content, CV_SNAPSHOT) == {
         "skills[0]": {"section": "skills", "fields": {"text": "Python"}, "parent": None},
         "work_experience[0]": {
             "section": "work_experience",
-            "fields": {"job_title": "Developer", "company": "Example Ltd",
-                       "start_date": "2019", "end_date": "2023"},
+            "fields": {"job_title": "Developer", "company": "Example Ltd", "start_date": "2019", "end_date": "2023"},
             "parent": None,
         },
         "work_experience[0].responsibilities[0]": {
             "section": "work_experience",
             "fields": {"text": "Built REST APIs."},
-            "parent": {"job_title": "Developer", "company": "Example Ltd",
-                       "start_date": "2019", "end_date": "2023"},
+            "parent": {"job_title": "Developer", "company": "Example Ltd", "start_date": "2019", "end_date": "2023"},
         },
         "education[0]": {
             "section": "education",
-            "fields": {"qualification": "BSc", "field_of_study": "Computer Science",
-                       "institution": "Example University"},
+            "fields": {
+                "qualification": "BSc",
+                "field_of_study": "Computer Science",
+                "institution": "Example University",
+            },
             "parent": None,
         },
         "projects[0]": {
             "section": "projects",
-            "fields": {"name": "Job Board", "description": "A small job board.",
-                       "technologies": "React, Python"},
+            "fields": {"name": "Job Board", "description": "A small job board.", "technologies": "React, Python"},
             "parent": None,
         },
         "professional_headline": {
-            "section": "professional_headline", "fields": {"text": "Backend Developer"}, "parent": None,
+            "section": "professional_headline",
+            "fields": {"text": "Backend Developer"},
+            "parent": None,
         },
     }
 
 
 @pytest.mark.parametrize(
     "source_id",
-    ["skills[9]", "full_name", "email", "phone", "location",
-     "work_experience[0].location", "work_experience[3].responsibilities[0]", ""],
+    [
+        "skills[9]",
+        "full_name",
+        "email",
+        "phone",
+        "location",
+        "work_experience[0].location",
+        "work_experience[3].responsibilities[0]",
+        "",
+    ],
 )
 def test_ids_that_are_not_quotable_entries_are_left_out(source_id):
     assert build_evidence_sources(content_citing(source_id), CV_SNAPSHOT) == {}
@@ -229,21 +234,34 @@ def test_contact_and_location_fields_are_never_returned():
         "email": "alex.private@example.com",
         "phone": "+230 5777 1234",
         "location": "Port Louis",
-        "work_experience": [{**CV_SNAPSHOT["work_experience"][0], "location": "Curepipe",
-                             "email": "work.private@example.com"}],
+        "work_experience": [
+            {**CV_SNAPSHOT["work_experience"][0], "location": "Curepipe", "email": "work.private@example.com"}
+        ],
     }
     content = content_citing(
-        "work_experience[0]", "work_experience[0].responsibilities[0]",
-        "email", "phone", "location", "full_name",
+        "work_experience[0]",
+        "work_experience[0].responsibilities[0]",
+        "email",
+        "phone",
+        "location",
+        "full_name",
     )
 
     sources = build_evidence_sources(content, snapshot)
 
     assert list(sources) == ["work_experience[0]", "work_experience[0].responsibilities[0]"]
     text = json.dumps(sources)
-    for private in ("alex.private@example.com", "+230 5777 1234", "Port Louis",
-                    "Curepipe", "work.private@example.com", "Alex Sample",
-                    '"location"', '"email"', '"phone"'):
+    for private in (
+        "alex.private@example.com",
+        "+230 5777 1234",
+        "Port Louis",
+        "Curepipe",
+        "work.private@example.com",
+        "Alex Sample",
+        '"location"',
+        '"email"',
+        '"phone"',
+    ):
         assert private not in text
 
 
@@ -292,11 +310,7 @@ def test_generated_application_returns_only_cited_entries(client, application, f
     assert generated["evidence_sources"] == read["evidence_sources"] == EXPECTED_AFTER_GENERATION
 
     # Every cited source is returned, and nothing else.
-    cited = {
-        evidence["source_id"]
-        for fit_point in read["content"]["fit_points"]
-        for evidence in fit_point["evidence"]
-    }
+    cited = {evidence["source_id"] for fit_point in read["content"]["fit_points"] for evidence in fit_point["evidence"]}
     assert set(read["evidence_sources"]) == cited
 
 
@@ -308,8 +322,13 @@ def test_uncited_cv_data_and_contact_details_are_not_returned(client, test_db, a
     sources_text = json.dumps(response.json()["evidence_sources"])
 
     # Uncited parts of the approved CV.
-    for uncited in ("PostgreSQL", "Example University", "Computer Science",
-                    "Builds APIs with Python", "Backend Developer"):
+    for uncited in (
+        "PostgreSQL",
+        "Example University",
+        "Computer Science",
+        "Builds APIs with Python",
+        "Backend Developer",
+    ):
         assert uncited not in sources_text
     # The CV's work location ("Remote") is not returned with its entry.
     # (The job's own location, also "Remote" here, is in the existing

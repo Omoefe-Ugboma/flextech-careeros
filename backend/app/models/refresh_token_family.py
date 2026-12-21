@@ -36,8 +36,7 @@ class RefreshTokenFamily(Base):
 
     __table_args__ = (
         CheckConstraint(
-            "revoked_reason IS NULL OR "
-            + _in_list("revoked_reason", FAMILY_REVOKED_REASONS),
+            "revoked_reason IS NULL OR " + _in_list("revoked_reason", FAMILY_REVOKED_REASONS),
             name="ck_refresh_token_families_revoked_reason",
         ),
     )

@@ -1,4 +1,3 @@
-
 from app.services.matching.qualification_matcher import (
     assess_qualification,
     classify_field_match,
@@ -132,10 +131,7 @@ def test_compare_qualification_levels_equal():
 
 
 def test_compare_qualification_levels_unknown():
-    assert (
-        compare_qualification_levels("Unknown qualification", "BSc")
-        == "unknown"
-    )
+    assert compare_qualification_levels("Unknown qualification", "BSc") == "unknown"
 
 
 def test_assess_qualification_with_multiple_education_records():
@@ -187,10 +183,7 @@ def test_assess_qualification_with_related_field():
     assert result["status"] == "unknown"
     assert result["evidence"] == []
     assert len(result["related_evidence"]) == 1
-    assert (
-        result["related_evidence"][0]["field_of_study"]
-        == "Artificial Intelligence"
-    )
+    assert result["related_evidence"][0]["field_of_study"] == "Artificial Intelligence"
     assert "Human review" in result["reason"]
 
 
@@ -239,31 +232,19 @@ def test_assess_qualification_with_multiple_non_matching_records():
 
 
 def test_classify_field_match_exact():
-    assert (
-        classify_field_match("Computer Science", "Computer Science")
-        == "met"
-    )
+    assert classify_field_match("Computer Science", "Computer Science") == "met"
 
 
 def test_classify_field_match_related_ai():
-    assert (
-        classify_field_match("Artificial Intelligence", "Computer Science")
-        == "related"
-    )
+    assert classify_field_match("Artificial Intelligence", "Computer Science") == "related"
 
 
 def test_classify_field_match_related_information_technology():
-    assert (
-        classify_field_match("Information Technology", "Computer Science")
-        == "related"
-    )
+    assert classify_field_match("Information Technology", "Computer Science") == "related"
 
 
 def test_classify_field_match_unrelated():
-    assert (
-        classify_field_match("Accounting", "Computer Science")
-        == "not_met"
-    )
+    assert classify_field_match("Accounting", "Computer Science") == "not_met"
 
 
 def test_classify_field_match_unknown():
@@ -271,40 +252,19 @@ def test_classify_field_match_unknown():
 
 
 def test_normalize_full_msc_cv_title():
-    assert (
-        normalize_qualification(
-            "MSc Artificial Intelligence (Part-Time), Merit"
-        )
-        == "master"
-    )
+    assert normalize_qualification("MSc Artificial Intelligence (Part-Time), Merit") == "master"
 
 
 def test_normalize_full_bsc_cv_title():
-    assert (
-        normalize_qualification(
-            "BSc (Hons) IT and Business Information Systems, Upper Second Class"
-        )
-        == "bachelor"
-    )
+    assert normalize_qualification("BSc (Hons) IT and Business Information Systems, Upper Second Class") == "bachelor"
 
 
 def test_actual_msc_cv_qualification_level():
-    assert (
-        get_qualification_level(
-            "MSc Artificial Intelligence (Part-Time), Merit"
-        )
-        == 4
-    )
+    assert get_qualification_level("MSc Artificial Intelligence (Part-Time), Merit") == 4
 
 
 def test_actual_bsc_cv_qualification_level():
-    assert (
-        get_qualification_level(
-            "BSc (Hons) IT and Business Information Systems, Upper Second Class"
-        )
-        == 3
-    )
-
+    assert get_qualification_level("BSc (Hons) IT and Business Information Systems, Upper Second Class") == 3
 
 
 # --- Subject stated in the qualification title (synthetic data) -------------
@@ -360,10 +320,7 @@ def test_qualification_without_a_stated_subject_meets_a_level_only_requirement()
     ]
 
     assert assess_qualification(education, "Bachelor's degree")["status"] == "met"
-    assert (
-        assess_qualification(education, "Bachelor's degree", "Computer Science")["status"]
-        == "unknown"
-    )
+    assert assess_qualification(education, "Bachelor's degree", "Computer Science")["status"] == "unknown"
 
 
 # --- Qualification level table (synthetic titles) ---------------------------

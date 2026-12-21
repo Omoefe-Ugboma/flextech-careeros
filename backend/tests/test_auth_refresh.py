@@ -40,9 +40,7 @@ def sign_in(test_db, user) -> str:
 
 
 def stored(test_db, raw_token) -> RefreshToken | None:
-    return test_db.query(RefreshToken).filter_by(
-        token_hash=hash_refresh_token(raw_token)
-    ).populate_existing().first()
+    return test_db.query(RefreshToken).filter_by(token_hash=hash_refresh_token(raw_token)).populate_existing().first()
 
 
 def test_start_session_creates_refresh_token(test_db):

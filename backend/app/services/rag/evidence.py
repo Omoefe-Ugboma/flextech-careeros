@@ -34,14 +34,25 @@ def job_evidence(db: Session, cv: CVDocument, job: JobDescription, *, user_id: i
     for item_ref, text, vector in stored_vectors(db, job_scope(job.id)):
         if not is_requirement(item_ref):
             continue
-        hits = search(db, vector, scope, limit=EVIDENCE_PER_REQUIREMENT, min_similarity=settings.RAG_EVIDENCE_MIN_SIMILARITY)
-        requirements.append(RequirementEvidence(
-            requirement=text,
-            kind=KINDS[item_ref.split("[", 1)[0]],
-            supported=bool(hits),
-            evidence=[EvidenceItem(reference=h.item_ref, label=label_for(h.item_ref), text=h.content,
-                                   similarity=round(h.similarity, 3)) for h in hits],
-        ))
+        hits = search(
+            db, vector, scope, limit=EVIDENCE_PER_REQUIREMENT, min_similarity=settings.RAG_EVIDENCE_MIN_SIMILARITY
+        )
+        requirements.append(
+            RequirementEvidence(
+                requirement=text,
+                kind=KINDS[item_ref.split("[", 1)[0]],
+                supported=bool(hits),
+                evidence=[
+                    EvidenceItem(
+                        reference=h.item_ref,
+                        label=label_for(h.item_ref),
+                        text=h.content,
+                        similarity=round(h.similarity, 3),
+                    )
+                    for h in hits
+                ],
+            )
+        )
     return JobEvidence(
         job_id=job.id,
         job_title=job.job_title,

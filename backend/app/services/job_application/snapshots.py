@@ -28,11 +28,7 @@ CV_SNAPSHOT_FIELDS = (
 
 
 def build_cv_snapshot(approved_data: dict[str, Any]) -> dict[str, Any]:
-    snapshot = {
-        field: copy.deepcopy(approved_data[field])
-        for field in CV_SNAPSHOT_FIELDS
-        if field in approved_data
-    }
+    snapshot = {field: copy.deepcopy(approved_data[field]) for field in CV_SNAPSHOT_FIELDS if field in approved_data}
 
     # Where each previous job was based is not needed for the
     # application content either. Entries keep their positions, so
@@ -79,11 +75,7 @@ def job_changes(job_snapshot: Any, live_job: JobDescription) -> list[str]:
     if not isinstance(job_snapshot, dict):
         return [group for group, _ in JOB_CHANGE_GROUPS]
 
-    return [
-        group
-        for group, field in JOB_CHANGE_GROUPS
-        if job_snapshot.get(field) != live[field]
-    ]
+    return [group for group, field in JOB_CHANGE_GROUPS if job_snapshot.get(field) != live[field]]
 
 
 def live_job_hash(live_job: JobDescription) -> str:

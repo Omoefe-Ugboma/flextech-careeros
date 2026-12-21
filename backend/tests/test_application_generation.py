@@ -122,6 +122,7 @@ def state(db, application_id):
 # Access
 # ---------------------------------------------------------------------
 
+
 def test_generate_requires_authentication(client):
     assert client.post(f"{ENDPOINT}/1/generate", json={"content_version": 0}).status_code == 401
 
@@ -173,6 +174,7 @@ def test_generate_validates_request(client, application):
 # Success
 # ---------------------------------------------------------------------
 
+
 def test_generate_saves_only_verified_content(client, test_db, job_seeker, application, fake_ai):
     _, _, _, cv, job = job_seeker
     application_id, headers = application
@@ -210,7 +212,9 @@ def test_generate_saves_only_verified_content(client, test_db, job_seeker, appli
     # The request and its outcome (Phase 3.9): identifiers only.
     events = events_for(test_db, application_id)
     assert [e.event_type for e in events] == [
-        "created", "generation_requested", "generation_completed",
+        "created",
+        "generation_requested",
+        "generation_completed",
     ]
     assert events[1].details == {"generation_number": 1, "content_version": 0}
     assert events[2].details == {"generation_number": 1, "content_version": 1}
@@ -251,9 +255,15 @@ def test_ai_input_excludes_contact_details_locations_and_description(client, tes
     [(cv_input, job_input)] = fake_ai.calls
     sent = repr((cv_input, job_input))
     for private in (
-        "alex.private@example.com", "+230 5777 1234", "alex.sample@example.com",
-        "+230 5555 0000", "Port Louis", "Remote", "We need a Python developer",
-        "'location'", "original_description",
+        "alex.private@example.com",
+        "+230 5777 1234",
+        "alex.sample@example.com",
+        "+230 5555 0000",
+        "Port Louis",
+        "Remote",
+        "We need a Python developer",
+        "'location'",
+        "original_description",
     ):
         assert private not in sent
     assert "[email removed]" in sent and "[phone removed]" in sent
@@ -267,6 +277,7 @@ def test_ai_input_excludes_contact_details_locations_and_description(client, tes
 # ---------------------------------------------------------------------
 # Refusals that change nothing
 # ---------------------------------------------------------------------
+
 
 def assert_unchanged(db, application_id, events=1):
     application = state(db, application_id)
@@ -354,15 +365,18 @@ def test_stale_content_version_is_refused(client, test_db, application, fake_ai)
 # The limit of five candidate-started generations
 # ---------------------------------------------------------------------
 
+
 def test_at_most_five_generations_and_failures_count(client, test_db, application, fake_ai):
     application_id, headers = application
     version = 0
 
     for attempt in range(5):
         # Alternate failures and successes: both count.
-        fake_ai.error = openai.APIConnectionError(
-            request=httpx2.Request("POST", "https://example.invalid")
-        ) if attempt % 2 else None
+        fake_ai.error = (
+            openai.APIConnectionError(request=httpx2.Request("POST", "https://example.invalid"))
+            if attempt % 2
+            else None
+        )
         body = generate(client, headers, application_id, version).json()
         assert body["generations_remaining"] == 4 - attempt
         version = body["content_version"]
@@ -378,6 +392,7 @@ def test_at_most_five_generations_and_failures_count(client, test_db, applicatio
 # ---------------------------------------------------------------------
 # Failure preserves content, version and approval history
 # ---------------------------------------------------------------------
+
 
 def test_first_generation_failure(client, test_db, application, fake_ai):
     application_id, headers = application
@@ -395,9 +410,7 @@ def test_first_generation_failure(client, test_db, application, fake_ai):
     assert state(test_db, application_id).processing_token is None
 
 
-def test_failed_regeneration_keeps_content_version_and_approvals(
-    client, test_db, job_seeker, application, fake_ai
-):
+def test_failed_regeneration_keeps_content_version_and_approvals(client, test_db, job_seeker, application, fake_ai):
     user, *_ = job_seeker
     application_id, headers = application
     first = generate(client, headers, application_id, 0).json()
@@ -429,7 +442,9 @@ def test_failed_regeneration_keeps_content_version_and_approvals(
 
     # The approval stayed valid throughout the pending regeneration ...
     assert seen_while_pending == {
-        "processing_status": "pending", "status": "approved", "current_approval_id": approval.id,
+        "processing_status": "pending",
+        "status": "approved",
+        "current_approval_id": approval.id,
     }
 
     # ... and after it failed: nothing new was saved.
@@ -446,8 +461,11 @@ def test_failed_regeneration_keeps_content_version_and_approvals(
 
     events = events_for(test_db, application_id)
     assert [e.event_type for e in events] == [
-        "created", "generation_requested", "generation_completed",
-        "generation_requested", "generation_failed",
+        "created",
+        "generation_requested",
+        "generation_completed",
+        "generation_requested",
+        "generation_failed",
     ]
     requested, failed = events[3], events[4]
     assert (requested.previous_status, requested.new_status) == ("approved", "approved")
@@ -477,7 +495,9 @@ def test_successful_regeneration_after_approval(client, test_db, job_seeker, app
     # The approval is invalidated only together with the saved content.
     events = events_for(test_db, application_id)
     assert [e.event_type for e in events][-3:] == [
-        "generation_requested", "approval_invalidated", "generation_completed",
+        "generation_requested",
+        "approval_invalidated",
+        "generation_completed",
     ]
     invalidated, completed = events[-2], events[-1]
     assert invalidated.details == {"approval_id": approval.id, "reason": "regenerated", "content_version": 1}
@@ -489,6 +509,7 @@ def test_successful_regeneration_after_approval(client, test_db, job_seeker, app
 # ---------------------------------------------------------------------
 # Token fencing: a stale worker never overwrites
 # ---------------------------------------------------------------------
+
 
 def test_result_of_a_replaced_claim_is_discarded(client, test_db, application, fake_ai):
     application_id, headers = application
@@ -518,6 +539,7 @@ def test_result_of_a_replaced_claim_is_discarded(client, test_db, application, f
 # ---------------------------------------------------------------------
 # Requirement 6: no sensitive text, exception text or tracebacks
 # ---------------------------------------------------------------------
+
 
 def assert_no_leak(log_capture, response):
     assert MARKER not in log_capture.text
@@ -637,9 +659,7 @@ def test_database_failure_recording_an_ai_failure_does_not_refund(
     assert "generation_interrupted" not in [e.event_type for e in events_for(test_db, application_id)]
 
 
-def test_rollback_on_save_failure_keeps_an_approval(
-    client, test_db, job_seeker, application, fake_ai, monkeypatch
-):
+def test_rollback_on_save_failure_keeps_an_approval(client, test_db, job_seeker, application, fake_ai, monkeypatch):
     user, *_ = job_seeker
     application_id, headers = application
     generate(client, headers, application_id, 0)

@@ -79,8 +79,7 @@ def check_server_ready(db: Session) -> None:
     ).scalar()
     if not has_table:
         raise Refused(
-            "The database has no invitations table yet: run "
-            "'alembic upgrade head' on careeros_rebuild_dev first."
+            "The database has no invitations table yet: run 'alembic upgrade head' on careeros_rebuild_dev first."
         )
 
 
@@ -127,9 +126,7 @@ def issue_invitation_link(
             raise NotEligible("The --by account does not exist or is not active.")
         organization = _organization_for(db, inviter, organization_id)
         try:
-            check_organization_access(
-                db, inviter, organization, ["company_admin"], require_verified_organization=True
-            )
+            check_organization_access(db, inviter, organization, ["company_admin"], require_verified_organization=True)
         except HTTPException as refusal:
             raise NotEligible(f"The --by account cannot invite: {refusal.detail}") from None
 

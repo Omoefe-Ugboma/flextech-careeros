@@ -37,7 +37,11 @@ def ready_admin(pg):
         user = User(email="ada@example.com", hashed_password="x", is_active=True, is_verified=True)
         db.add_all([org, user])
         db.flush()
-        db.add(OrganizationMembership(user_id=user.id, organization_id=org.id, role="company_admin", membership_status="active"))
+        db.add(
+            OrganizationMembership(
+                user_id=user.id, organization_id=org.id, role="company_admin", membership_status="active"
+            )
+        )
         db.commit()
 
 
@@ -51,16 +55,26 @@ def test_test_database_url_is_refused_before_connecting(pg, ready_admin):
         raise AssertionError("The URL check should have stopped first.")
 
     with pytest.raises(Refused, match="careeros_rebuild_dev"):
-        issue_invitation_link("rex@example.com", "ada@example.com", app_env="development",
-                              database_url=TEST_DATABASE_URL, session_factory=never_connect)
+        issue_invitation_link(
+            "rex@example.com",
+            "ada@example.com",
+            app_env="development",
+            database_url=TEST_DATABASE_URL,
+            session_factory=never_connect,
+        )
     assert invitation_count(pg) == 0
 
 
 def test_misrouted_connection_is_refused_before_any_write(pg, ready_admin):
     """URL says careeros_rebuild_dev; the server says otherwise."""
     with pytest.raises(Refused, match="connected server is not"):
-        issue_invitation_link("rex@example.com", "ada@example.com", app_env="development",
-                              database_url=DEV_LOOKING_URL, session_factory=pg)
+        issue_invitation_link(
+            "rex@example.com",
+            "ada@example.com",
+            app_env="development",
+            database_url=DEV_LOOKING_URL,
+            session_factory=pg,
+        )
     assert invitation_count(pg) == 0
 
 

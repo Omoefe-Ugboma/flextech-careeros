@@ -1,4 +1,3 @@
-
 from unittest.mock import Mock
 
 from app.models.organization import Organization
@@ -33,9 +32,7 @@ def successful_extraction():
         ],
         preferred_skills=["AWS", "React"],
         qualifications=["Backend development experience"],
-        experience_requirement=(
-            "at least three years of backend development experience"
-        ),
+        experience_requirement=("at least three years of backend development experience"),
         employment_type="full-time",
     )
 
@@ -147,9 +144,7 @@ def test_extraction_failure_preserves_job_description(
         test_db,
     )
 
-    mock_extractor = Mock(
-        side_effect=RuntimeError("OpenAI service unavailable")
-    )
+    mock_extractor = Mock(side_effect=RuntimeError("OpenAI service unavailable"))
 
     monkeypatch.setattr(
         "app.services.job_description.processing.extract_job_requirements",
@@ -168,9 +163,7 @@ def test_extraction_failure_preserves_job_description(
     data = response.json()
 
     assert data["job_title"] == "Python Backend Developer"
-    assert data["original_description"] == (
-        JOB_DESCRIPTION_PAYLOAD["original_description"]
-    )
+    assert data["original_description"] == (JOB_DESCRIPTION_PAYLOAD["original_description"])
     assert data["processing_status"] == "extraction_failed"
     assert data["extracted_data"] is None
 
@@ -475,7 +468,6 @@ def test_unauthenticated_user_cannot_list_jobs(
     assert response.status_code == 401
 
 
-
 def test_company_can_edit_own_draft_job(
     client,
     test_db,
@@ -487,9 +479,7 @@ def test_company_can_edit_own_draft_job(
         test_db,
     )
 
-    create_response = create_job(
-        client, headers, organization.id, monkeypatch
-    )
+    create_response = create_job(client, headers, organization.id, monkeypatch)
     assert create_response.status_code == 201
 
     job_id = create_response.json()["id"]
@@ -517,9 +507,7 @@ def test_editing_published_job_returns_it_to_draft(
         test_db,
     )
 
-    create_response = create_job(
-        client, headers, organization.id, monkeypatch
-    )
+    create_response = create_job(client, headers, organization.id, monkeypatch)
     job_id = create_response.json()["id"]
 
     job = test_db.get(JobDescription, job_id)
@@ -549,9 +537,7 @@ def test_archived_job_cannot_be_edited(
         test_db,
     )
 
-    create_response = create_job(
-        client, headers, organization.id, monkeypatch
-    )
+    create_response = create_job(client, headers, organization.id, monkeypatch)
     job_id = create_response.json()["id"]
 
     job = test_db.get(JobDescription, job_id)
@@ -566,9 +552,7 @@ def test_archived_job_cannot_be_edited(
     )
 
     assert response.status_code == 409
-    assert response.json()["detail"] == (
-        "Archived job descriptions cannot be edited."
-    )
+    assert response.json()["detail"] == ("Archived job descriptions cannot be edited.")
 
 
 def test_company_cannot_edit_another_company_job(
@@ -589,9 +573,7 @@ def test_company_cannot_edit_another_company_job(
         email="editcompanyb@example.com",
     )
 
-    create_response = create_job(
-        client, headers_b, organization_b.id, monkeypatch
-    )
+    create_response = create_job(client, headers_b, organization_b.id, monkeypatch)
     job_id = create_response.json()["id"]
 
     response = client.patch(
@@ -615,9 +597,7 @@ def test_changing_description_triggers_ai_extraction(
         test_db,
     )
 
-    create_response = create_job(
-        client, headers, organization.id, monkeypatch
-    )
+    create_response = create_job(client, headers, organization.id, monkeypatch)
     job_id = create_response.json()["id"]
 
     updated_description = (
@@ -626,9 +606,7 @@ def test_changing_description_triggers_ai_extraction(
         "Candidates should have five years of backend experience."
     )
 
-    mock_extractor = Mock(
-        return_value=successful_extraction()
-    )
+    mock_extractor = Mock(return_value=successful_extraction())
 
     monkeypatch.setattr(
         "app.services.job_description.processing.extract_job_requirements",
@@ -662,9 +640,7 @@ def test_company_can_publish_processed_draft_job(
         test_db,
     )
 
-    create_response = create_job(
-        client, headers, organization.id, monkeypatch
-    )
+    create_response = create_job(client, headers, organization.id, monkeypatch)
     assert create_response.status_code == 201
 
     job_id = create_response.json()["id"]
@@ -713,10 +689,7 @@ def test_company_cannot_publish_unprocessed_job(
     )
 
     assert response.status_code == 409
-    assert response.json()["detail"] == (
-        "Job description must be processed successfully "
-        "before publication."
-    )
+    assert response.json()["detail"] == ("Job description must be processed successfully before publication.")
 
 
 def test_company_cannot_publish_another_company_job(
@@ -737,9 +710,7 @@ def test_company_cannot_publish_another_company_job(
         email="publishcompanyb@example.com",
     )
 
-    create_response = create_job(
-        client, headers_b, organization_b.id, monkeypatch
-    )
+    create_response = create_job(client, headers_b, organization_b.id, monkeypatch)
     job_id = create_response.json()["id"]
 
     response = client.post(
@@ -762,9 +733,7 @@ def test_company_cannot_publish_already_published_job(
         test_db,
     )
 
-    create_response = create_job(
-        client, headers, organization.id, monkeypatch
-    )
+    create_response = create_job(client, headers, organization.id, monkeypatch)
     job_id = create_response.json()["id"]
 
     job = test_db.get(JobDescription, job_id)
@@ -778,9 +747,7 @@ def test_company_cannot_publish_already_published_job(
     )
 
     assert response.status_code == 409
-    assert response.json()["detail"] == (
-        "Only draft job descriptions can be published."
-    )
+    assert response.json()["detail"] == ("Only draft job descriptions can be published.")
 
 
 def test_company_can_archive_published_job(
@@ -794,9 +761,7 @@ def test_company_can_archive_published_job(
         test_db,
     )
 
-    create_response = create_job(
-        client, headers, organization.id, monkeypatch
-    )
+    create_response = create_job(client, headers, organization.id, monkeypatch)
     job_id = create_response.json()["id"]
 
     job = test_db.get(JobDescription, job_id)
@@ -824,9 +789,7 @@ def test_company_cannot_archive_draft_job(
         test_db,
     )
 
-    create_response = create_job(
-        client, headers, organization.id, monkeypatch
-    )
+    create_response = create_job(client, headers, organization.id, monkeypatch)
     job_id = create_response.json()["id"]
 
     response = client.post(
@@ -836,9 +799,7 @@ def test_company_cannot_archive_draft_job(
     )
 
     assert response.status_code == 409
-    assert response.json()["detail"] == (
-        "Only published job descriptions can be archived."
-    )
+    assert response.json()["detail"] == ("Only published job descriptions can be archived.")
 
 
 def test_company_cannot_archive_another_company_job(
@@ -859,9 +820,7 @@ def test_company_cannot_archive_another_company_job(
         email="archivecompanyb@example.com",
     )
 
-    create_response = create_job(
-        client, headers_b, organization_b.id, monkeypatch
-    )
+    create_response = create_job(client, headers_b, organization_b.id, monkeypatch)
     job_id = create_response.json()["id"]
 
     job = test_db.get(JobDescription, job_id)

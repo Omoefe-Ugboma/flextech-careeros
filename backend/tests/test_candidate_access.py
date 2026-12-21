@@ -1,4 +1,3 @@
-
 from sqlalchemy import select
 from datetime import datetime, timezone
 from app.models.candidate import Candidate
@@ -12,6 +11,7 @@ from app.models.candidate_access_audit_event import (
 )
 
 from app.models.cv_document import CVDocument
+
 
 def create_verified_company_member(
     authenticated_client,
@@ -47,7 +47,6 @@ def create_verified_company_member(
     return user, organization, headers
 
 
-
 def create_candidate(
     test_db,
     user_id=None,
@@ -64,7 +63,6 @@ def create_candidate(
     test_db.refresh(candidate)
 
     return candidate
-
 
 
 def test_recruiter_can_request_candidate_access(
@@ -296,6 +294,7 @@ def test_job_seeker_cannot_request_candidate_access(
 
     assert response.status_code == 403
 
+
 def test_unauthenticated_user_cannot_request_candidate_access(
     client,
     test_db,
@@ -315,6 +314,7 @@ def test_unauthenticated_user_cannot_request_candidate_access(
     )
 
     assert response.status_code == 401
+
 
 def test_missing_candidate_returns_404(
     client,
@@ -360,10 +360,7 @@ def test_candidate_without_account_owner_cannot_receive_access_request(
     )
 
     assert response.status_code == 409
-    assert response.json()["detail"] == (
-        "This candidate does not have an account owner "
-        "who can approve access."
-    )
+    assert response.json()["detail"] == ("This candidate does not have an account owner who can approve access.")
 
     access_record = test_db.scalar(
         select(CandidateOrganizationAccess).where(
@@ -381,7 +378,6 @@ def test_candidate_without_account_owner_cannot_receive_access_request(
 
     assert access_record is None
     assert audit_event is None
-
 
 
 def test_rejected_access_request_can_be_submitted_again(
@@ -448,10 +444,12 @@ def test_rejected_access_request_can_be_submitted_again(
     assert updated_access.revoked_at is None
 
     audit_events = test_db.scalars(
-        select(CandidateAccessAuditEvent).where(
+        select(CandidateAccessAuditEvent)
+        .where(
             CandidateAccessAuditEvent.candidate_id_snapshot == candidate.id,
             CandidateAccessAuditEvent.organization_id_snapshot == organization.id,
-        ).order_by(CandidateAccessAuditEvent.id)
+        )
+        .order_by(CandidateAccessAuditEvent.id)
     ).all()
 
     assert len(audit_events) == 1
@@ -577,12 +575,10 @@ def test_candidate_can_view_own_access_requests(
     test_db,
     authenticated_client,
 ):
-    recruiter, organization, recruiter_headers = (
-        create_verified_company_member(
-            authenticated_client,
-            test_db,
-            email="view-requests-recruiter@example.com",
-        )
+    recruiter, organization, recruiter_headers = create_verified_company_member(
+        authenticated_client,
+        test_db,
+        email="view-requests-recruiter@example.com",
     )
 
     candidate_user, candidate_headers = authenticated_client(
@@ -937,9 +933,7 @@ def test_recruiter_cannot_view_candidate_with_pending_access(
     )
 
     assert response.status_code == 404
-    assert response.json()["detail"] == (
-        "Candidate not found or access not granted."
-    )
+    assert response.json()["detail"] == ("Candidate not found or access not granted.")
 
 
 def test_another_organization_cannot_view_candidate(
@@ -992,12 +986,10 @@ def test_recruiter_cannot_view_candidate_after_consent_is_revoked(
     test_db,
     authenticated_client,
 ):
-    recruiter, organization, recruiter_headers = (
-        create_verified_company_member(
-            authenticated_client,
-            test_db,
-            email="revoked-recruiter@example.com",
-        )
+    recruiter, organization, recruiter_headers = create_verified_company_member(
+        authenticated_client,
+        test_db,
+        email="revoked-recruiter@example.com",
     )
 
     candidate_user, candidate_headers = authenticated_client(
@@ -1044,12 +1036,10 @@ def test_recruiter_can_view_only_approved_cv_information(
     test_db,
     authenticated_client,
 ):
-    recruiter, organization, recruiter_headers = (
-        create_verified_company_member(
-            authenticated_client,
-            test_db,
-            email="cv-recruiter@example.com",
-        )
+    recruiter, organization, recruiter_headers = create_verified_company_member(
+        authenticated_client,
+        test_db,
+        email="cv-recruiter@example.com",
     )
 
     candidate_user, _ = authenticated_client(
@@ -1113,9 +1103,7 @@ def test_recruiter_can_view_only_approved_cv_information(
 
     assert len(data) == 1
     assert data[0]["id"] == approved_cv.id
-    assert data[0]["approved_data"]["full_name"] == (
-        "Candidate Approved Name"
-    )
+    assert data[0]["approved_data"]["full_name"] == ("Candidate Approved Name")
     assert data[0]["review_status"] == "approved"
 
     for private_field in (
@@ -1132,12 +1120,10 @@ def test_recruiter_cannot_view_cvs_without_granted_consent(
     test_db,
     authenticated_client,
 ):
-    recruiter, organization, recruiter_headers = (
-        create_verified_company_member(
-            authenticated_client,
-            test_db,
-            email="pending-cv-recruiter@example.com",
-        )
+    recruiter, organization, recruiter_headers = create_verified_company_member(
+        authenticated_client,
+        test_db,
+        email="pending-cv-recruiter@example.com",
     )
 
     candidate_user, _ = authenticated_client(
@@ -1173,12 +1159,10 @@ def test_recruiter_receives_empty_list_when_candidate_has_no_approved_cvs(
     test_db,
     authenticated_client,
 ):
-    recruiter, organization, recruiter_headers = (
-        create_verified_company_member(
-            authenticated_client,
-            test_db,
-            email="empty-cv-recruiter@example.com",
-        )
+    recruiter, organization, recruiter_headers = create_verified_company_member(
+        authenticated_client,
+        test_db,
+        email="empty-cv-recruiter@example.com",
     )
 
     candidate_user, _ = authenticated_client(

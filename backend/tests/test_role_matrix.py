@@ -72,7 +72,11 @@ def world(test_db):
     org_b = Organization(name="B", company_email="hr@b.example.com", is_active=True, is_verified=True)
     test_db.add_all([org_a, org_b])
     test_db.flush()
-    for u, org, role in ((recruiter, org_a, "recruiter"), (company_admin, org_a, "company_admin"), (other_admin, org_b, "company_admin")):
+    for u, org, role in (
+        (recruiter, org_a, "recruiter"),
+        (company_admin, org_a, "company_admin"),
+        (other_admin, org_b, "company_admin"),
+    ):
         test_db.add(OrganizationMembership(user_id=u.id, organization_id=org.id, role=role, membership_status="active"))
     candidate = Candidate(user_id=candidate_user.id, full_name="Cara Candidate", email=candidate_user.email)
     test_db.add(candidate)
@@ -80,12 +84,18 @@ def world(test_db):
     # Organisation A asked to see the candidate's profile: only the
     # candidate may decide.
     access_request = CandidateOrganizationAccess(
-        candidate_id=candidate.id, organization_id=org_a.id, requested_by_user_id=recruiter.id, access_status="pending")
+        candidate_id=candidate.id, organization_id=org_a.id, requested_by_user_id=recruiter.id, access_status="pending"
+    )
     test_db.add(access_request)
     test_db.commit()
 
-    users = {"candidate": candidate_user, "recruiter": recruiter, "company_admin": company_admin,
-             "other_admin": other_admin, "platform_admin": platform_admin}
+    users = {
+        "candidate": candidate_user,
+        "recruiter": recruiter,
+        "company_admin": company_admin,
+        "other_admin": other_admin,
+        "platform_admin": platform_admin,
+    }
     headers = {name: {"Authorization": f"Bearer {create_access_token(u.id)}"} for name, u in users.items()}
     headers["anonymous"] = {}
     ids = {
@@ -95,8 +105,13 @@ def world(test_db):
         # Resources that do not exist: the owner gets 404, everyone else
         # must still be refused.
         "access_request_id": access_request.id,
-        "cv_document_id": 9999, "job_description_id": 9999, "job_id": 9999,
-        "application_id": 9999, "event_id": 9999, "preparation_id": 9999, "invitation_id": 9999,
+        "cv_document_id": 9999,
+        "job_description_id": 9999,
+        "job_id": 9999,
+        "application_id": 9999,
+        "event_id": 9999,
+        "preparation_id": 9999,
+        "invitation_id": 9999,
     }
     return headers, ids
 
@@ -113,7 +128,9 @@ BODIES = {
     # checked, so the ownership check itself is exercised.
     ("PATCH", "/api/v1/candidate-access/requests/{access_request_id}/decision"): {"json": {"decision": "rejected"}},
     ("POST", "/api/v1/candidate-access/requests/by-email"): {"json": {"email": "someone@example.com"}},
-    ("POST", "/api/v1/candidates/{candidate_id}/cv"): {"files": {"file": ("cv.pdf", b"%PDF-1.4 synthetic", "application/pdf")}},
+    ("POST", "/api/v1/candidates/{candidate_id}/cv"): {
+        "files": {"file": ("cv.pdf", b"%PDF-1.4 synthetic", "application/pdf")}
+    },
 }
 # Routes whose owner is not called here (their success path starts
 # document processing); the owner's use is covered by test_candidates.
@@ -139,9 +156,19 @@ MATRIX = [
     # Public: no account needed.
     route("GET", "/", EVERYONE),
     route("GET", "/health", EVERYONE),
-    *[route("POST", "/auth/" + p, EVERYONE) for p in (
-        "register", "register/company", "verify-email", "resend-verification",
-        "forgot-password", "reset-password", "login", "logout")],
+    *[
+        route("POST", "/auth/" + p, EVERYONE)
+        for p in (
+            "register",
+            "register/company",
+            "verify-email",
+            "resend-verification",
+            "forgot-password",
+            "reset-password",
+            "login",
+            "logout",
+        )
+    ],
     # Needs the refresh cookie, which a bearer token does not replace: no
     # persona here has one, so everyone is refused (cookie rules are
     # tested in test_refresh_protocol).
@@ -183,21 +210,54 @@ MATRIX = [
     route("GET", "/candidate-job-matches", CANDIDATE),
     route("POST", "/candidate-job-matches", CANDIDATE),
     route("GET", "/me/skill-gap", CANDIDATE),
-    *[route(m, "/jobs" + p, CANDIDATE) for m, p in (
-        ("GET", ""), ("GET", "/search"), ("GET", "/{job_id}"), ("PUT", "/{job_id}/save"), ("DELETE", "/{job_id}/save"))],
-    *[route(m, "/job-applications" + p, CANDIDATE) for m, p in (
-        ("GET", ""), ("POST", ""), ("GET", "/{application_id}"), ("POST", "/{application_id}/generate"),
-        ("PUT", "/{application_id}/content"), ("POST", "/{application_id}/approve"),
-        ("POST", "/{application_id}/withdraw"), ("GET", "/{application_id}/history"),
-        ("GET", "/{application_id}/tracking"), ("POST", "/{application_id}/tracking"),
-        ("POST", "/{application_id}/tracking/{event_id}/follow-up-done"))],
-    *[route(m, "/interview-preparations" + p, CANDIDATE) for m, p in (
-        ("GET", ""), ("POST", ""), ("GET", "/{preparation_id}"), ("PATCH", "/{preparation_id}"),
-        ("DELETE", "/{preparation_id}"))],
+    *[
+        route(m, "/jobs" + p, CANDIDATE)
+        for m, p in (
+            ("GET", ""),
+            ("GET", "/search"),
+            ("GET", "/{job_id}"),
+            ("PUT", "/{job_id}/save"),
+            ("DELETE", "/{job_id}/save"),
+        )
+    ],
+    *[
+        route(m, "/job-applications" + p, CANDIDATE)
+        for m, p in (
+            ("GET", ""),
+            ("POST", ""),
+            ("GET", "/{application_id}"),
+            ("POST", "/{application_id}/generate"),
+            ("PUT", "/{application_id}/content"),
+            ("POST", "/{application_id}/approve"),
+            ("POST", "/{application_id}/withdraw"),
+            ("GET", "/{application_id}/history"),
+            ("GET", "/{application_id}/tracking"),
+            ("POST", "/{application_id}/tracking"),
+            ("POST", "/{application_id}/tracking/{event_id}/follow-up-done"),
+        )
+    ],
+    *[
+        route(m, "/interview-preparations" + p, CANDIDATE)
+        for m, p in (
+            ("GET", ""),
+            ("POST", ""),
+            ("GET", "/{preparation_id}"),
+            ("PATCH", "/{preparation_id}"),
+            ("DELETE", "/{preparation_id}"),
+        )
+    ],
     # Members (administrator or recruiter) of organisation A.
-    *[route(m, "/job-descriptions" + p, ORG_A_MEMBERS) for m, p in (
-        ("GET", ""), ("POST", ""), ("GET", "/{job_description_id}"), ("PATCH", "/{job_description_id}"),
-        ("POST", "/{job_description_id}/publish"), ("POST", "/{job_description_id}/archive"))],
+    *[
+        route(m, "/job-descriptions" + p, ORG_A_MEMBERS)
+        for m, p in (
+            ("GET", ""),
+            ("POST", ""),
+            ("GET", "/{job_description_id}"),
+            ("PATCH", "/{job_description_id}"),
+            ("POST", "/{job_description_id}/publish"),
+            ("POST", "/{job_description_id}/archive"),
+        )
+    ],
     route("POST", "/candidate-access/requests", ORG_A_MEMBERS),
     route("POST", "/candidate-access/requests/by-email", ORG_A_MEMBERS),
     route("GET", "/candidate-access/requests", ORG_A_MEMBERS),
@@ -206,16 +266,33 @@ MATRIX = [
     route("GET", "/candidate-access/candidates/{candidate_id}/cvs", ORG_A_MEMBERS),
     route("GET", "/candidate-access/candidates/{candidate_id}/evidence", ORG_A_MEMBERS),
     # Organisation A's administrator only.
-    *[route(m, "/organizations/{organization_id}" + p, ORG_A_ADMIN) for m, p in (
-        ("GET", "/invitations"), ("POST", "/invitations"), ("POST", "/invitations/{invitation_id}/revoke"),
-        ("GET", "/members"), ("POST", "/members/{user_id}/revoke"))],
+    *[
+        route(m, "/organizations/{organization_id}" + p, ORG_A_ADMIN)
+        for m, p in (
+            ("GET", "/invitations"),
+            ("POST", "/invitations"),
+            ("POST", "/invitations/{invitation_id}/revoke"),
+            ("GET", "/members"),
+            ("POST", "/members/{user_id}/revoke"),
+        )
+    ],
     # Platform administrators only.
-    *[route(m, "/admin" + p, PLATFORM_ADMIN) for m, p in (
-        ("GET", "/organizations"), ("POST", "/organizations/{organization_id}/approve"),
-        ("POST", "/organizations/{organization_id}/reject"), ("POST", "/organizations/{organization_id}/suspend"),
-        ("POST", "/organizations/{organization_id}/reactivate"), ("GET", "/users"), ("GET", "/users/{user_id}"),
-        ("POST", "/users/{user_id}/suspend"), ("POST", "/users/{user_id}/reactivate"),
-        ("GET", "/audit-events"), ("GET", "/metrics"))],
+    *[
+        route(m, "/admin" + p, PLATFORM_ADMIN)
+        for m, p in (
+            ("GET", "/organizations"),
+            ("POST", "/organizations/{organization_id}/approve"),
+            ("POST", "/organizations/{organization_id}/reject"),
+            ("POST", "/organizations/{organization_id}/suspend"),
+            ("POST", "/organizations/{organization_id}/reactivate"),
+            ("GET", "/users"),
+            ("GET", "/users/{user_id}"),
+            ("POST", "/users/{user_id}/suspend"),
+            ("POST", "/users/{user_id}/reactivate"),
+            ("GET", "/audit-events"),
+            ("GET", "/metrics"),
+        )
+    ],
 ]
 
 REFUSED = {401, 403, 404}

@@ -1,4 +1,3 @@
-
 from fastapi import (
     APIRouter,
     Depends,
@@ -60,11 +59,7 @@ def request_candidate_access(
     request_data: CandidateAccessRequestCreate,
     organization_id: int = Query(gt=0),
     db: Session = Depends(get_db),
-    current_user: User = Depends(
-        require_verified_organization_role(
-            ["company_admin", "recruiter"]
-        )
-    ),
+    current_user: User = Depends(require_verified_organization_role(["company_admin", "recruiter"])),
 ):
     try:
         access_request = create_candidate_access_request(
@@ -90,6 +85,7 @@ def request_candidate_access(
             detail=message,
         )
 
+
 @router.get(
     "/requests/mine",
     response_model=list[CandidateAccessRequestForCandidate],
@@ -104,7 +100,10 @@ def get_my_candidate_access_requests(
     )
     names = organization_names(db, {r.organization_id for r in requests})
     return [
-        {**CandidateAccessRequestRead.model_validate(r).model_dump(), "organization_name": names.get(r.organization_id, "")}
+        {
+            **CandidateAccessRequestRead.model_validate(r).model_dump(),
+            "organization_name": names.get(r.organization_id, ""),
+        }
         for r in requests
     ]
 
@@ -118,9 +117,7 @@ def request_candidate_access_by_email(
     request_data: CandidateAccessRequestByEmail,
     organization_id: int = Query(gt=0),
     db: Session = Depends(get_db),
-    current_user: User = Depends(
-        require_verified_organization_role(["company_admin", "recruiter"])
-    ),
+    current_user: User = Depends(require_verified_organization_role(["company_admin", "recruiter"])),
 ):
     """Ask the candidate who uses this email to share their profile. The
     answer is the same whether or not such a candidate exists."""
@@ -146,9 +143,7 @@ def request_candidate_access_by_email(
 def get_organization_access_requests(
     organization_id: int = Query(gt=0),
     db: Session = Depends(get_db),
-    current_user: User = Depends(
-        require_verified_organization_role(["company_admin", "recruiter"])
-    ),
+    current_user: User = Depends(require_verified_organization_role(["company_admin", "recruiter"])),
 ):
     """This organisation's requests. A candidate is identified only while
     they have granted access."""
@@ -196,11 +191,7 @@ def get_candidate_profile_for_organization(
     candidate_id: int,
     organization_id: int = Query(gt=0),
     db: Session = Depends(get_db),
-    current_user: User = Depends(
-        require_verified_organization_role(
-            ["company_admin", "recruiter"]
-        )
-    ),
+    current_user: User = Depends(require_verified_organization_role(["company_admin", "recruiter"])),
 ):
     try:
         candidate = get_candidate_for_organization(
@@ -217,6 +208,7 @@ def get_candidate_profile_for_organization(
             detail="Candidate not found or access not granted.",
         )
 
+
 @router.get(
     "/candidates/{candidate_id}/cvs",
     response_model=list[CVDocumentRecruiterRead],
@@ -225,11 +217,7 @@ def get_candidate_approved_cvs_for_organization(
     candidate_id: int,
     organization_id: int = Query(gt=0),
     db: Session = Depends(get_db),
-    current_user: User = Depends(
-        require_verified_organization_role(
-            ["company_admin", "recruiter"]
-        )
-    ),
+    current_user: User = Depends(require_verified_organization_role(["company_admin", "recruiter"])),
 ):
     try:
         # Confirm that this organization has been granted access.

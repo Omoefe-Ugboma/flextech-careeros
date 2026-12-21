@@ -1,4 +1,3 @@
-
 import argparse
 import sys
 
@@ -13,6 +12,7 @@ from app.models.user import User
 from app.services.auth.email_verification import create_verification_token
 from app.services.email import EmailDeliveryError, send_verification_email
 from datetime import datetime, timezone
+
 
 def transfer_company_admin(
     organization_id: int,
@@ -29,11 +29,7 @@ def transfer_company_admin(
 
     try:
         # Lock and validate the organization first.
-        organization = db.scalar(
-            select(Organization)
-            .where(Organization.id == organization_id)
-            .with_for_update()
-        )
+        organization = db.scalar(select(Organization).where(Organization.id == organization_id).with_for_update())
 
         if organization is None:
             print("Error: Organization not found.")
@@ -46,12 +42,7 @@ def transfer_company_admin(
         # Lock both user records in a consistent ID order.
         user_ids = sorted([old_user_id, new_user_id])
 
-        users = db.scalars(
-            select(User)
-            .where(User.id.in_(user_ids))
-            .order_by(User.id)
-            .with_for_update()
-        ).all()
+        users = db.scalars(select(User).where(User.id.in_(user_ids)).order_by(User.id).with_for_update()).all()
 
         users_by_id = {user.id: user for user in users}
 
@@ -79,10 +70,7 @@ def transfer_company_admin(
         )
 
         if old_membership is None:
-            print(
-                "Error: The expected pending company-admin membership "
-                "was not found."
-            )
+            print("Error: The expected pending company-admin membership was not found.")
             return False
 
         existing_membership = db.scalar(
@@ -95,10 +83,7 @@ def transfer_company_admin(
         )
 
         if existing_membership is not None:
-            print(
-                "Error: The new administrator already has an "
-                "organization membership."
-            )
+            print("Error: The new administrator already has an organization membership.")
             return False
 
         # Transfer the existing membership.
@@ -152,10 +137,7 @@ def transfer_company_admin(
             print("Verification email sent.")
 
         except EmailDeliveryError:
-            print(
-                "Warning: Membership transfer was saved, but "
-                "verification email delivery failed."
-            )
+            print("Warning: Membership transfer was saved, but verification email delivery failed.")
             print("Resend verification using the existing application flow.")
 
     else:
@@ -170,9 +152,7 @@ def transfer_company_admin(
 
 
 def main():
-    parser = argparse.ArgumentParser(
-        description="Transfer a pending company administrator membership."
-    )
+    parser = argparse.ArgumentParser(description="Transfer a pending company administrator membership.")
 
     parser.add_argument("--organization-id", type=int, required=True)
     parser.add_argument("--old-user-id", type=int, required=True)

@@ -35,9 +35,7 @@ EVENTS = JobApplicationEvent.__table__
 
 def _unchanged(table, except_columns):
     return " AND ".join(
-        f"NEW.{column.name} IS OLD.{column.name}"
-        for column in table.columns
-        if column.name not in except_columns
+        f"NEW.{column.name} IS OLD.{column.name}" for column in table.columns if column.name not in except_columns
     )
 
 
@@ -55,35 +53,30 @@ def _refuse(table_name):
 APPROVALS_DELETE = (
     "CREATE TRIGGER guard_approvals_delete BEFORE DELETE ON job_application_approvals "
     "WHEN OLD.application_id IS NULL "
-    "OR EXISTS (SELECT 1 FROM job_applications WHERE id = OLD.application_id) "
-    + _refuse("job_application_approvals")
+    "OR EXISTS (SELECT 1 FROM job_applications WHERE id = OLD.application_id) " + _refuse("job_application_approvals")
 )
 
 APPROVALS_UPDATE = (
     "CREATE TRIGGER guard_approvals_update BEFORE UPDATE ON job_application_approvals "
     "WHEN NOT ("
     + _nulled_after_delete("actor_user_id", "users")
-    + " AND " + _unchanged(APPROVALS, {"actor_user_id"})
+    + " AND "
+    + _unchanged(APPROVALS, {"actor_user_id"})
     + ") "
     + _refuse("job_application_approvals")
 )
 
-EVENTS_DELETE = (
-    "CREATE TRIGGER guard_events_delete BEFORE DELETE ON job_application_events "
-    + _refuse("job_application_events")
+EVENTS_DELETE = "CREATE TRIGGER guard_events_delete BEFORE DELETE ON job_application_events " + _refuse(
+    "job_application_events"
 )
 
 EVENTS_UPDATE = (
     "CREATE TRIGGER guard_events_update BEFORE UPDATE ON job_application_events "
     "WHEN NOT ("
-    "(" + _nulled_after_delete("application_id", "job_applications")
-    + " OR NEW.application_id IS OLD.application_id)"
-    " AND (" + _nulled_after_delete("actor_user_id", "users")
-    + " OR NEW.actor_user_id IS OLD.actor_user_id)"
+    "(" + _nulled_after_delete("application_id", "job_applications") + " OR NEW.application_id IS OLD.application_id)"
+    " AND (" + _nulled_after_delete("actor_user_id", "users") + " OR NEW.actor_user_id IS OLD.actor_user_id)"
     " AND NOT (NEW.application_id IS OLD.application_id AND NEW.actor_user_id IS OLD.actor_user_id)"
-    " AND " + _unchanged(EVENTS, {"application_id", "actor_user_id"})
-    + ") "
-    + _refuse("job_application_events")
+    " AND " + _unchanged(EVENTS, {"application_id", "actor_user_id"}) + ") " + _refuse("job_application_events")
 )
 
 SQLITE_TRIGGERS = {
@@ -104,13 +97,11 @@ for _table, _statements in (
 # Phase 4: audit_events is strictly append-only (no reference columns
 # to clear, so no update is ever allowed).
 AUDIT_EVENTS = AuditEvent.__table__
-AUDIT_EVENTS_DELETE = (
-    "CREATE TRIGGER guard_audit_events_delete BEFORE DELETE ON audit_events "
-    + _refuse("audit_events")
+AUDIT_EVENTS_DELETE = "CREATE TRIGGER guard_audit_events_delete BEFORE DELETE ON audit_events " + _refuse(
+    "audit_events"
 )
-AUDIT_EVENTS_UPDATE = (
-    "CREATE TRIGGER guard_audit_events_update BEFORE UPDATE ON audit_events "
-    + _refuse("audit_events")
+AUDIT_EVENTS_UPDATE = "CREATE TRIGGER guard_audit_events_update BEFORE UPDATE ON audit_events " + _refuse(
+    "audit_events"
 )
 SQLITE_TRIGGERS["guard_audit_events_delete"] = AUDIT_EVENTS_DELETE
 SQLITE_TRIGGERS["guard_audit_events_update"] = AUDIT_EVENTS_UPDATE

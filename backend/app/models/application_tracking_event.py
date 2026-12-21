@@ -37,10 +37,6 @@ class ApplicationTrackingEvent(Base):
 
     follow_up_on: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
 
-    follow_up_done: Mapped[bool] = mapped_column(
-        default=False, server_default="false", nullable=False
-    )
+    follow_up_done: Mapped[bool] = mapped_column(default=False, server_default="false", nullable=False)
 
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
-    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)

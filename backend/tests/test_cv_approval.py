@@ -5,6 +5,7 @@ from app.models import CVDocument
 # Shared test helpers
 # ---------------------------------------------------------------------------
 
+
 def create_candidate(client, headers, email="candidate@example.com"):
     response = client.post(
         "/api/v1/candidates",
@@ -64,8 +65,7 @@ def approval_payload():
 
 def approve_cv(client, candidate_id, cv_document_id, headers):
     response = client.post(
-        f"/api/v1/candidates/{candidate_id}"
-        f"/cv/{cv_document_id}/approve",
+        f"/api/v1/candidates/{candidate_id}/cv/{cv_document_id}/approve",
         json=approval_payload(),
         headers=headers,
     )
@@ -77,15 +77,12 @@ def approve_cv(client, candidate_id, cv_document_id, headers):
 # CV approval tests
 # ---------------------------------------------------------------------------
 
-def test_approve_cv_successfully(
-    client, authenticated_client, test_db
-):
+
+def test_approve_cv_successfully(client, authenticated_client, test_db):
     _, headers = authenticated_client()
     candidate_id = create_candidate(client, headers)
 
-    cv_document_id = create_processed_cv(
-        client, candidate_id, test_db
-    )
+    cv_document_id = create_processed_cv(client, candidate_id, test_db)
 
     response = client.post(
         f"/api/v1/candidates/{candidate_id}/cv/{cv_document_id}/approve",
@@ -109,57 +106,33 @@ def test_approve_cv_successfully(
     assert data["approved_data"]["full_name"] == "Test Candidate"
 
 
-def test_cannot_approve_cv_twice(
-    client, authenticated_client, test_db
-):
+def test_cannot_approve_cv_twice(client, authenticated_client, test_db):
     _, headers = authenticated_client()
     candidate_id = create_candidate(client, headers)
 
-    cv_document_id = create_processed_cv(
-        client, candidate_id, test_db
-    )
+    cv_document_id = create_processed_cv(client, candidate_id, test_db)
 
-    url = (
-        f"/api/v1/candidates/{candidate_id}"
-        f"/cv/{cv_document_id}/approve"
-    )
+    url = f"/api/v1/candidates/{candidate_id}/cv/{cv_document_id}/approve"
 
-    first_response = client.post(
-        url, json=approval_payload(), headers=headers
-    )
-    second_response = client.post(
-        url, json=approval_payload(), headers=headers
-    )
+    first_response = client.post(url, json=approval_payload(), headers=headers)
+    second_response = client.post(url, json=approval_payload(), headers=headers)
 
     assert first_response.status_code == 200
     assert second_response.status_code == 409
 
 
-def test_cannot_approve_another_candidates_cv(
-    client, authenticated_client, test_db
-):
-    _, first_user_headers = authenticated_client(
-        email="firstuser@example.com"
-    )
-    _, second_user_headers = authenticated_client(
-        email="seconduser@example.com"
-    )
+def test_cannot_approve_another_candidates_cv(client, authenticated_client, test_db):
+    _, first_user_headers = authenticated_client(email="firstuser@example.com")
+    _, second_user_headers = authenticated_client(email="seconduser@example.com")
 
-    first_candidate_id = create_candidate(
-        client, first_user_headers, "first@example.com"
-    )
+    first_candidate_id = create_candidate(client, first_user_headers, "first@example.com")
 
-    second_candidate_id = create_candidate(
-        client, second_user_headers, "second@example.com"
-    )
+    second_candidate_id = create_candidate(client, second_user_headers, "second@example.com")
 
-    cv_document_id = create_processed_cv(
-        client, first_candidate_id, test_db
-    )
+    cv_document_id = create_processed_cv(client, first_candidate_id, test_db)
 
     response = client.post(
-        f"/api/v1/candidates/{second_candidate_id}"
-        f"/cv/{cv_document_id}/approve",
+        f"/api/v1/candidates/{second_candidate_id}/cv/{cv_document_id}/approve",
         json=approval_payload(),
         headers=second_user_headers,
     )
@@ -167,35 +140,24 @@ def test_cannot_approve_another_candidates_cv(
     assert response.status_code == 404
 
 
-def test_unauthenticated_user_cannot_approve_cv(
-    client, authenticated_client, test_db
-):
+def test_unauthenticated_user_cannot_approve_cv(client, authenticated_client, test_db):
     _, headers = authenticated_client()
 
     candidate_id = create_candidate(client, headers)
 
-    cv_document_id = create_processed_cv(
-        client, candidate_id, test_db
-    )
+    cv_document_id = create_processed_cv(client, candidate_id, test_db)
 
     response = client.post(
-        f"/api/v1/candidates/{candidate_id}"
-        f"/cv/{cv_document_id}/approve",
+        f"/api/v1/candidates/{candidate_id}/cv/{cv_document_id}/approve",
         json=approval_payload(),
     )
 
     assert response.status_code == 401
 
 
-def test_user_cannot_approve_another_users_cv(
-    client, authenticated_client, test_db
-):
-    _, owner_headers = authenticated_client(
-        email="approvalowner@example.com"
-    )
-    _, other_user_headers = authenticated_client(
-        email="approvalother@example.com"
-    )
+def test_user_cannot_approve_another_users_cv(client, authenticated_client, test_db):
+    _, owner_headers = authenticated_client(email="approvalowner@example.com")
+    _, other_user_headers = authenticated_client(email="approvalother@example.com")
 
     candidate_id = create_candidate(
         client,
@@ -203,13 +165,10 @@ def test_user_cannot_approve_another_users_cv(
         "approvalcandidate@example.com",
     )
 
-    cv_document_id = create_processed_cv(
-        client, candidate_id, test_db
-    )
+    cv_document_id = create_processed_cv(client, candidate_id, test_db)
 
     response = client.post(
-        f"/api/v1/candidates/{candidate_id}"
-        f"/cv/{cv_document_id}/approve",
+        f"/api/v1/candidates/{candidate_id}/cv/{cv_document_id}/approve",
         json=approval_payload(),
         headers=other_user_headers,
     )
@@ -217,9 +176,7 @@ def test_user_cannot_approve_another_users_cv(
     assert response.status_code == 404
 
 
-def test_cannot_approve_unprocessed_cv(
-    client, authenticated_client, test_db
-):
+def test_cannot_approve_unprocessed_cv(client, authenticated_client, test_db):
     _, headers = authenticated_client()
     candidate_id = create_candidate(client, headers)
 
@@ -238,38 +195,28 @@ def test_cannot_approve_unprocessed_cv(
     test_db.refresh(cv_document)
 
     response = client.post(
-        f"/api/v1/candidates/{candidate_id}"
-        f"/cv/{cv_document.id}/approve",
+        f"/api/v1/candidates/{candidate_id}/cv/{cv_document.id}/approve",
         json=approval_payload(),
         headers=headers,
     )
 
     assert response.status_code == 409
-    assert response.json()["detail"] == (
-        "CV processing must complete before approval."
-    )
+    assert response.json()["detail"] == ("CV processing must complete before approval.")
 
 
-def test_approval_updates_candidate_profile(
-    client, authenticated_client, test_db
-):
+def test_approval_updates_candidate_profile(client, authenticated_client, test_db):
     _, headers = authenticated_client()
     candidate_id = create_candidate(client, headers)
 
-    cv_document_id = create_processed_cv(
-        client, candidate_id, test_db
-    )
+    cv_document_id = create_processed_cv(client, candidate_id, test_db)
 
     reviewed_data = approval_payload()
     reviewed_data["full_name"] = "Reviewed Candidate"
     reviewed_data["email"] = "reviewed@example.com"
-    reviewed_data["professional_headline"] = (
-        "Senior Python Backend Developer"
-    )
+    reviewed_data["professional_headline"] = "Senior Python Backend Developer"
 
     approval_response = client.post(
-        f"/api/v1/candidates/{candidate_id}"
-        f"/cv/{cv_document_id}/approve",
+        f"/api/v1/candidates/{candidate_id}/cv/{cv_document_id}/approve",
         json=reviewed_data,
         headers=headers,
     )
@@ -287,27 +234,18 @@ def test_approval_updates_candidate_profile(
 
     assert profile["full_name"] == "Reviewed Candidate"
     assert profile["email"] == "reviewed@example.com"
-    assert profile["professional_headline"] == (
-        "Senior Python Backend Developer"
-    )
+    assert profile["professional_headline"] == ("Senior Python Backend Developer")
     assert profile["phone"] == "+230 50000000"
     assert profile["location"] == "Mauritius"
 
 
-def test_approve_cv_without_request_body(
-    client, authenticated_client, test_db
-):
+def test_approve_cv_without_request_body(client, authenticated_client, test_db):
     _, headers = authenticated_client()
     candidate_id = create_candidate(client, headers)
 
-    cv_document_id = create_processed_cv(
-        client, candidate_id, test_db
-    )
+    cv_document_id = create_processed_cv(client, candidate_id, test_db)
 
-    url = (
-        f"/api/v1/candidates/{candidate_id}"
-        f"/cv/{cv_document_id}/approve"
-    )
+    url = f"/api/v1/candidates/{candidate_id}/cv/{cv_document_id}/approve"
 
     response = client.post(url, headers=headers)
 
@@ -323,9 +261,7 @@ def test_approve_cv_without_request_body(
     assert data["reviewed_at"] is not None
 
 
-def test_cannot_approve_cv_with_empty_extracted_data(
-    client, authenticated_client, test_db
-):
+def test_cannot_approve_cv_with_empty_extracted_data(client, authenticated_client, test_db):
     _, headers = authenticated_client()
     candidate_id = create_candidate(client, headers)
 
@@ -346,20 +282,15 @@ def test_cannot_approve_cv_with_empty_extracted_data(
     test_db.refresh(cv_document)
 
     response = client.post(
-        f"/api/v1/candidates/{candidate_id}"
-        f"/cv/{cv_document.id}/approve",
+        f"/api/v1/candidates/{candidate_id}/cv/{cv_document.id}/approve",
         headers=headers,
     )
 
     assert response.status_code == 409
-    assert response.json()["detail"] == (
-        "No extracted CV information is available for approval."
-    )
+    assert response.json()["detail"] == ("No extracted CV information is available for approval.")
 
 
-def test_cannot_approve_cv_with_invalid_extracted_data(
-    client, authenticated_client, test_db
-):
+def test_cannot_approve_cv_with_invalid_extracted_data(client, authenticated_client, test_db):
     _, headers = authenticated_client()
     candidate_id = create_candidate(client, headers)
 
@@ -383,29 +314,25 @@ def test_cannot_approve_cv_with_invalid_extracted_data(
     test_db.refresh(cv_document)
 
     response = client.post(
-        f"/api/v1/candidates/{candidate_id}"
-        f"/cv/{cv_document.id}/approve",
+        f"/api/v1/candidates/{candidate_id}/cv/{cv_document.id}/approve",
         headers=headers,
     )
 
     assert response.status_code == 409
-    assert response.json()["detail"] == (
-        "Extracted CV information is invalid and cannot be approved."
-    )
+    assert response.json()["detail"] == ("Extracted CV information is invalid and cannot be approved.")
 
 
 # ---------------------------------------------------------------------------
 # CV listing tests
 # ---------------------------------------------------------------------------
 
+
 def test_candidate_can_list_own_cv_documents(
     client,
     authenticated_client,
     test_db,
 ):
-    _, headers = authenticated_client(
-        email="cvlist@example.com"
-    )
+    _, headers = authenticated_client(email="cvlist@example.com")
 
     candidate_id = create_candidate(
         client,
@@ -444,10 +371,7 @@ def test_candidate_can_list_own_cv_documents(
 
     assert len(documents) == 2
 
-    returned_ids = {
-        document["id"]
-        for document in documents
-    }
+    returned_ids = {document["id"] for document in documents}
 
     assert returned_ids == {
         first_cv_id,
@@ -459,9 +383,7 @@ def test_candidate_with_no_cvs_receives_empty_list(
     client,
     authenticated_client,
 ):
-    _, headers = authenticated_client(
-        email="emptycvlist@example.com"
-    )
+    _, headers = authenticated_client(email="emptycvlist@example.com")
 
     create_candidate(
         client,
@@ -479,9 +401,7 @@ def test_candidate_with_no_cvs_receives_empty_list(
 
 
 def test_cv_listing_requires_authentication(client):
-    response = client.get(
-        "/api/v1/candidates/me/cvs"
-    )
+    response = client.get("/api/v1/candidates/me/cvs")
 
     assert response.status_code == 401
 
@@ -491,13 +411,9 @@ def test_candidate_cannot_list_another_users_cvs(
     authenticated_client,
     test_db,
 ):
-    _, owner_headers = authenticated_client(
-        email="cvlistowner@example.com"
-    )
+    _, owner_headers = authenticated_client(email="cvlistowner@example.com")
 
-    _, other_headers = authenticated_client(
-        email="cvlistother@example.com"
-    )
+    _, other_headers = authenticated_client(email="cvlistother@example.com")
 
     owner_candidate_id = create_candidate(
         client,
@@ -530,9 +446,7 @@ def test_cv_listing_returns_404_without_candidate_profile(
     client,
     authenticated_client,
 ):
-    _, headers = authenticated_client(
-        email="cvlistnoprofile@example.com"
-    )
+    _, headers = authenticated_client(email="cvlistnoprofile@example.com")
 
     response = client.get(
         "/api/v1/candidates/me/cvs",
@@ -540,29 +454,23 @@ def test_cv_listing_returns_404_without_candidate_profile(
     )
 
     assert response.status_code == 404
-    assert response.json()["detail"] == (
-        "Candidate profile not found."
-    )
+    assert response.json()["detail"] == ("Candidate profile not found.")
 
 
 # ---------------------------------------------------------------------------
 # Active CV selection tests
 # ---------------------------------------------------------------------------
 
-def test_activate_approved_cv_successfully(
-    client, authenticated_client, test_db
-):
+
+def test_activate_approved_cv_successfully(client, authenticated_client, test_db):
     _, headers = authenticated_client()
     candidate_id = create_candidate(client, headers)
 
-    cv_document_id = create_processed_cv(
-        client, candidate_id, test_db
-    )
+    cv_document_id = create_processed_cv(client, candidate_id, test_db)
     approve_cv(client, candidate_id, cv_document_id, headers)
 
     response = client.post(
-        f"/api/v1/candidates/{candidate_id}"
-        f"/cv/{cv_document_id}/activate",
+        f"/api/v1/candidates/{candidate_id}/cv/{cv_document_id}/activate",
         headers=headers,
     )
 
@@ -570,31 +478,22 @@ def test_activate_approved_cv_successfully(
     assert response.json()["is_active"] is True
 
 
-def test_cannot_activate_unapproved_cv(
-    client, authenticated_client, test_db
-):
+def test_cannot_activate_unapproved_cv(client, authenticated_client, test_db):
     _, headers = authenticated_client()
     candidate_id = create_candidate(client, headers)
 
-    cv_document_id = create_processed_cv(
-        client, candidate_id, test_db
-    )
+    cv_document_id = create_processed_cv(client, candidate_id, test_db)
 
     response = client.post(
-        f"/api/v1/candidates/{candidate_id}"
-        f"/cv/{cv_document_id}/activate",
+        f"/api/v1/candidates/{candidate_id}/cv/{cv_document_id}/activate",
         headers=headers,
     )
 
     assert response.status_code == 409
-    assert response.json()["detail"] == (
-        "Only an approved CV can be activated."
-    )
+    assert response.json()["detail"] == ("Only an approved CV can be activated.")
 
 
-def test_activating_new_cv_deactivates_previous_cv(
-    client, authenticated_client, test_db
-):
+def test_activating_new_cv_deactivates_previous_cv(client, authenticated_client, test_db):
     _, headers = authenticated_client()
     candidate_id = create_candidate(client, headers)
 
@@ -615,16 +514,14 @@ def test_activating_new_cv_deactivates_previous_cv(
     approve_cv(client, candidate_id, second_cv_id, headers)
 
     first_activation = client.post(
-        f"/api/v1/candidates/{candidate_id}"
-        f"/cv/{first_cv_id}/activate",
+        f"/api/v1/candidates/{candidate_id}/cv/{first_cv_id}/activate",
         headers=headers,
     )
     assert first_activation.status_code == 200
     assert first_activation.json()["is_active"] is True
 
     second_activation = client.post(
-        f"/api/v1/candidates/{candidate_id}"
-        f"/cv/{second_cv_id}/activate",
+        f"/api/v1/candidates/{candidate_id}/cv/{second_cv_id}/activate",
         headers=headers,
     )
 
@@ -641,79 +538,48 @@ def test_activating_new_cv_deactivates_previous_cv(
     assert second_cv.is_active is True
 
 
-def test_another_user_cannot_activate_candidate_cv(
-    client, authenticated_client, test_db
-):
-    _, owner_headers = authenticated_client(
-        email="activationowner@example.com"
-    )
-    _, other_headers = authenticated_client(
-        email="activationother@example.com"
-    )
+def test_another_user_cannot_activate_candidate_cv(client, authenticated_client, test_db):
+    _, owner_headers = authenticated_client(email="activationowner@example.com")
+    _, other_headers = authenticated_client(email="activationother@example.com")
 
-    candidate_id = create_candidate(
-        client, owner_headers, "activationcandidate@example.com"
-    )
+    candidate_id = create_candidate(client, owner_headers, "activationcandidate@example.com")
 
-    cv_document_id = create_processed_cv(
-        client, candidate_id, test_db
-    )
+    cv_document_id = create_processed_cv(client, candidate_id, test_db)
     approve_cv(client, candidate_id, cv_document_id, owner_headers)
 
     response = client.post(
-        f"/api/v1/candidates/{candidate_id}"
-        f"/cv/{cv_document_id}/activate",
+        f"/api/v1/candidates/{candidate_id}/cv/{cv_document_id}/activate",
         headers=other_headers,
     )
 
     assert response.status_code == 404
 
 
-def test_cannot_activate_cv_belonging_to_another_candidate(
-    client, authenticated_client, test_db
-):
-    _, first_headers = authenticated_client(
-        email="activationfirst@example.com"
-    )
-    _, second_headers = authenticated_client(
-        email="activationsecond@example.com"
-    )
+def test_cannot_activate_cv_belonging_to_another_candidate(client, authenticated_client, test_db):
+    _, first_headers = authenticated_client(email="activationfirst@example.com")
+    _, second_headers = authenticated_client(email="activationsecond@example.com")
 
-    first_candidate_id = create_candidate(
-        client, first_headers, "activationfirstcandidate@example.com"
-    )
-    second_candidate_id = create_candidate(
-        client, second_headers, "activationsecondcandidate@example.com"
-    )
+    first_candidate_id = create_candidate(client, first_headers, "activationfirstcandidate@example.com")
+    second_candidate_id = create_candidate(client, second_headers, "activationsecondcandidate@example.com")
 
-    cv_document_id = create_processed_cv(
-        client, first_candidate_id, test_db
-    )
+    cv_document_id = create_processed_cv(client, first_candidate_id, test_db)
     approve_cv(client, first_candidate_id, cv_document_id, first_headers)
 
     response = client.post(
-        f"/api/v1/candidates/{second_candidate_id}"
-        f"/cv/{cv_document_id}/activate",
+        f"/api/v1/candidates/{second_candidate_id}/cv/{cv_document_id}/activate",
         headers=second_headers,
     )
 
     assert response.status_code == 404
 
 
-def test_unauthenticated_user_cannot_activate_cv(
-    client, authenticated_client, test_db
-):
+def test_unauthenticated_user_cannot_activate_cv(client, authenticated_client, test_db):
     _, headers = authenticated_client()
     candidate_id = create_candidate(client, headers)
 
-    cv_document_id = create_processed_cv(
-        client, candidate_id, test_db
-    )
+    cv_document_id = create_processed_cv(client, candidate_id, test_db)
     approve_cv(client, candidate_id, cv_document_id, headers)
 
-    response = client.post(
-        f"/api/v1/candidates/{candidate_id}"
-        f"/cv/{cv_document_id}/activate"
-    )
+    response = client.post(f"/api/v1/candidates/{candidate_id}/cv/{cv_document_id}/activate")
 
     assert response.status_code == 401

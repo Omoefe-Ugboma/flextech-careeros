@@ -118,8 +118,7 @@ def run_cv_processing(
                     exc.reason
                     if isinstance(exc, DocumentParseError)
                     else "no_readable_text"
-                    if isinstance(exc, ValueError)
-                    and str(exc) == NO_READABLE_TEXT_MESSAGE
+                    if isinstance(exc, ValueError) and str(exc) == NO_READABLE_TEXT_MESSAGE
                     else "unreadable_document"
                 ),
                 "error_type": type(exc).__name__,
@@ -132,7 +131,10 @@ def run_cv_processing(
         check_cancelled()
 
         if not write_if_owner(
-            db, CVDocument, document_id, token,
+            db,
+            CVDocument,
+            document_id,
+            token,
             release=True,
             processing_status="failed",
         ):
@@ -146,7 +148,10 @@ def run_cv_processing(
     # timeout, so a slow parse cannot get a healthy owner reclaimed
     # in the middle of its AI call.
     if not write_if_owner(
-        db, CVDocument, document_id, token,
+        db,
+        CVDocument,
+        document_id,
+        token,
         release=False,
         extracted_text=extracted_text,
         processing_status="text_extracted",
@@ -157,9 +162,7 @@ def run_cv_processing(
         log_stale_result("cv_text_extraction", cv_document_id=document_id)
         return
 
-    run_cv_ai_extraction(
-        db, document_id, token, extracted_text, candidate_id=candidate_id
-    )
+    run_cv_ai_extraction(db, document_id, token, extracted_text, candidate_id=candidate_id)
 
 
 def run_cv_ai_extraction(
@@ -200,7 +203,5 @@ def run_cv_ai_extraction(
 
     check_cancelled()
 
-    if not write_if_owner(
-        db, CVDocument, document_id, token, release=True, **result
-    ):
+    if not write_if_owner(db, CVDocument, document_id, token, release=True, **result):
         log_stale_result("cv_extraction", cv_document_id=document_id)

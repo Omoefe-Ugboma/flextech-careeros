@@ -1,4 +1,3 @@
-
 from app.models.organization import Organization
 from app.models.organization_membership import OrganizationMembership
 from app.models.user import User
@@ -172,6 +171,7 @@ def test_platform_admin_can_reject_organization(
     assert response.json()["is_active"] is False
 
     from app.models.audit_event import AuditEvent
+
     [event] = test_db.query(AuditEvent).all()
     assert (event.action, event.organization_id) == ("organization.rejected", organization.id)
     assert event.details == {"rejected_memberships": 1, "reason": "Could not confirm the business."}

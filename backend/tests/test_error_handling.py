@@ -17,8 +17,7 @@ from app.main import app
 
 
 SECRET_IN_EXCEPTION = (
-    "connection to postgresql://careeros:hunter2-db-password@db:5432/x "
-    "failed for jane.doe@example.com"
+    "connection to postgresql://careeros:hunter2-db-password@db:5432/x failed for jane.doe@example.com"
 )
 
 TEST_ROUTE_PREFIX = "/__test__"
@@ -37,9 +36,7 @@ def _boom_app_error():
 
 
 def _boom_configuration():
-    raise ConfigurationError(
-        "AI features are not configured: OPENAI_API_KEY is not set."
-    )
+    raise ConfigurationError("AI features are not configured: OPENAI_API_KEY is not set.")
 
 
 @pytest.fixture
@@ -56,9 +53,7 @@ def error_routes():
     yield
 
     app.router.routes[:] = [
-        route
-        for route in app.router.routes
-        if not getattr(route, "path", "").startswith(TEST_ROUTE_PREFIX)
+        route for route in app.router.routes if not getattr(route, "path", "").startswith(TEST_ROUTE_PREFIX)
     ]
 
 
@@ -85,6 +80,7 @@ def assert_error_envelope(response, status_code, code):
 # ---------------------------------------------------------------------
 # HTTP errors raised by routes, dependencies and the router
 # ---------------------------------------------------------------------
+
 
 def test_http_exception_keeps_detail_status_and_headers(raw_client):
     response = raw_client.get("/api/v1/auth/me")
@@ -132,6 +128,7 @@ def test_successful_responses_are_unchanged(raw_client):
 # ---------------------------------------------------------------------
 # Request validation errors
 # ---------------------------------------------------------------------
+
 
 def test_validation_error_lists_fields_without_echoing_input(client):
     submitted_password = "short-pw-9"
@@ -185,6 +182,7 @@ def test_validation_failure_is_logged_without_values(client, log_capture):
 # Application and configuration errors
 # ---------------------------------------------------------------------
 
+
 def test_app_error_uses_its_own_status_code_and_message(raw_client, error_routes):
     response = raw_client.get(TEST_ROUTE_PREFIX + "/app-error")
 
@@ -215,6 +213,7 @@ def test_configuration_error_returns_503_without_details(
 # Unexpected exceptions
 # ---------------------------------------------------------------------
 
+
 def test_unexpected_exception_returns_generic_500(raw_client, error_routes):
     response = raw_client.get(TEST_ROUTE_PREFIX + "/unexpected")
 
@@ -223,8 +222,7 @@ def test_unexpected_exception_returns_generic_500(raw_client, error_routes):
     assert body["detail"] == INTERNAL_ERROR_MESSAGE
 
     # Nothing from the exception reaches the client.
-    for leaked in ("RuntimeError", "hunter2", "postgresql", "Traceback",
-                   "jane.doe@example.com"):
+    for leaked in ("RuntimeError", "hunter2", "postgresql", "Traceback", "jane.doe@example.com"):
         assert leaked not in response.text
 
 
@@ -264,6 +262,7 @@ def test_unexpected_500_still_carries_cors_headers(raw_client, error_routes):
 # Request IDs
 # ---------------------------------------------------------------------
 
+
 def test_request_id_is_generated_when_absent(raw_client):
     response = raw_client.get("/health")
 
@@ -289,7 +288,7 @@ def test_valid_incoming_request_id_is_propagated(raw_client):
 
 @pytest.mark.parametrize(
     "unsafe_id",
-    ["a" * 65, "contains spaces", "quote\"here", "semi;colon", "<script>"],
+    ["a" * 65, "contains spaces", 'quote"here', "semi;colon", "<script>"],
 )
 def test_unsafe_incoming_request_id_is_replaced(raw_client, unsafe_id):
     response = raw_client.get("/health", headers={"X-Request-ID": unsafe_id})

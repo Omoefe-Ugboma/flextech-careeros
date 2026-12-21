@@ -62,25 +62,18 @@ UNPROCESSABLE = 422
 
 
 UNSAVABLE_TEXT_MESSAGES = {
-    "mask_placeholder": (
-        "The cover letter contains a placeholder such as [email removed]. "
-        "Remove it before saving."
-    ),
+    "mask_placeholder": ("The cover letter contains a placeholder such as [email removed]. Remove it before saving."),
     "bracket_placeholder": (
-        "The cover letter contains a placeholder in square brackets, such as "
-        "[Your Name]. Replace it before saving."
+        "The cover letter contains a placeholder in square brackets, such as [Your Name]. Replace it before saving."
     ),
     "brace_placeholder": (
-        "The cover letter contains a placeholder in double braces, such as "
-        "{{company}}. Replace it before saving."
+        "The cover letter contains a placeholder in double braces, such as {{company}}. Replace it before saving."
     ),
     "email_address": (
-        "The cover letter contains an email address. Remove contact details "
-        "from the cover letter before saving."
+        "The cover letter contains an email address. Remove contact details from the cover letter before saving."
     ),
     "phone_number": (
-        "The cover letter contains a phone number. Remove contact details "
-        "from the cover letter before saving."
+        "The cover letter contains a phone number. Remove contact details from the cover letter before saving."
     ),
 }
 
@@ -119,8 +112,7 @@ def _content_invalid(application_id: int, problem: str) -> AppError:
         extra={"application_id": application_id, "problem": problem},
     )
     return _error(
-        "This application's content can no longer be verified against your CV "
-        "and the job. Generate it again.",
+        "This application's content can no longer be verified against your CV and the job. Generate it again.",
         status.HTTP_409_CONFLICT,
         "content_invalid",
     )
@@ -149,8 +141,7 @@ def _build_content(
         )
 
     stored_ids = {
-        point.get("id") for point in stored_points
-        if isinstance(point, dict) and isinstance(point.get("id"), str)
+        point.get("id") for point in stored_points if isinstance(point, dict) and isinstance(point.get("id"), str)
     }
 
     if not set(fit_point_ids) <= stored_ids:
@@ -160,10 +151,7 @@ def _build_content(
             "invalid_fit_point_ids",
         )
 
-    kept = [
-        point for point in stored_points
-        if isinstance(point, dict) and point.get("id") in fit_point_ids
-    ]
+    kept = [point for point in stored_points if isinstance(point, dict) and point.get("id") in fit_point_ids]
 
     try:
         cv_items = dict(iter_cv_items(application.cv_snapshot))
@@ -191,9 +179,7 @@ def update_content(
     cover_letter: str,
     fit_point_ids: list[str],
 ) -> JobApplication:
-    application = service.get_owned_application(
-        db, user_id=user_id, application_id=application_id, for_update=True
-    )
+    application = service.get_owned_application(db, user_id=user_id, application_id=application_id, for_update=True)
 
     try:
         if application.status == service.STATUS_WITHDRAWN:
@@ -205,8 +191,7 @@ def update_content(
 
         if application.processing_status == service.PROCESSING_PENDING:
             raise _error(
-                "Content is being generated for this application. "
-                "Try again when generation has finished.",
+                "Content is being generated for this application. Try again when generation has finished.",
                 status.HTTP_409_CONFLICT,
                 "generation_in_progress",
             )
@@ -292,9 +277,7 @@ def update_content(
         db.rollback()
         # Type and SQLSTATE only: the statement's parameters would
         # include the content.
-        service._log_database_failure(
-            "Could not save edited application content", exc, **context
-        )
+        service._log_database_failure("Could not save edited application content", exc, **context)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Could not save application content.",

@@ -194,7 +194,9 @@ def _issue_child(
 def _confirm(db: Session, token: RefreshToken, now: datetime) -> None:
     """Pending token -> active; its parent -> rotated; siblings -> superseded."""
     siblings = db.scalar(
-        select(func.count()).select_from(RefreshToken).where(
+        select(func.count())
+        .select_from(RefreshToken)
+        .where(
             RefreshToken.parent_id == token.parent_id,
             RefreshToken.state == "pending",
             RefreshToken.id != token.id,
@@ -202,28 +204,37 @@ def _confirm(db: Session, token: RefreshToken, now: datetime) -> None:
     )
     # Parent first: the one-active-token-per-family index is checked on
     # every statement, so the child can only become active afterwards.
-    _expect(1, db.execute(
-        update(RefreshToken)
-        .where(RefreshToken.id == token.parent_id, RefreshToken.state == "active")
-        .values(state="rotated", rotated_at=now, is_revoked=True)
-        .execution_options(synchronize_session=False)
-    ).rowcount)
-    _expect(1, db.execute(
-        update(RefreshToken)
-        .where(RefreshToken.id == token.id, RefreshToken.state == "pending")
-        .values(state="active", confirmed_at=now, is_revoked=False)
-        .execution_options(synchronize_session=False)
-    ).rowcount)
-    _expect(siblings, db.execute(
-        update(RefreshToken)
-        .where(
-            RefreshToken.parent_id == token.parent_id,
-            RefreshToken.state == "pending",
-            RefreshToken.id != token.id,
-        )
-        .values(state="superseded", superseded_at=now, is_revoked=True)
-        .execution_options(synchronize_session=False)
-    ).rowcount)
+    _expect(
+        1,
+        db.execute(
+            update(RefreshToken)
+            .where(RefreshToken.id == token.parent_id, RefreshToken.state == "active")
+            .values(state="rotated", rotated_at=now, is_revoked=True)
+            .execution_options(synchronize_session=False)
+        ).rowcount,
+    )
+    _expect(
+        1,
+        db.execute(
+            update(RefreshToken)
+            .where(RefreshToken.id == token.id, RefreshToken.state == "pending")
+            .values(state="active", confirmed_at=now, is_revoked=False)
+            .execution_options(synchronize_session=False)
+        ).rowcount,
+    )
+    _expect(
+        siblings,
+        db.execute(
+            update(RefreshToken)
+            .where(
+                RefreshToken.parent_id == token.parent_id,
+                RefreshToken.state == "pending",
+                RefreshToken.id != token.id,
+            )
+            .values(state="superseded", superseded_at=now, is_revoked=True)
+            .execution_options(synchronize_session=False)
+        ).rowcount,
+    )
 
 
 def _pending_children(db: Session, parent_id: int) -> list:
@@ -241,38 +252,43 @@ def _pending_children(db: Session, parent_id: int) -> list:
 
 def _revoke_family_rows(db: Session, family_id: int, reason: str, now: datetime) -> None:
     """Revoke a locked, unrevoked family and every one of its tokens."""
-    _expect(1, db.execute(
-        update(RefreshTokenFamily)
-        .where(RefreshTokenFamily.id == family_id, RefreshTokenFamily.revoked_at.is_(None))
-        .values(revoked_at=now, revoked_reason=reason)
-        .execution_options(synchronize_session=False)
-    ).rowcount)
+    _expect(
+        1,
+        db.execute(
+            update(RefreshTokenFamily)
+            .where(RefreshTokenFamily.id == family_id, RefreshTokenFamily.revoked_at.is_(None))
+            .values(revoked_at=now, revoked_reason=reason)
+            .execution_options(synchronize_session=False)
+        ).rowcount,
+    )
     # Tokens are only ever added to a family while its lock is held, and
     # the lock is held now, so this count can't change before the UPDATE.
-    expected = db.scalar(
-        select(func.count()).select_from(RefreshToken).where(RefreshToken.family_id == family_id)
+    expected = db.scalar(select(func.count()).select_from(RefreshToken).where(RefreshToken.family_id == family_id))
+    _expect(
+        expected,
+        db.execute(
+            update(RefreshToken)
+            .where(RefreshToken.family_id == family_id)
+            .values(is_revoked=True)
+            .execution_options(synchronize_session=False)
+        ).rowcount,
     )
-    _expect(expected, db.execute(
-        update(RefreshToken)
-        .where(RefreshToken.family_id == family_id)
-        .values(is_revoked=True)
-        .execution_options(synchronize_session=False)
-    ).rowcount)
 
 
-def _revoke(
-    db: Session, family: RefreshTokenFamily, reason: str, token: RefreshToken, now: datetime
-) -> _Revoked:
+def _revoke(db: Session, family: RefreshTokenFamily, reason: str, token: RefreshToken, now: datetime) -> _Revoked:
     _revoke_family_rows(db, family.id, reason, now)
-    return _Revoked(reason, {
-        "user_id": family.user_id,
-        "family_id": family.id,
-        # Not "token_id": the log redactor blanks keys containing "token".
-        "presented_id": token.id,
-        "presented_state": token.state,
-        "reason": reason,
-        "interval_bucket": _interval_bucket(token, now),
-    })
+    return _Revoked(
+        reason,
+        {
+            "user_id": family.user_id,
+            "family_id": family.id,
+            # Not "token_id": the log redactor blanks keys containing "token".
+            "presented_id": token.id,
+            "presented_state": token.state,
+            "reason": reason,
+            "interval_bucket": _interval_bucket(token, now),
+        },
+    )
 
 
 def revoke_user_sessions(db: Session, user_id: int, reason: str) -> int:
@@ -361,8 +377,9 @@ def refresh_session(db: Session, raw_token: str) -> RefreshOutcome:
 
 def _decide(db: Session, raw_token: str, now: datetime) -> RefreshOutcome | _Revoked:
     found = db.execute(
-        select(RefreshToken.id, RefreshToken.family_id, RefreshToken.user_id)
-        .where(RefreshToken.token_hash == hash_refresh_token(raw_token))
+        select(RefreshToken.id, RefreshToken.family_id, RefreshToken.user_id).where(
+            RefreshToken.token_hash == hash_refresh_token(raw_token)
+        )
     ).first()
     if found is None:
         raise RefreshRejected("not_found")
@@ -374,9 +391,10 @@ def _decide(db: Session, raw_token: str, now: datetime) -> RefreshOutcome | _Rev
     # either finishes before this refresh or waits for it, instead of
     # deadlocking with it. It doesn't conflict with a sign-in's FOR
     # SHARE or a password reset's FOR NO KEY UPDATE.
-    if db.execute(
-        select(User.id).where(User.id == found.user_id).with_for_update(read=True, key_share=True)
-    ).first() is None:
+    if (
+        db.execute(select(User.id).where(User.id == found.user_id).with_for_update(read=True, key_share=True)).first()
+        is None
+    ):
         raise RefreshRejected("session_gone")
     family = _lock_family(db, found.family_id)
     if family is None:
@@ -409,9 +427,7 @@ def _decide(db: Session, raw_token: str, now: datetime) -> RefreshOutcome | _Rev
         raise SessionStateError()
 
     pending = _pending_children(db, token.id)
-    if pending and (
-        now - _aware(pending[0].created_at)
-    ).total_seconds() > settings.REFRESH_REPEAT_WINDOW_SECONDS:
+    if pending and (now - _aware(pending[0].created_at)).total_seconds() > settings.REFRESH_REPEAT_WINDOW_SECONDS:
         return _revoke(db, family, "reuse_stale_parent", token, now)
 
     access = create_access_token(user.id)
@@ -431,8 +447,7 @@ def end_session(db: Session, raw_token: str) -> bool:
     """
     try:
         found = db.execute(
-            select(RefreshToken.family_id)
-            .where(RefreshToken.token_hash == hash_refresh_token(raw_token))
+            select(RefreshToken.family_id).where(RefreshToken.token_hash == hash_refresh_token(raw_token))
         ).first()
         if found is None:
             return False

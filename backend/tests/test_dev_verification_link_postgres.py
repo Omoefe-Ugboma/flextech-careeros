@@ -69,9 +69,7 @@ def account(pg):
         create_verification_token(db, user.id)
         db.commit()
 
-        db.query(EmailVerificationToken).update(
-            {"created_at": datetime.now(timezone.utc) - timedelta(seconds=120)}
-        )
+        db.query(EmailVerificationToken).update({"created_at": datetime.now(timezone.utc) - timedelta(seconds=120)})
         db.commit()
 
         return user.id
@@ -110,9 +108,7 @@ def test_test_database_url_is_refused_before_connecting(pg, account):
     assert snapshot(pg) == before
 
 
-def test_misrouted_connection_to_test_database_is_refused_before_any_write(
-    pg, account
-):
+def test_misrouted_connection_to_test_database_is_refused_before_any_write(pg, account):
     """URL says careeros_rebuild_dev; the server says otherwise."""
 
     before = snapshot(pg)
@@ -138,12 +134,7 @@ def original_shaped_schema(pg_engine):
     with pg_engine.begin() as connection:
         connection.execute(text("DROP SCHEMA IF EXISTS original_shape CASCADE"))
         connection.execute(text("CREATE SCHEMA original_shape"))
-        connection.execute(
-            text(
-                "CREATE TABLE original_shape.cv_documents "
-                "(id serial PRIMARY KEY, status varchar(50))"
-            )
-        )
+        connection.execute(text("CREATE TABLE original_shape.cv_documents (id serial PRIMARY KEY, status varchar(50))"))
 
     yield "original_shape"
 
@@ -151,9 +142,7 @@ def original_shaped_schema(pg_engine):
         connection.execute(text("DROP SCHEMA original_shape CASCADE"))
 
 
-def test_original_database_schema_is_refused_before_any_write(
-    pg, account, original_shaped_schema, monkeypatch
-):
+def test_original_database_schema_is_refused_before_any_write(pg, account, original_shaped_schema, monkeypatch):
     """
     Even a server that reports the expected name is refused when it
     lacks the rebuild schema, as the original database does.
@@ -197,9 +186,7 @@ def test_rebuild_schema_passes_and_the_link_verifies(pg, pg_client, account, mon
     with pg() as db:
         hashes = db.scalars(select(EmailVerificationToken.token_hash)).all()
         unused = db.scalar(
-            select(func.count())
-            .select_from(EmailVerificationToken)
-            .where(EmailVerificationToken.used_at.is_(None))
+            select(func.count()).select_from(EmailVerificationToken).where(EmailVerificationToken.used_at.is_(None))
         )
 
     assert hash_verification_token(raw_token) in hashes

@@ -314,12 +314,7 @@ def resend_user_verification(
     except VerificationResendCooldownError:
         pass
 
-    return {
-        "message": (
-            "If an eligible account exists, "
-            "verification instructions will be sent."
-        )
-    }
+    return {"message": ("If an eligible account exists, verification instructions will be sent.")}
 
 
 # The same answer whether or not the account exists, and whether or
@@ -339,9 +334,7 @@ def forgot_password(
 ):
     email = str(request_data.email).lower()
 
-    user = db.scalar(
-        select(User).where(User.email == email)
-    )
+    user = db.scalar(select(User).where(User.email == email))
 
     if user is not None and user.is_active:
         try:
@@ -398,9 +391,7 @@ def reset_password(
             new_password=request_data.new_password,
         )
 
-        return {
-            "message": "Your password has been reset successfully."
-        }
+        return {"message": "Your password has been reset successfully."}
 
     except InvalidPasswordResetTokenError:
         raise HTTPException(
@@ -525,7 +516,6 @@ def get_my_profile(
     return current_user
 
 
-
 @router.post(
     "/refresh",
     response_model=TokenResponse,
@@ -560,9 +550,7 @@ def refresh_access_token(
         )
 
     if outcome.new_refresh_token is not None:
-        max_age = int(
-            (outcome.refresh_expires_at - refresh_service.utc_now()).total_seconds()
-        )
+        max_age = int((outcome.refresh_expires_at - refresh_service.utc_now()).total_seconds())
         _set_refresh_cookie(response, outcome.new_refresh_token, max_age)
 
     return TokenResponse(

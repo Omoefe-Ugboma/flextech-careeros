@@ -43,7 +43,8 @@ if FRONTEND_DIR is not None:
     # app.main answers "/" with a JSON welcome for API-only use; here the
     # frontend's home page takes its place. /health stays for checks.
     app.router.routes[:] = [
-        route for route in app.router.routes
+        route
+        for route in app.router.routes
         if not (getattr(route, "path", None) == "/" and "GET" in (getattr(route, "methods", None) or ()))
     ]
 
@@ -55,11 +56,7 @@ if FRONTEND_DIR is not None:
             candidate = (FRONTEND_DIR / path).resolve()
             # Only files inside the build directory; never traverse out.
             if candidate.is_relative_to(FRONTEND_DIR) and candidate.is_file():
-                cache = (
-                    "public, max-age=31536000, immutable"
-                    if candidate.parent.name == "assets"
-                    else "no-cache"
-                )
+                cache = "public, max-age=31536000, immutable" if candidate.parent.name == "assets" else "no-cache"
                 return FileResponse(candidate, headers={"Cache-Control": cache})
             # A missing build file (an old bundle after a deploy) is a 404,
             # never the HTML shell served as JavaScript or CSS.

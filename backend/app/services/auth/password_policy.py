@@ -19,8 +19,7 @@ Refused:
 import re
 
 PASSWORD_TOO_COMMON = (
-    "This password is too common or too easy to guess. "
-    "Choose a longer phrase of several unrelated words."
+    "This password is too common or too easy to guess. Choose a longer phrase of several unrelated words."
 )
 PASSWORD_CONTAINS_EMAIL = "Your password must not be based on your email address."
 
@@ -101,7 +100,9 @@ def password_problem(password: str, email: str | None = None) -> str | None:
         local = address.split("@", 1)[0]
         letters_digits = re.sub(r"[^a-z0-9]", "", lowered)
         local_core = re.sub(r"[^a-z0-9]", "", local)
-        if address in lowered or (len(local_core) >= 4 and local_core in letters_digits and len(local_core) * 2 >= len(letters_digits)):
+        if address in lowered or (
+            len(local_core) >= 4 and local_core in letters_digits and len(local_core) * 2 >= len(letters_digits)
+        ):
             return PASSWORD_CONTAINS_EMAIL
 
     return None

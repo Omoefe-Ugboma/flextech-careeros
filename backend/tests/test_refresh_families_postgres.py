@@ -111,19 +111,27 @@ def reason_in(factory, raw) -> str:
 def token_of(factory, raw):
     with factory() as db:
         return db.execute(
-            select(RefreshToken.id, RefreshToken.family_id, RefreshToken.state,
-                   RefreshToken.is_revoked, RefreshToken.expires_at)
-            .where(RefreshToken.token_hash == hash_refresh_token(raw))
+            select(
+                RefreshToken.id,
+                RefreshToken.family_id,
+                RefreshToken.state,
+                RefreshToken.is_revoked,
+                RefreshToken.expires_at,
+            ).where(RefreshToken.token_hash == hash_refresh_token(raw))
         ).one_or_none()
 
 
 def family_of(factory, raw):
     with factory() as db:
-        return db.execute(
-            select(RefreshTokenFamily)
-            .join(RefreshToken, RefreshToken.family_id == RefreshTokenFamily.id)
-            .where(RefreshToken.token_hash == hash_refresh_token(raw))
-        ).scalars().one()
+        return (
+            db.execute(
+                select(RefreshTokenFamily)
+                .join(RefreshToken, RefreshToken.family_id == RefreshTokenFamily.id)
+                .where(RefreshToken.token_hash == hash_refresh_token(raw))
+            )
+            .scalars()
+            .one()
+        )
 
 
 def count(factory, model) -> int:
@@ -198,6 +206,7 @@ def refresh_in_thread(factory, raw):
             return refresh_in(factory, raw)
         except RefreshRejected as exc:
             return exc
+
     return run
 
 
@@ -206,10 +215,9 @@ def refresh_in_thread(factory, raw):
 
 def test_one_active_index_is_partial_and_unique(pg_engine):
     with pg_engine.connect() as connection:
-        definition = connection.execute(text(
-            "SELECT indexdef FROM pg_indexes "
-            "WHERE indexname = 'uq_refresh_tokens_one_active_per_family'"
-        )).scalar_one()
+        definition = connection.execute(
+            text("SELECT indexdef FROM pg_indexes WHERE indexname = 'uq_refresh_tokens_one_active_per_family'")
+        ).scalar_one()
     assert "UNIQUE" in definition
     assert "WHERE" in definition and "'active'" in definition
 
@@ -221,14 +229,28 @@ def test_database_rejects_second_active_bad_state_and_bad_reason(pg):
     now = datetime.now(timezone.utc)
 
     with pg() as db:
-        db.add(RefreshToken(user_id=user_id, family_id=family_id, state="active",
-                            token_hash="second-active", expires_at=now + timedelta(days=1)))
+        db.add(
+            RefreshToken(
+                user_id=user_id,
+                family_id=family_id,
+                state="active",
+                token_hash="second-active",
+                expires_at=now + timedelta(days=1),
+            )
+        )
         with pytest.raises(IntegrityError):
             db.commit()
 
     with pg() as db:
-        db.add(RefreshToken(user_id=user_id, family_id=family_id, state="bogus",
-                            token_hash="bad-state", expires_at=now + timedelta(days=1)))
+        db.add(
+            RefreshToken(
+                user_id=user_id,
+                family_id=family_id,
+                state="bogus",
+                token_hash="bad-state",
+                expires_at=now + timedelta(days=1),
+            )
+        )
         with pytest.raises(IntegrityError):
             db.commit()
 
@@ -247,8 +269,9 @@ def test_user_deletion_cascades_and_parent_deletion_sets_null(pg):
         db.execute(delete(RefreshToken).where(RefreshToken.token_hash == hash_refresh_token(parent)))
         db.commit()
     with pg() as db:
-        parent_id = db.scalar(select(RefreshToken.parent_id).where(
-            RefreshToken.token_hash == hash_refresh_token(child)))
+        parent_id = db.scalar(
+            select(RefreshToken.parent_id).where(RefreshToken.token_hash == hash_refresh_token(child))
+        )
     assert parent_id is None
 
     with pg() as db:
@@ -300,8 +323,8 @@ def test_refresh_rereads_token_after_waiting_for_the_lock(pg, monkeypatch):
     pause_in(monkeypatch, "_set_lock_timeout", gate, "late")
 
     thread, result = start_thread("late", refresh_in_thread(pg, first))
-    assert gate.reached.wait(WAIT)          # looked up 'first' as pending, no lock yet
-    refresh_in(pg, second)                  # another transaction confirms the sibling
+    assert gate.reached.wait(WAIT)  # looked up 'first' as pending, no lock yet
+    refresh_in(pg, second)  # another transaction confirms the sibling
     tokens_before = count(pg, RefreshToken)
     gate.release.set()
     join(thread)
@@ -325,6 +348,7 @@ def test_two_siblings_presented_at_once_confirm_exactly_one(pg):
             def run():
                 barrier.wait(WAIT)
                 return refresh_in_thread(pg, raw)()
+
             return run
 
         threads = [start_thread(f"sibling-{i}", present(raw)) for i, raw in enumerate((first, second))]
@@ -387,6 +411,7 @@ def _reset(factory, raw):
     def run():
         with factory() as db:
             reset_user_password(db, raw, NEW_PASSWORD)
+
     return run
 
 
@@ -419,7 +444,7 @@ def test_password_reset_waits_for_refresh_holding_the_lock(pg, monkeypatch):
     refresher, refreshed = start_thread("refresh", refresh_in_thread(pg, parent))
     assert gate.reached.wait(WAIT)
     resetter, reset_result = start_thread("reset", _reset(pg, reset))
-    assert still_blocked(resetter)          # waits for the family lock
+    assert still_blocked(resetter)  # waits for the family lock
     gate.release.set()
     join(refresher)
     join(resetter)
@@ -430,7 +455,6 @@ def test_password_reset_waits_for_refresh_holding_the_lock(pg, monkeypatch):
     assert family_of(pg, parent).revoked_reason == "password_reset"
     none_usable(pg, [parent, child])
     check_invariant(pg)
-
 
 
 def test_same_reset_token_used_twice_at_once_is_consumed_once(pg, monkeypatch):
@@ -464,6 +488,7 @@ def test_same_reset_token_used_twice_at_once_is_consumed_once(pg, monkeypatch):
                         return "reset"
                     except InvalidPasswordResetTokenError as exc:
                         return exc
+
             return run
 
         threads = [start_thread(f"reset-{round_number}-{i}", reset_with(pw)) for i, pw in enumerate(passwords)]
@@ -484,25 +509,20 @@ def test_same_reset_token_used_twice_at_once_is_consumed_once(pg, monkeypatch):
             user = db.get(User, user_id)
             assert verify_password(winner, user.hashed_password)
             assert not verify_password(loser, user.hashed_password)
-            tokens = db.scalars(
-                select(PasswordResetToken).where(PasswordResetToken.user_id == user_id)
-            ).all()
+            tokens = db.scalars(select(PasswordResetToken).where(PasswordResetToken.user_id == user_id)).all()
             assert len(tokens) == 1 and tokens[0].used_at is not None
-            families = db.scalars(
-                select(RefreshTokenFamily).where(RefreshTokenFamily.user_id == user_id)
-            ).all()
+            families = db.scalars(select(RefreshTokenFamily).where(RefreshTokenFamily.user_id == user_id)).all()
             assert [f.revoked_reason for f in families] == ["password_reset"]
             # Nothing is still locked: no transaction was left open.
             db.execute(text("SET LOCAL lock_timeout = '1s'"))
             db.execute(select(User.id).where(User.id == user_id).with_for_update(nowait=True))
             db.execute(
-                select(PasswordResetToken.id)
-                .where(PasswordResetToken.user_id == user_id)
-                .with_for_update(nowait=True)
+                select(PasswordResetToken.id).where(PasswordResetToken.user_id == user_id).with_for_update(nowait=True)
             )
             db.rollback()
         none_usable(pg, [session_raw])
         check_invariant(pg)
+
 
 # --- 6: lock timeout ------------------------------------------------------------------------
 
@@ -539,10 +559,17 @@ def test_lock_timeout_returns_503_refresh_busy_and_changes_nothing(pg, pg_client
 
 def _insert_old_token(connection, user_id, raw, *, created_at, expires_at, revoked):
     connection.execute(
-        text("INSERT INTO refresh_tokens (user_id, token_hash, expires_at, is_revoked, created_at) "
-             "VALUES (:user_id, :hash, :expires_at, :revoked, :created_at)"),
-        {"user_id": user_id, "hash": hash_refresh_token(raw), "expires_at": expires_at,
-         "revoked": revoked, "created_at": created_at},
+        text(
+            "INSERT INTO refresh_tokens (user_id, token_hash, expires_at, is_revoked, created_at) "
+            "VALUES (:user_id, :hash, :expires_at, :revoked, :created_at)"
+        ),
+        {
+            "user_id": user_id,
+            "hash": hash_refresh_token(raw),
+            "expires_at": expires_at,
+            "revoked": revoked,
+            "created_at": created_at,
+        },
     )
 
 
@@ -554,14 +581,38 @@ def test_upgrade_backfills_valid_revoked_and_expired_tokens(pg, pg_engine):
             now = connection.execute(text("SELECT now()")).scalar_one()
             old_expiry = now + timedelta(days=3)
             recent_expiry = now + timedelta(days=6)
-            _insert_old_token(connection, user_id, "old-valid", created_at=now - timedelta(days=40),
-                              expires_at=old_expiry, revoked=False)
-            _insert_old_token(connection, user_id, "recent-valid", created_at=now - timedelta(days=1),
-                              expires_at=recent_expiry, revoked=False)
-            _insert_old_token(connection, user_id, "revoked", created_at=now - timedelta(days=2),
-                              expires_at=now + timedelta(days=5), revoked=True)
-            _insert_old_token(connection, user_id, "expired", created_at=now - timedelta(days=9),
-                              expires_at=now - timedelta(days=2), revoked=False)
+            _insert_old_token(
+                connection,
+                user_id,
+                "old-valid",
+                created_at=now - timedelta(days=40),
+                expires_at=old_expiry,
+                revoked=False,
+            )
+            _insert_old_token(
+                connection,
+                user_id,
+                "recent-valid",
+                created_at=now - timedelta(days=1),
+                expires_at=recent_expiry,
+                revoked=False,
+            )
+            _insert_old_token(
+                connection,
+                user_id,
+                "revoked",
+                created_at=now - timedelta(days=2),
+                expires_at=now + timedelta(days=5),
+                revoked=True,
+            )
+            _insert_old_token(
+                connection,
+                user_id,
+                "expired",
+                created_at=now - timedelta(days=9),
+                expires_at=now - timedelta(days=2),
+                revoked=False,
+            )
 
         with pg_engine.connect() as connection:
             before = connection.execute(text("SELECT now()")).scalar_one()
@@ -576,11 +627,11 @@ def test_upgrade_backfills_valid_revoked_and_expired_tokens(pg, pg_engine):
         token = token_of(pg, raw)
         family = family_of(pg, raw)
         assert (token.state, token.is_revoked) == ("active", False)
-        assert token.expires_at == expiry                       # idle expiry unchanged
+        assert token.expires_at == expiry  # idle expiry unchanged
         assert family.revoked_at is None
         assert before + timedelta(days=30) <= family.absolute_expires_at <= after + timedelta(days=30)
         absolutes.add(family.absolute_expires_at)
-    assert len(absolutes) == 1                                  # one migration time for every row
+    assert len(absolutes) == 1  # one migration time for every row
     migrated_at = absolutes.pop() - timedelta(days=30)
 
     for raw in ("revoked", "expired"):
@@ -609,21 +660,28 @@ def test_downgrade_leaves_only_the_active_token_usable(pg, pg_engine):
     parent = sign_in(pg, user_id)
     superseded = refresh_in(pg, parent).new_refresh_token
     active = refresh_in(pg, parent).new_refresh_token
-    pending = refresh_in(pg, active).new_refresh_token          # confirms `active`
+    pending = refresh_in(pg, active).new_refresh_token  # confirms `active`
     other = sign_in(pg, user_id)
     with pg() as db:
-        end_session(db, other)                                  # a revoked family
-    assert [token_of(pg, r).state for r in (parent, superseded, active, pending)] == \
-        ["rotated", "superseded", "active", "pending"]
+        end_session(db, other)  # a revoked family
+    assert [token_of(pg, r).state for r in (parent, superseded, active, pending)] == [
+        "rotated",
+        "superseded",
+        "active",
+        "pending",
+    ]
 
     run_alembic(pg_engine, command.downgrade, PRE_FAMILIES_REVISION)
     try:
         with pg_engine.connect() as connection:
-            usable = set(connection.execute(text(
-                "SELECT token_hash FROM refresh_tokens WHERE is_revoked = false AND expires_at > now()"
-            )).scalars())
-            tables = set(connection.execute(text(
-                "SELECT tablename FROM pg_tables WHERE schemaname = 'public'")).scalars())
+            usable = set(
+                connection.execute(
+                    text("SELECT token_hash FROM refresh_tokens WHERE is_revoked = false AND expires_at > now()")
+                ).scalars()
+            )
+            tables = set(
+                connection.execute(text("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")).scalars()
+            )
         # The pre-3.7 validation (unrevoked and unexpired) accepts only the active token.
         assert usable == {hash_refresh_token(active)}
         assert "refresh_token_families" not in tables
@@ -735,7 +793,7 @@ def test_reset_waits_for_login_holding_for_share_then_revokes_it(pg, monkeypatch
     login_thread, login_result = start_thread("login", login)
     assert gate.reached.wait(WAIT)
     reset_thread, reset_result = start_thread("reset", _reset(pg, reset))
-    assert still_blocked(reset_thread)      # FOR UPDATE waits for FOR SHARE
+    assert still_blocked(reset_thread)  # FOR UPDATE waits for FOR SHARE
     gate.release.set()
     join(login_thread)
     join(reset_thread)
@@ -770,6 +828,7 @@ def test_logins_refreshes_and_resets_together_never_deadlock(pg):
                     return job()
                 except expected as exc:
                     return exc
+
             return run
 
         threads = [start_thread(f"mix-{run}-{i}", wrap(job)) for i, job in enumerate(jobs)]
@@ -817,7 +876,7 @@ def test_deletion_waits_for_refresh_holding_the_lock(pg, monkeypatch):
             db.commit()
 
     deleter, deleted = start_thread("delete", delete_user)
-    assert still_blocked(deleter)          # waits for the refresh (user KEY SHARE, family lock)
+    assert still_blocked(deleter)  # waits for the refresh (user KEY SHARE, family lock)
     gate.release.set()
     join(refresher)
     join(deleter)
@@ -886,8 +945,7 @@ def test_pending_children_read_fresh_after_pause(pg, monkeypatch, case):
     if case == "window":
         _change_child(pg, preloaded.id, created_at=datetime.now(timezone.utc) - timedelta(seconds=200))
     else:
-        _change_child(pg, preloaded.id, state="superseded", superseded_at=datetime.now(timezone.utc),
-                      is_revoked=True)
+        _change_child(pg, preloaded.id, state="superseded", superseded_at=datetime.now(timezone.utc), is_revoked=True)
     gate.release.set()
     join(thread)
     session.close()
@@ -911,9 +969,12 @@ def test_pending_child_changed_while_waiting_for_lock_is_seen(pg, monkeypatch):
             return exc
 
     thread, result = start_thread("refresh", run)
-    assert still_blocked(thread)            # waiting for the family lock
-    holder.execute(update(RefreshToken).where(RefreshToken.id == preloaded.id)
-                   .values(created_at=datetime.now(timezone.utc) - timedelta(seconds=200)))
+    assert still_blocked(thread)  # waiting for the family lock
+    holder.execute(
+        update(RefreshToken)
+        .where(RefreshToken.id == preloaded.id)
+        .values(created_at=datetime.now(timezone.utc) - timedelta(seconds=200))
+    )
     holder.commit()
     holder.close()
     join(thread)

@@ -95,6 +95,7 @@ def assert_nothing_leaked(caplog, *values):
 
 # --- registration ------------------------------------------------------------
 
+
 def test_register_without_email_configuration(client, test_db, provider, not_configured, caplog):
     caplog.set_level(logging.WARNING)
     response = register(client, "noemail@example.com")
@@ -117,8 +118,11 @@ def test_register_sends_a_working_verification_link(client, test_db, provider, c
     assert payload["from"] == "FlexTech CareerOS <no-reply@mail.careeros.test>"
     assert payload["to"] == ["delivered@example.com"]
     token = token_from(payload)
-    stored = test_db.query(EmailVerificationToken).filter_by(
-        user_id=user(test_db, "delivered@example.com").id, token_hash=hash_verification_token(token)).one()
+    stored = (
+        test_db.query(EmailVerificationToken)
+        .filter_by(user_id=user(test_db, "delivered@example.com").id, token_hash=hash_verification_token(token))
+        .one()
+    )
     assert stored is not None
     assert token not in response.text and TEST_KEY not in response.text
     assert user(test_db, "delivered@example.com").is_verified is False  # only the link verifies
@@ -139,11 +143,15 @@ def test_register_when_resend_refuses_the_message(client, test_db, provider, con
     [failure] = email_failures(caplog)
     assert failure.levelno == logging.ERROR
     assert (failure.failure_reason, failure.provider_status_code, failure.error_type) == (
-        "provider_error", 403, "ResendError")
+        "provider_error",
+        403,
+        "ResendError",
+    )
     assert_nothing_leaked(caplog, "refused@example.com", "owner@example.com", "testing emails", TEST_KEY)
 
 
 # --- resend verification -------------------------------------------------------
+
 
 def test_resend_answers_the_same_whatever_happens(client, test_db, provider, monkeypatch):
     unknown = client.post("/api/v1/auth/resend-verification", json={"email": "nobody@example.com"})

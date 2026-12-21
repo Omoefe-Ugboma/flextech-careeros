@@ -62,8 +62,7 @@ QUERIES = {
         "ORDER BY 1"
     ),
     "public_schema": (
-        "SELECT pg_get_userbyid(n.nspowner), n.nspacl::text "
-        "FROM pg_namespace AS n WHERE n.nspname = 'public'"
+        "SELECT pg_get_userbyid(n.nspowner), n.nspacl::text FROM pg_namespace AS n WHERE n.nspname = 'public'"
     ),
     "public_acl": (
         "SELECT CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END, "
@@ -103,28 +102,29 @@ QUERIES = {
           AND NOT EXISTS (SELECT 1 FROM pg_class c WHERE c.oid = deps.owner_rel
                           AND c.relnamespace = 'public'::regnamespace)
         ORDER BY 1, 2""",
-    "vector": (
-        "SELECT default_version, installed_version FROM pg_available_extensions "
-        "WHERE name = 'vector'"
-    ),
+    "vector": ("SELECT default_version, installed_version FROM pg_available_extensions WHERE name = 'vector'"),
 }
 CATALOGUE_STATEMENTS = frozenset(QUERIES.values())
 
 # Phase 3.8 guard objects that every rebuild at head must contain.
-GUARD_FUNCTIONS = frozenset({
-    "guard_job_application_approvals",
-    "guard_job_application_events",
-    "refuse_audit_truncate",
-    "refuse_audit_change",  # Phase 4: audit_events
-})
-GUARD_TRIGGERS = frozenset({
-    ("guard_job_application_approvals", "job_application_approvals"),
-    ("guard_job_application_events", "job_application_events"),
-    ("guard_truncate_job_application_approvals", "job_application_approvals"),
-    ("guard_truncate_job_application_events", "job_application_events"),
-    ("guard_audit_events", "audit_events"),
-    ("guard_truncate_audit_events", "audit_events"),
-})
+GUARD_FUNCTIONS = frozenset(
+    {
+        "guard_job_application_approvals",
+        "guard_job_application_events",
+        "refuse_audit_truncate",
+        "refuse_audit_change",  # Phase 4: audit_events
+    }
+)
+GUARD_TRIGGERS = frozenset(
+    {
+        ("guard_job_application_approvals", "job_application_approvals"),
+        ("guard_job_application_events", "job_application_events"),
+        ("guard_truncate_job_application_approvals", "job_application_approvals"),
+        ("guard_truncate_job_application_events", "job_application_events"),
+        ("guard_audit_events", "audit_events"),
+        ("guard_truncate_audit_events", "audit_events"),
+    }
+)
 
 # Read after the rebuild only.
 VERIFY_QUERIES = {
@@ -153,15 +153,15 @@ class CleanupVerificationFailed(RuntimeError):
 @dataclass(frozen=True)
 class Inventory:
     database: str
-    extensions: tuple[tuple[str, str, str], ...]          # (name, version, schema)
+    extensions: tuple[tuple[str, str, str], ...]  # (name, version, schema)
     public_owner: str | None
-    public_acl: str | None                                # aclitem[] as text; None = default
+    public_acl: str | None  # aclitem[] as text; None = default
     public_acl_entries: tuple[tuple[str, str, bool], ...]  # (grantee, privilege, grantable)
     settings: tuple[tuple[str, str], ...]
     default_privileges: tuple[tuple[str, str | None, str, str], ...]  # (role, schema, type, acl)
     schemas: tuple[str, ...]
     external_dependencies: tuple[tuple[str, str, str], ...]  # (type, identity, deptype)
-    vector: tuple[str | None, str | None] | None              # (default, installed)
+    vector: tuple[str | None, str | None] | None  # (default, installed)
 
 
 def read_inventory(connection) -> Inventory:
@@ -207,9 +207,7 @@ def check_prerequisites(inventory: Inventory) -> list[str]:
         if schema not in ALLOWED_SCHEMAS and not TEMPORARY_SCHEMA.match(schema):
             refusals.append(f"unexpected schema {schema!r} exists")
     for object_type, identity, deptype in inventory.external_dependencies:
-        refusals.append(
-            f"{object_type} {identity!r} outside schema public depends on it (dependency type {deptype!r})"
-        )
+        refusals.append(f"{object_type} {identity!r} outside schema public depends on it (dependency type {deptype!r})")
     return refusals
 
 

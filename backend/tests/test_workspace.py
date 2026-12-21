@@ -6,17 +6,23 @@ from app.models.organization_membership import OrganizationMembership
 URL = "/api/v1/me/workspace"
 
 
-def add_membership(test_db, user, *, name, role="company_admin", status="active",
-                   verified=True, active=True):
+def add_membership(test_db, user, *, name, role="company_admin", status="active", verified=True, active=True):
     organization = Organization(
-        name=name, company_email=f"{name.lower().replace(' ', '-')}@example.com",
-        is_verified=verified, is_active=active,
+        name=name,
+        company_email=f"{name.lower().replace(' ', '-')}@example.com",
+        is_verified=verified,
+        is_active=active,
     )
     test_db.add(organization)
     test_db.flush()
-    test_db.add(OrganizationMembership(
-        user_id=user.id, organization_id=organization.id, role=role, membership_status=status,
-    ))
+    test_db.add(
+        OrganizationMembership(
+            user_id=user.id,
+            organization_id=organization.id,
+            role=role,
+            membership_status=status,
+        )
+    )
     test_db.commit()
     return organization
 
@@ -56,7 +62,9 @@ def test_manage_flag_agrees_with_job_endpoint_access(client, authenticated_clien
     flags = {o["id"]: o["can_manage_jobs"] for o in client.get(URL, headers=headers).json()["organizations"]}
     for org, expected in ((allowed, True), (blocked, False)):
         status = client.get(
-            "/api/v1/job-descriptions", params={"organization_id": org.id}, headers=headers,
+            "/api/v1/job-descriptions",
+            params={"organization_id": org.id},
+            headers=headers,
         ).status_code
         assert flags[org.id] is expected
         assert (status == 200) is expected

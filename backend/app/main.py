@@ -42,9 +42,7 @@ async def lifespan(app: FastAPI):
     worker = None
 
     if settings.PROCESSING_RECOVERY_ENABLED:
-        worker = RecoveryWorker(
-            interval_seconds=settings.PROCESSING_RECOVERY_INTERVAL_SECONDS
-        )
+        worker = RecoveryWorker(interval_seconds=settings.PROCESSING_RECOVERY_INTERVAL_SECONDS)
         worker.start()
 
     try:
@@ -118,6 +116,7 @@ app.include_router(organization_members_router)
 app.include_router(invitations_router)
 app.include_router(organization_insights_router)
 app.include_router(assistant_router)
+
 
 @app.get("/")
 def root():

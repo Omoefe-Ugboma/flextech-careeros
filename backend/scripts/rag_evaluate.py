@@ -26,11 +26,19 @@ CV = {
     "professional_headline": "Backend engineer",
     "professional_summary": "Builds reliable Python services for fintech teams.",
     "skills": ["Python", "FastAPI", "PostgreSQL", "Docker"],
-    "work_experience": [{
-        "job_title": "Software Engineer", "company": "Northwind", "start_date": "2021", "end_date": "2024",
-        "responsibilities": ["Built FastAPI services for card payments", "Ran PostgreSQL schema migrations",
-                             "Mentored two junior developers"],
-    }],
+    "work_experience": [
+        {
+            "job_title": "Software Engineer",
+            "company": "Northwind",
+            "start_date": "2021",
+            "end_date": "2024",
+            "responsibilities": [
+                "Built FastAPI services for card payments",
+                "Ran PostgreSQL schema migrations",
+                "Mentored two junior developers",
+            ],
+        }
+    ],
     "education": [{"qualification": "BSc", "field_of_study": "Computer Science", "institution": "Example University"}],
     "certifications": [{"name": "AWS Certified Developer", "issuing_organization": "Amazon Web Services"}],
     "projects": [{"name": "Ledger", "description": "Double-entry bookkeeping library", "technologies": ["Python"]}],
@@ -84,12 +92,25 @@ def seed(db):
     candidate = Candidate(user_id=user.id, full_name="Eval", email=user.email)
     db.add(candidate)
     db.flush()
-    cv = CVDocument(candidate_id=candidate.id, is_active=True, original_filename="cv.pdf", stored_filename="cv.pdf",
-                    file_path="storage/cv.pdf", file_type="pdf", file_size=1, processing_status="processed",
-                    review_status="approved", approved_data=CV)
-    job = JobDescription(job_title="Backend Developer", original_description="Python services on cloud platforms. " * 3,
-                         processing_status="processed", visibility_status="published",
-                         extracted_data={k: [r for r, _ in v] for k, v in REQUIREMENTS.items()} | {"responsibilities": []})
+    cv = CVDocument(
+        candidate_id=candidate.id,
+        is_active=True,
+        original_filename="cv.pdf",
+        stored_filename="cv.pdf",
+        file_path="storage/cv.pdf",
+        file_type="pdf",
+        file_size=1,
+        processing_status="processed",
+        review_status="approved",
+        approved_data=CV,
+    )
+    job = JobDescription(
+        job_title="Backend Developer",
+        original_description="Python services on cloud platforms. " * 3,
+        processing_status="processed",
+        visibility_status="published",
+        extracted_data={k: [r for r, _ in v] for k, v in REQUIREMENTS.items()} | {"responsibilities": []},
+    )
     db.add_all([cv, job])
     db.commit()
     return user, candidate, cv, job
@@ -130,7 +151,9 @@ def evaluate(live: bool, answers: bool) -> dict:
         "retrieval_mrr": round(sum(reciprocal) / len(reciprocal), 3),
         "unanswerable_with_no_retrieval": round(sum(refused) / len(refused), 3),
         "evidence_accuracy": round(sum(correct) / len(correct), 3),
-        "evidence_errors": [item.requirement for item, ok in zip(evidence.requirements, correct, strict=True) if not ok],
+        "evidence_errors": [
+            item.requirement for item, ok in zip(evidence.requirements, correct, strict=True) if not ok
+        ],
     }
 
     if answers:
@@ -144,7 +167,8 @@ def evaluate(live: bool, answers: bool) -> dict:
             # Every citation is a stored item of this candidate's CV.
             valid.append(all((s.reference, s.text) in stored for s in result.sources))
             (declined if expected is None else grounded).append(
-                (not result.grounded) if expected is None else result.grounded)
+                (not result.grounded) if expected is None else result.grounded
+            )
         report |= {
             "answers_grounded_when_answerable": round(sum(grounded) / len(grounded), 3),
             "answers_declined_when_unanswerable": round(sum(declined) / len(declined), 3),

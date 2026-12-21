@@ -54,8 +54,9 @@ def four_points():
             point("Uses Python daily.", "required_skills[0]", "skills[0]", "Python"),
             point("Builds services with FastAPI.", "required_skills[1]", "skills[1]", "FastAPI"),
             point("Studied computer science.", "qualifications[0]", "education[0]", "Computer Science"),
-            point("Has built APIs.", "responsibilities[0]",
-                  "work_experience[0].responsibilities[0]", "Built REST APIs"),
+            point(
+                "Has built APIs.", "responsibilities[0]", "work_experience[0].responsibilities[0]", "Built REST APIs"
+            ),
         ],
     )
 
@@ -76,8 +77,7 @@ def edit(client, headers, application_id, version, cover_letter=LETTER, ids=("fp
     return client.put(
         f"{ENDPOINT}/{application_id}/content",
         headers=headers,
-        json={"content_version": version, "cover_letter": cover_letter,
-              "fit_point_ids": list(ids), **extra},
+        json={"content_version": version, "cover_letter": cover_letter, "fit_point_ids": list(ids), **extra},
     )
 
 
@@ -120,9 +120,11 @@ def snapshot_of(db, application_id):
 # Access
 # ---------------------------------------------------------------------
 
+
 def test_edit_requires_authentication(client):
-    response = client.put(f"{ENDPOINT}/1/content",
-                          json={"content_version": 1, "cover_letter": "x", "fit_point_ids": []})
+    response = client.put(
+        f"{ENDPOINT}/1/content", json={"content_version": 1, "cover_letter": "x", "fit_point_ids": []}
+    )
     assert response.status_code == 401
 
 
@@ -162,6 +164,7 @@ def test_other_users_application_is_not_found(client, test_db, generated, authen
 # Request validation (schema)
 # ---------------------------------------------------------------------
 
+
 @pytest.mark.parametrize(
     "body",
     [
@@ -177,8 +180,7 @@ def test_other_users_application_is_not_found(client, test_db, generated, authen
         {"content_version": 1, "cover_letter": LETTER, "fit_point_ids": [""]},
         {"content_version": 1, "cover_letter": LETTER, "fit_point_ids": ["x" * 21]},
         {"content_version": 1, "cover_letter": LETTER, "fit_point_ids": [None]},
-        {"content_version": 1, "cover_letter": LETTER,
-         "fit_point_ids": ["fp1", "fp2", "fp3", "fp4", "fp5", "fp6"]},
+        {"content_version": 1, "cover_letter": LETTER, "fit_point_ids": ["fp1", "fp2", "fp3", "fp4", "fp5", "fp6"]},
     ],
 )
 def test_malformed_requests_are_rejected(client, test_db, generated, body):
@@ -196,6 +198,7 @@ def test_malformed_requests_are_rejected(client, test_db, generated, body):
 # Successful edits
 # ---------------------------------------------------------------------
 
+
 def test_cover_letter_edit(client, test_db, generated, fake_ai):
     application_id, headers, first = generated
 
@@ -203,8 +206,7 @@ def test_cover_letter_edit(client, test_db, generated, fake_ai):
 
     assert response.status_code == 200
     body = response.json()
-    assert body["content"] == {"cover_letter": "Dear team, a new letter.",
-                               "fit_points": first["content"]["fit_points"]}
+    assert body["content"] == {"cover_letter": "Dear team, a new letter.", "fit_points": first["content"]["fit_points"]}
     assert body["content_version"] == 2
     assert body["content_hash"] == canonical_hash(body["content"])
     assert body["status"] == "draft"
@@ -274,12 +276,25 @@ def test_removing_every_fit_point(client, generated):
 
 def test_client_supplied_fit_point_content_is_ignored(client, generated):
     application_id, headers, first = generated
-    invented = [{"id": "fp1", "text": "Led a team of 50.",
-                 "requirement": {"id": "required_skills[0]", "text": "Leadership"},
-                 "evidence": [{"source_id": "skills[0]", "quote": "Rust"}]}]
+    invented = [
+        {
+            "id": "fp1",
+            "text": "Led a team of 50.",
+            "requirement": {"id": "required_skills[0]", "text": "Leadership"},
+            "evidence": [{"source_id": "skills[0]", "quote": "Rust"}],
+        }
+    ]
 
-    body = edit(client, headers, application_id, 1, cover_letter="New letter.",
-                ids=["fp1"], fit_points=invented, content={"fit_points": invented}).json()
+    body = edit(
+        client,
+        headers,
+        application_id,
+        1,
+        cover_letter="New letter.",
+        ids=["fp1"],
+        fit_points=invented,
+        content={"fit_points": invented},
+    ).json()
 
     assert body["content"]["fit_points"] == [first["content"]["fit_points"][0]]
     assert "Led a team of 50" not in json.dumps(body)
@@ -325,6 +340,7 @@ def test_generation_after_an_edit_uses_the_new_version(client, test_db, generate
 # Unchanged save
 # ---------------------------------------------------------------------
 
+
 def test_unchanged_save_changes_nothing_and_keeps_the_approval(client, test_db, job_seeker, generated):
     user, *_ = job_seeker
     application_id, headers, first = generated
@@ -332,8 +348,9 @@ def test_unchanged_save_changes_nothing_and_keeps_the_approval(client, test_db, 
     before = snapshot_of(test_db, application_id)
 
     # Surrounding whitespace is ignored, and the order of the IDs too.
-    response = edit(client, headers, application_id, 1, cover_letter=f"\n {LETTER} \n",
-                    ids=["fp4", "fp3", "fp2", "fp1"])
+    response = edit(
+        client, headers, application_id, 1, cover_letter=f"\n {LETTER} \n", ids=["fp4", "fp3", "fp2", "fp1"]
+    )
 
     assert response.status_code == 200
     body = response.json()
@@ -347,6 +364,7 @@ def test_unchanged_save_changes_nothing_and_keeps_the_approval(client, test_db, 
 # ---------------------------------------------------------------------
 # Refusals that change nothing
 # ---------------------------------------------------------------------
+
 
 def assert_refused(response, test_db, application_id, before, status_code, code):
     assert response.status_code == status_code
@@ -458,12 +476,17 @@ def test_first_generation_failed_so_nothing_to_edit(client, test_db, application
 # Approvals
 # ---------------------------------------------------------------------
 
+
 def test_edit_invalidates_the_current_approval_and_keeps_the_record(client, test_db, job_seeker, generated):
     user, *_ = job_seeker
     application_id, headers, first = generated
     approval = approve_current(test_db, application_id, user.id)
-    record_before = (approval.content_version, copy.deepcopy(approval.approved_content),
-                     approval.content_hash, approval.approved_at)
+    record_before = (
+        approval.content_version,
+        copy.deepcopy(approval.approved_content),
+        approval.content_hash,
+        approval.approved_at,
+    )
 
     body = edit(client, headers, application_id, 1, ids=["fp1"]).json()
 
@@ -472,8 +495,7 @@ def test_edit_invalidates_the_current_approval_and_keeps_the_record(client, test
     assert body["content_version"] == 2
 
     stored = test_db.get(JobApplicationApproval, approval.id)
-    assert (stored.content_version, stored.approved_content, stored.content_hash,
-            stored.approved_at) == record_before
+    assert (stored.content_version, stored.approved_content, stored.content_hash, stored.approved_at) == record_before
     assert stored.approved_content == first["content"]  # still the approved version
 
     events = events_for(test_db, application_id)
@@ -496,9 +518,7 @@ def test_approval_history_is_kept_across_edits(client, test_db, job_seeker, gene
 
     history = client.get(f"{ENDPOINT}/{application_id}/history", headers=headers).json()
 
-    assert [(a["id"], a["content_version"]) for a in history["approvals"]] == [
-        (first.id, 1), (second.id, 2)
-    ]
+    assert [(a["id"], a["content_version"]) for a in history["approvals"]] == [(first.id, 1), (second.id, 2)]
     assert history["approvals"][0]["approved_content"]["cover_letter"] == LETTER
     assert history["approvals"][1]["approved_content"]["cover_letter"] == "Second letter."
     assert [e["event_type"] for e in history["events"]].count("approval_invalidated") == 2
@@ -507,6 +527,7 @@ def test_approval_history_is_kept_across_edits(client, test_db, job_seeker, gene
 # ---------------------------------------------------------------------
 # Re-validation of the stored fit points
 # ---------------------------------------------------------------------
+
 
 def tamper(db, application_id, change):
     application = state(db, application_id)
@@ -530,12 +551,20 @@ def tamper(db, application_id, change):
         (lambda p: p.update(text="x" * 501), "statement"),
         (lambda p: p.update(text=""), "statement"),
     ],
-    ids=["quote", "source", "fragment", "no-evidence", "evidence-int", "requirement-text",
-         "requirement-id", "statement-email", "statement-long", "statement-empty"],
+    ids=[
+        "quote",
+        "source",
+        "fragment",
+        "no-evidence",
+        "evidence-int",
+        "requirement-text",
+        "requirement-id",
+        "statement-email",
+        "statement-long",
+        "statement-empty",
+    ],
 )
-def test_kept_fit_point_that_fails_the_checks_is_refused(
-    client, test_db, generated, log_capture, change, problem
-):
+def test_kept_fit_point_that_fails_the_checks_is_refused(client, test_db, generated, log_capture, change, problem):
     application_id, headers, _ = generated
     tamper(test_db, application_id, change)
     before = snapshot_of(test_db, application_id)
@@ -609,6 +638,7 @@ def test_malformed_snapshot_is_refused(client, test_db, generated):
 # ---------------------------------------------------------------------
 # Privacy: no content in logs, events or error responses
 # ---------------------------------------------------------------------
+
 
 def test_edited_content_is_never_logged_or_put_in_events(client, test_db, generated, log_capture):
     application_id, headers, _ = generated

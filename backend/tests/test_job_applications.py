@@ -137,9 +137,7 @@ def job_seeker(test_db, authenticated_client):
 
 
 def create(client, headers, job_id, **extra):
-    return client.post(
-        ENDPOINT, headers=headers, json={"job_description_id": job_id, **extra}
-    )
+    return client.post(ENDPOINT, headers=headers, json={"job_description_id": job_id, **extra})
 
 
 def events_for(db, application_id):
@@ -191,9 +189,7 @@ def test_requires_verified_email(client, test_db, job_seeker, method, url, body)
     response = client.request(method, url, headers=headers, json=body)
 
     assert response.status_code == 403
-    assert response.json()["detail"] == (
-        "Please verify your email address before continuing."
-    )
+    assert response.json()["detail"] == ("Please verify your email address before continuing.")
     assert test_db.scalar(select(JobApplication).where(JobApplication.id == 1)).status == "draft"
 
 
@@ -221,6 +217,7 @@ def test_other_users_application_is_not_found(client, test_db, job_seeker, authe
 # Create
 # ---------------------------------------------------------------------
 
+
 def test_create_saves_draft_with_snapshots(client, test_db, job_seeker):
     user, headers, candidate, cv, job = job_seeker
 
@@ -245,8 +242,7 @@ def test_create_saves_draft_with_snapshots(client, test_db, job_seeker):
     }
 
     # Internal data is never returned.
-    for hidden in ("cv_snapshot", "job_snapshot", "processing_token",
-                   "processing_attempts", "candidate_id"):
+    for hidden in ("cv_snapshot", "job_snapshot", "processing_token", "processing_attempts", "candidate_id"):
         assert hidden not in body
 
     application = test_db.get(JobApplication, body["id"])
@@ -280,9 +276,7 @@ def test_create_saves_draft_with_snapshots(client, test_db, job_seeker):
     assert application.job_snapshot_hash == canonical_hash(application.job_snapshot)
 
     [event] = events_for(test_db, application.id)
-    assert (event.event_type, event.previous_status, event.new_status) == (
-        "created", None, "draft"
-    )
+    assert (event.event_type, event.previous_status, event.new_status) == ("created", None, "draft")
     assert event.actor_user_id == user.id
     assert event.application_id_snapshot == application.id
     assert event.details == {"cv_document_id": cv.id, "job_description_id": job.id}
@@ -322,7 +316,8 @@ def test_snapshot_leaves_out_every_employment_location(client, test_db, authenti
         {"job_title", "company", "start_date", "end_date", "responsibilities"}
     ] * 2
     assert [entry["company"] for entry in snapshot["work_experience"]] == [
-        "Example Ltd", "Sample Co",
+        "Example Ltd",
+        "Sample Co",
     ]
     for private in ("Curepipe", "Port Louis", "alex.sample@example.com", "+230 5555 0000"):
         assert private not in str(snapshot)
@@ -348,10 +343,8 @@ def test_create_does_not_call_ai_or_change_cv_and_job(client, test_db, job_seeke
     test_db.expire_all()
     cv_after = test_db.get(CVDocument, cv.id)
     job_after = test_db.get(JobDescription, job.id)
-    assert (cv_after.approved_data, cv_after.review_status,
-            cv_after.processing_status, cv_after.is_active) == cv_before
-    assert (job_after.original_description, job_after.extracted_data,
-            job_after.visibility_status) == job_before
+    assert (cv_after.approved_data, cv_after.review_status, cv_after.processing_status, cv_after.is_active) == cv_before
+    assert (job_after.original_description, job_after.extracted_data, job_after.visibility_status) == job_before
 
 
 def test_create_ignores_client_supplied_candidate_and_cv(client, test_db, job_seeker, authenticated_client):
@@ -362,8 +355,11 @@ def test_create_ignores_client_supplied_candidate_and_cv(client, test_db, job_se
     other_cv = make_cv(test_db, other_candidate)
 
     response = create(
-        client, headers, job.id,
-        candidate_id=other_candidate.id, cv_document_id=other_cv.id,
+        client,
+        headers,
+        job.id,
+        candidate_id=other_candidate.id,
+        cv_document_id=other_cv.id,
     )
 
     assert response.status_code == 201
@@ -389,9 +385,7 @@ def test_create_requires_an_active_cv(client, test_db, authenticated_client):
     response = create(client, headers, job.id)
 
     assert response.status_code == 409
-    assert response.json()["detail"] == (
-        "Activate an approved CV before preparing an application."
-    )
+    assert response.json()["detail"] == ("Activate an approved CV before preparing an application.")
 
 
 @pytest.mark.parametrize(
@@ -403,9 +397,7 @@ def test_create_requires_an_active_cv(client, test_db, authenticated_client):
         {"approved_data": {}},
     ],
 )
-def test_create_requires_the_active_cv_to_be_approved_and_processed(
-    client, test_db, authenticated_client, cv_fields
-):
+def test_create_requires_the_active_cv_to_be_approved_and_processed(client, test_db, authenticated_client, cv_fields):
     user, headers = authenticated_client()
     make_cv(test_db, make_candidate(test_db, user.id), **cv_fields)
     job = make_job(test_db)
@@ -495,9 +487,13 @@ def test_database_index_rejects_a_second_active_application(test_db, job_seeker)
 
     def row(status):
         return JobApplication(
-            candidate_id=candidate.id, cv_document_id=cv.id,
-            job_description_id=job.id, status=status,
-            cv_snapshot={}, job_snapshot={}, job_snapshot_hash="0" * 64,
+            candidate_id=candidate.id,
+            cv_document_id=cv.id,
+            job_description_id=job.id,
+            status=status,
+            cv_snapshot={},
+            job_snapshot={},
+            job_snapshot_hash="0" * 64,
         )
 
     # Withdrawn rows are outside the index: any number may exist.
@@ -530,9 +526,7 @@ def make_precheck_miss(monkeypatch):
     monkeypatch.setattr(service, "select", select_with_missing_precheck)
 
 
-def test_index_violation_after_missed_precheck_is_reported_as_existing(
-    client, test_db, job_seeker, monkeypatch
-):
+def test_index_violation_after_missed_precheck_is_reported_as_existing(client, test_db, job_seeker, monkeypatch):
     _, headers, _, _, job = job_seeker
     first = create(client, headers, job.id)
     assert first.status_code == 201
@@ -564,9 +558,7 @@ def test_index_violation_after_missed_precheck_is_reported_as_existing(
     assert (event.event_type, event.application_id) == ("created", application.id)
 
 
-def test_failed_event_write_rolls_back_the_application(
-    client, test_db, job_seeker, monkeypatch, log_capture
-):
+def test_failed_event_write_rolls_back_the_application(client, test_db, job_seeker, monkeypatch, log_capture):
     _, headers, _, _, job = job_seeker
 
     def failing_record_event(*args, **kwargs):
@@ -626,6 +618,7 @@ def test_failed_save_logs_no_cv_content(client, test_db, job_seeker, monkeypatch
 # Read
 # ---------------------------------------------------------------------
 
+
 def test_list_returns_own_applications_newest_first_with_paging(client, test_db, job_seeker):
     _, headers, _, _, job = job_seeker
     jobs = [job, make_job(test_db, title="Second"), make_job(test_db, title="Third")]
@@ -636,8 +629,15 @@ def test_list_returns_own_applications_newest_first_with_paging(client, test_db,
     assert [item["id"] for item in listed] == list(reversed(ids))
     assert listed[0]["job"]["job_title"] == "Third"
     assert set(listed[0]) == {
-        "id", "job_description_id", "status", "processing_status", "job",
-        "current_approval", "withdrawn_at", "created_at", "updated_at",
+        "id",
+        "job_description_id",
+        "status",
+        "processing_status",
+        "job",
+        "current_approval",
+        "withdrawn_at",
+        "created_at",
+        "updated_at",
     }
 
     page = client.get(ENDPOINT, headers=headers, params={"skip": 1, "limit": 1}).json()
@@ -660,9 +660,7 @@ def test_detail_reports_job_changed_after_preparation(client, test_db, job_seeke
     _, headers, _, _, job = job_seeker
     application_id = create(client, headers, job.id).json()["id"]
 
-    assert client.get(f"{ENDPOINT}/{application_id}", headers=headers).json()[
-        "job_changed_since_preparation"
-    ] is False
+    assert client.get(f"{ENDPOINT}/{application_id}", headers=headers).json()["job_changed_since_preparation"] is False
 
     job.original_description = "We now need a Go developer for platform services."
     test_db.commit()
@@ -671,9 +669,10 @@ def test_detail_reports_job_changed_after_preparation(client, test_db, job_seeke
     assert body["job_changed_since_preparation"] is True
     # The snapshot, and what the candidate sees, are unchanged.
     assert body["job"]["job_title"] == "Python Backend Developer"
-    assert test_db.get(JobApplication, application_id).job_snapshot[
-        "original_description"
-    ] == "We need a Python developer to build FastAPI services."
+    assert (
+        test_db.get(JobApplication, application_id).job_snapshot["original_description"]
+        == "We need a Python developer to build FastAPI services."
+    )
 
 
 def test_unknown_application_is_not_found(client, job_seeker):
@@ -685,6 +684,7 @@ def test_unknown_application_is_not_found(client, job_seeker):
 # ---------------------------------------------------------------------
 # Withdraw
 # ---------------------------------------------------------------------
+
 
 def test_withdraw_records_status_and_event(client, test_db, job_seeker):
     user, headers, _, _, job = job_seeker
@@ -700,7 +700,9 @@ def test_withdraw_records_status_and_event(client, test_db, job_seeker):
     created, withdrawn = events_for(test_db, application_id)
     assert created.event_type == "created"
     assert (withdrawn.event_type, withdrawn.previous_status, withdrawn.new_status) == (
-        "withdrawn", "draft", "withdrawn"
+        "withdrawn",
+        "draft",
+        "withdrawn",
     )
     assert withdrawn.actor_user_id == user.id
 
@@ -762,9 +764,7 @@ def test_withdraw_invalidates_current_approval_and_keeps_the_record(client, test
     approval = add_approval(test_db, application, user.id)
     approved_before = (approval.approved_content, approval.content_hash, approval.approved_at)
 
-    assert client.get(f"{ENDPOINT}/{application_id}", headers=headers).json()[
-        "current_approval"
-    ]["id"] == approval.id
+    assert client.get(f"{ENDPOINT}/{application_id}", headers=headers).json()["current_approval"]["id"] == approval.id
 
     response = client.post(f"{ENDPOINT}/{application_id}/withdraw", headers=headers)
 
@@ -781,7 +781,9 @@ def test_withdraw_invalidates_current_approval_and_keeps_the_record(client, test
     assert event_types == ["created", "approval_invalidated", "withdrawn"]
     invalidated = events_for(test_db, application_id)[1]
     assert invalidated.details == {
-        "approval_id": approval.id, "reason": "withdrawn", "content_version": 1,
+        "approval_id": approval.id,
+        "reason": "withdrawn",
+        "content_version": 1,
     }
     assert (invalidated.previous_status, invalidated.new_status) == ("approved", "withdrawn")
 
@@ -789,6 +791,7 @@ def test_withdraw_invalidates_current_approval_and_keeps_the_record(client, test
 # ---------------------------------------------------------------------
 # History
 # ---------------------------------------------------------------------
+
 
 def test_history_lists_approvals_and_events_in_order(client, test_db, job_seeker):
     user, headers, _, _, job = job_seeker
@@ -803,10 +806,17 @@ def test_history_lists_approvals_and_events_in_order(client, test_db, job_seeker
     assert [a["id"] for a in body["approvals"]] == [approval.id]
     assert body["approvals"][0]["approved_content"] == approval.approved_content
     assert [e["event_type"] for e in body["events"]] == [
-        "created", "approval_invalidated", "withdrawn",
+        "created",
+        "approval_invalidated",
+        "withdrawn",
     ]
     assert set(body["events"][0]) == {
-        "id", "event_type", "previous_status", "new_status", "details", "occurred_at",
+        "id",
+        "event_type",
+        "previous_status",
+        "new_status",
+        "details",
+        "occurred_at",
     }
 
 

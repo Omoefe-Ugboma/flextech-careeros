@@ -23,11 +23,7 @@ def calculate_match_score(match_results: dict[str, Any]) -> dict[str, Any]:
     assessed_weight = 0.0
 
     # 1. Assess required skills.
-    skill_coverage = (
-        match_results.get("skills", {})
-        .get("required_skills", {})
-        .get("required_skill_coverage")
-    )
+    skill_coverage = match_results.get("skills", {}).get("required_skills", {}).get("required_skill_coverage")
 
     if skill_coverage is None:
         criteria["skills"] = {
@@ -47,10 +43,7 @@ def calculate_match_score(match_results: dict[str, Any]) -> dict[str, Any]:
         if not 0 <= skill_coverage <= 100:
             raise ValueError("Skill coverage must be between 0 and 100.")
 
-
-        weighted_score = (
-            skill_coverage * MATCH_WEIGHTS["skills"] / 100
-        )
+        weighted_score = skill_coverage * MATCH_WEIGHTS["skills"] / 100
 
         criteria["skills"] = {
             "weight": MATCH_WEIGHTS["skills"],
@@ -63,10 +56,7 @@ def calculate_match_score(match_results: dict[str, Any]) -> dict[str, Any]:
         assessed_weight += MATCH_WEIGHTS["skills"]
 
     # 2. Assess academic qualifications.
-    qualification_status = (
-        match_results.get("qualifications", {})
-        .get("status", "unknown")
-    )
+    qualification_status = match_results.get("qualifications", {}).get("status", "unknown")
 
     if qualification_status not in {
         "met",
@@ -79,9 +69,7 @@ def calculate_match_score(match_results: dict[str, Any]) -> dict[str, Any]:
     if qualification_status in {"met", "not_met"}:
         assessment = 100.0 if qualification_status == "met" else 0.0
 
-        weighted_score = (
-            assessment * MATCH_WEIGHTS["qualifications"] / 100
-        )
+        weighted_score = assessment * MATCH_WEIGHTS["qualifications"] / 100
 
         criteria["qualifications"] = {
             "weight": MATCH_WEIGHTS["qualifications"],
@@ -102,10 +90,7 @@ def calculate_match_score(match_results: dict[str, Any]) -> dict[str, Any]:
         }
 
     # 3. Assess professional experience.
-    experience_status = (
-        match_results.get("experience", {})
-        .get("status", "unknown")
-    )
+    experience_status = match_results.get("experience", {}).get("status", "unknown")
 
     if experience_status not in {
         "met",
@@ -118,9 +103,7 @@ def calculate_match_score(match_results: dict[str, Any]) -> dict[str, Any]:
     if experience_status in {"met", "not_met"}:
         assessment = 100.0 if experience_status == "met" else 0.0
 
-        weighted_score = (
-            assessment * MATCH_WEIGHTS["experience"] / 100
-        )
+        weighted_score = assessment * MATCH_WEIGHTS["experience"] / 100
 
         criteria["experience"] = {
             "weight": MATCH_WEIGHTS["experience"],

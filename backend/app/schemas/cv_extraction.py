@@ -63,12 +63,8 @@ class CVExtraction(BaseModel):
 
     education: list[EducationEntry] = Field(default_factory=list)
 
-    work_experience: list[WorkExperienceEntry] = Field(
-        default_factory=list
-    )
+    work_experience: list[WorkExperienceEntry] = Field(default_factory=list)
 
     projects: list[ProjectEntry] = Field(default_factory=list)
 
-    certifications: list[CertificationEntry] = Field(
-        default_factory=list
-    )
+    certifications: list[CertificationEntry] = Field(default_factory=list)

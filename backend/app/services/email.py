@@ -3,27 +3,25 @@ from urllib.parse import urlencode
 import resend
 from app.core.config import settings
 
+
 class EmailDeliveryError(Exception):
     """Raised when an email cannot be delivered."""
+
 
 class EmailNotConfiguredError(EmailDeliveryError):
     """Raised when email delivery is disabled (RESEND_API_KEY not set)."""
 
+
 def build_verification_url(token: str) -> str:
     query = urlencode({"token": token})
 
-    return (
-        f"{settings.FRONTEND_URL.rstrip('/')}"
-        f"/verify-email?{query}"
-    )
+    return f"{settings.FRONTEND_URL.rstrip('/')}/verify-email?{query}"
+
 
 def build_password_reset_url(token: str) -> str:
     query = urlencode({"token": token})
 
-    return (
-        f"{settings.FRONTEND_URL.rstrip('/')}"
-        f"/reset-password?{query}"
-    )
+    return f"{settings.FRONTEND_URL.rstrip('/')}/reset-password?{query}"
 
 
 def send_password_reset_email(
@@ -48,6 +46,7 @@ def send_password_reset_email(
         html_content=html_content,
     )
 
+
 def send_verification_email(
     recipient: str,
     recipient_name: str,
@@ -57,9 +56,7 @@ def send_verification_email(
         verification_email_template,
     )
 
-    verification_url = build_verification_url(
-        verification_token
-    )
+    verification_url = build_verification_url(verification_token)
 
     html_content = verification_email_template(
         recipient_name=recipient_name,
@@ -71,6 +68,7 @@ def send_verification_email(
         subject="Verify your FlexTech CareerOS account",
         html_content=html_content,
     )
+
 
 def send_registration_notice_email(
     recipient: str,
@@ -132,9 +130,7 @@ def send_email(
     html_content: str,
 ) -> None:
     if not settings.RESEND_API_KEY:
-        raise EmailNotConfiguredError(
-            "Email delivery is not configured."
-        )
+        raise EmailNotConfiguredError("Email delivery is not configured.")
 
     try:
         resend.api_key = settings.RESEND_API_KEY
@@ -149,9 +145,7 @@ def send_email(
         )
 
     except Exception as exc:
-        raise EmailDeliveryError(
-            "The email provider could not send the message."
-        ) from exc
+        raise EmailDeliveryError("The email provider could not send the message.") from exc
 
 
 def log_email_delivery_failure(
@@ -190,16 +184,10 @@ def log_email_delivery_failure(
 
     status_code = getattr(cause, "code", None)
 
-    if isinstance(status_code, int) or (
-        isinstance(status_code, str) and status_code.isdigit()
-    ):
+    if isinstance(status_code, int) or (isinstance(status_code, str) and status_code.isdigit()):
         fields["provider_status_code"] = int(status_code)
 
-    level = (
-        logging.WARNING
-        if reason == "email_not_configured"
-        else logging.ERROR
-    )
+    level = logging.WARNING if reason == "email_not_configured" else logging.ERROR
 
     logger.log(level, "Email delivery failed", extra=fields)
 

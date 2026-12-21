@@ -78,9 +78,7 @@ def run_job_description_extraction(
 
     check_cancelled()
 
-    if not write_if_owner(
-        db, JobDescription, job_description_id, token, release=True, **result
-    ):
+    if not write_if_owner(db, JobDescription, job_description_id, token, release=True, **result):
         log_stale_result(
             "job_description_extraction",
             job_description_id=job_description_id,

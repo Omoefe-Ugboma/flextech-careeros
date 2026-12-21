@@ -45,6 +45,7 @@ def mail(monkeypatch):
 
 # --- validation and mass assignment --------------------------------------------------
 
+
 @pytest.mark.parametrize("name", ["", "   ", "12345", "--", "Ada\x00Lovelace", "Ada\u200bLovelace", "A" * 121])
 def test_candidate_name_must_be_a_real_name(client, test_db, name):
     response = client.post(REGISTER, json={**CANDIDATE, "full_name": name})
@@ -69,10 +70,16 @@ def test_candidate_name_is_required(client, test_db):
     assert test_db.query(User).count() == 0
 
 
-@pytest.mark.parametrize("extra", [
-    {"role": "platform_admin"}, {"roles": ["platform_admin"]}, {"is_verified": True},
-    {"is_active": True}, {"organization_id": 1},
-])
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"role": "platform_admin"},
+        {"roles": ["platform_admin"]},
+        {"is_verified": True},
+        {"is_active": True},
+        {"organization_id": 1},
+    ],
+)
 def test_candidate_registration_refuses_privilege_fields(client, test_db, extra):
     response = client.post(REGISTER, json={**CANDIDATE, **extra})
     assert response.status_code == 422
@@ -80,10 +87,15 @@ def test_candidate_registration_refuses_privilege_fields(client, test_db, extra)
     assert test_db.query(UserRole).count() == 0
 
 
-@pytest.mark.parametrize("extra", [
-    {"role": "platform_admin"}, {"is_verified": True}, {"membership_status": "active"},
-    {"admin_role": "platform_admin"},
-])
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"role": "platform_admin"},
+        {"is_verified": True},
+        {"membership_status": "active"},
+        {"admin_role": "platform_admin"},
+    ],
+)
 def test_company_registration_refuses_privilege_fields(client, test_db, extra):
     response = client.post(REGISTER_COMPANY, json={**COMPANY, **extra})
     assert response.status_code == 422
@@ -111,11 +123,17 @@ def test_platform_admin_cannot_be_registered_publicly(client):
 
 # --- the generic answer and the owner notice -------------------------------------------
 
+
 def test_answers_for_new_and_existing_addresses_are_identical(client, mail):
     new = client.post(REGISTER, json=CANDIDATE)
-    existing = client.post(REGISTER, json={**CANDIDATE, "full_name": "Someone Else", "password": "Other-kettle-orbit-72"})
+    existing = client.post(
+        REGISTER, json={**CANDIDATE, "full_name": "Someone Else", "password": "Other-kettle-orbit-72"}
+    )
     assert (new.status_code, new.json(), set(new.headers) - {"x-request-id", "content-length"}) == (
-        existing.status_code, existing.json(), set(existing.headers) - {"x-request-id", "content-length"})
+        existing.status_code,
+        existing.json(),
+        set(existing.headers) - {"x-request-id", "content-length"},
+    )
     assert len(mail["verification"]) == 1 and len(mail["notice"]) == 1
 
 
@@ -140,7 +158,8 @@ def test_owner_notices_are_limited(client, test_db, mail, monkeypatch):
 
     user = test_db.query(User).one()
     user.registration_notice_sent_at = datetime.now(timezone.utc) - timedelta(
-        minutes=settings.REGISTRATION_NOTICE_COOLDOWN_MINUTES + 1)
+        minutes=settings.REGISTRATION_NOTICE_COOLDOWN_MINUTES + 1
+    )
     test_db.commit()
     client.post(REGISTER, json=CANDIDATE)
     assert len(mail["notice"]) == 2
@@ -156,15 +175,19 @@ def test_a_limited_duplicate_answers_as_a_new_registration_would(client, mail, m
 
 def test_notice_emails_hold_no_token_and_escape_names():
     html = registration_notice_email_template(
-        recipient_name="<script>alert(1)</script>", kind="organization",
-        sign_in_url="https://app.example/login", reset_url="https://app.example/forgot-password",
-        attempted_admin_email="x@example.com\"><img src=x>",
+        recipient_name="<script>alert(1)</script>",
+        kind="organization",
+        sign_in_url="https://app.example/login",
+        reset_url="https://app.example/forgot-password",
+        attempted_admin_email='x@example.com"><img src=x>',
     )
     assert "<script>" not in html and "<img" not in html
     assert "token" not in html.lower()
     account = registration_notice_email_template(
-        recipient_name="Ada", kind="account",
-        sign_in_url="https://app.example/login", reset_url="https://app.example/forgot-password",
+        recipient_name="Ada",
+        kind="account",
+        sign_in_url="https://app.example/login",
+        reset_url="https://app.example/forgot-password",
     )
     assert "https://app.example/login" in account and "https://app.example/forgot-password" in account
     assert "token" not in account.lower()
@@ -181,6 +204,7 @@ def test_duplicates_cost_the_same_password_hashing(client, mail, monkeypatch):
 
 def test_company_duplicate_costs_the_same_password_hashing(client, mail, monkeypatch):
     from app.services.auth import company_registration
+
     calls = []
     real = company_registration.hash_password
     monkeypatch.setattr(company_registration, "hash_password", lambda p: calls.append(1) or real(p))
@@ -190,6 +214,7 @@ def test_company_duplicate_costs_the_same_password_hashing(client, mail, monkeyp
 
 
 # --- complete journeys -----------------------------------------------------------------
+
 
 def verify(client, mail):
     token = mail["verification"][-1]["verification_token"]
@@ -211,7 +236,11 @@ def test_candidate_journey(client, test_db, mail):
     assert login.status_code == 200
 
     me = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {login.json()['access_token']}"})
-    assert (me.json()["email"], me.json()["full_name"], me.json()["is_verified"]) == ("ada@example.com", "Ada Lovelace", True)
+    assert (me.json()["email"], me.json()["full_name"], me.json()["is_verified"]) == (
+        "ada@example.com",
+        "Ada Lovelace",
+        True,
+    )
     user = test_db.query(User).one()
     assert [r.role for r in test_db.query(UserRole).filter_by(user_id=user.id)] == ["job_seeker"]
     assert test_db.query(OrganizationMembership).count() == 0

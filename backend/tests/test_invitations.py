@@ -26,6 +26,7 @@ INVITED = "recruit@example.com"
 
 # --- fixtures ---------------------------------------------------------------------------
 
+
 @pytest.fixture
 def sent(monkeypatch):
     """Captures invitation emails (the token is only ever here)."""
@@ -35,8 +36,13 @@ def sent(monkeypatch):
 
 
 def make_user(db, email, *, verified=True, active=True, platform_role=None, password=PASSWORD):
-    user = User(email=email, full_name=email.split("@")[0].title(), hashed_password=hash_password(password),
-                is_active=active, is_verified=verified)
+    user = User(
+        email=email,
+        full_name=email.split("@")[0].title(),
+        hashed_password=hash_password(password),
+        is_active=active,
+        is_verified=verified,
+    )
     db.add(user)
     db.flush()
     if platform_role:
@@ -46,8 +52,12 @@ def make_user(db, email, *, verified=True, active=True, platform_role=None, pass
 
 
 def make_org(db, name, *, verified=True, active=True):
-    org = Organization(name=name, company_email=f"hiring@{name.lower().replace(' ', '')}.example.com",
-                       is_active=active, is_verified=verified)
+    org = Organization(
+        name=name,
+        company_email=f"hiring@{name.lower().replace(' ', '')}.example.com",
+        is_active=active,
+        is_verified=verified,
+    )
     db.add(org)
     db.commit()
     return org
@@ -91,12 +101,18 @@ def actions(db, **filters):
 
 # --- creating -----------------------------------------------------------------------------
 
+
 def test_admin_invites_a_recruiter(client, test_db, org, admin, sent):
     response = invite(client, org, admin, " Recruit@Example.com ".strip())
 
     assert response.status_code == 201
     body = response.json()
-    assert (body["email"], body["role"], body["status"], body["invitation_email_sent"]) == (INVITED, "recruiter", "pending", True)
+    assert (body["email"], body["role"], body["status"], body["invitation_email_sent"]) == (
+        INVITED,
+        "recruiter",
+        "pending",
+        True,
+    )
     [email] = sent
     assert email["recipient"] == INVITED and email["organization_name"] == "Acme"
     token = email["invitation_token"]
@@ -105,7 +121,11 @@ def test_admin_invites_a_recruiter(client, test_db, org, admin, sent):
     stored = test_db.query(OrganizationInvitation).one()
     assert stored.token_hash == hash_invitation_token(token) and token not in stored.token_hash
     expires = stored.expires_at.replace(tzinfo=timezone.utc) if stored.expires_at.tzinfo is None else stored.expires_at
-    assert timedelta(hours=settings.INVITATION_EXPIRE_HOURS - 1) < expires - datetime.now(timezone.utc) <= timedelta(hours=settings.INVITATION_EXPIRE_HOURS)
+    assert (
+        timedelta(hours=settings.INVITATION_EXPIRE_HOURS - 1)
+        < expires - datetime.now(timezone.utc)
+        <= timedelta(hours=settings.INVITATION_EXPIRE_HOURS)
+    )
     assert actions(test_db) == ["invitation.created"]
     event = test_db.query(AuditEvent).one()
     assert (event.actor_user_id, event.organization_id, event.invitation_id) == (admin.id, org.id, stored.id)
@@ -114,8 +134,9 @@ def test_admin_invites_a_recruiter(client, test_db, org, admin, sent):
 
 @pytest.mark.parametrize("extra", [{"role": "platform_admin"}, {"role": "company_admin"}, {"organization_id": 99}])
 def test_invitations_cannot_choose_a_role(client, test_db, org, admin, sent, extra):
-    response = client.post(f"/api/v1/organizations/{org.id}/invitations",
-                           json={"email": INVITED, **extra}, headers=auth(admin))
+    response = client.post(
+        f"/api/v1/organizations/{org.id}/invitations", json={"email": INVITED, **extra}, headers=auth(admin)
+    )
     assert response.status_code == 422
     assert test_db.query(OrganizationInvitation).count() == 0 and sent == []
 
@@ -163,7 +184,9 @@ def test_a_new_invitation_replaces_the_open_one(client, test_db, org, admin, sen
 
     assert client.post("/api/v1/invitations/lookup", json={"token": first}).status_code == 410
     assert client.post("/api/v1/invitations/lookup", json={"token": second}).status_code == 200
-    statuses = sorted(i["status"] for i in client.get(f"/api/v1/organizations/{org.id}/invitations", headers=auth(admin)).json())
+    statuses = sorted(
+        i["status"] for i in client.get(f"/api/v1/organizations/{org.id}/invitations", headers=auth(admin)).json()
+    )
     assert statuses == ["pending", "revoked"]
     assert actions(test_db) == ["invitation.created", "invitation.superseded", "invitation.created"]
 
@@ -187,6 +210,7 @@ def test_email_delivery_failure_is_reported_not_hidden(client, test_db, org, adm
 
 
 # --- listing and revoking -------------------------------------------------------------
+
 
 def test_admins_see_only_their_own_organisation(client, test_db, org, admin, sent):
     other = make_org(test_db, "Other")
@@ -219,12 +243,19 @@ def test_another_organisations_invitation_is_not_found(client, test_db, org, adm
     theirs = invite(client, other, other_admin).json()["id"]
 
     # Through my own organisation's path: not found. Through theirs: forbidden.
-    assert client.post(f"/api/v1/organizations/{org.id}/invitations/{theirs}/revoke", headers=auth(admin)).status_code == 404
-    assert client.post(f"/api/v1/organizations/{other.id}/invitations/{theirs}/revoke", headers=auth(admin)).status_code == 403
+    assert (
+        client.post(f"/api/v1/organizations/{org.id}/invitations/{theirs}/revoke", headers=auth(admin)).status_code
+        == 404
+    )
+    assert (
+        client.post(f"/api/v1/organizations/{other.id}/invitations/{theirs}/revoke", headers=auth(admin)).status_code
+        == 403
+    )
     assert test_db.get(OrganizationInvitation, theirs).revoked_at is None
 
 
 # --- looking up and accepting ------------------------------------------------------------
+
 
 def test_unknown_tokens_are_not_found(client):
     for token in ("x" * 64, "not-a-real-invitation-token-000"):
@@ -235,13 +266,20 @@ def test_unknown_tokens_are_not_found(client):
 def test_lookup_tells_the_holder_what_they_are_joining(client, test_db, org, admin, sent):
     invite(client, org, admin)
     body = client.post("/api/v1/invitations/lookup", json={"token": token_of(sent)}).json()
-    assert (body["organization_name"], body["email"], body["role"], body["account_exists"]) == ("Acme", INVITED, "recruiter", False)
+    assert (body["organization_name"], body["email"], body["role"], body["account_exists"]) == (
+        "Acme",
+        INVITED,
+        "recruiter",
+        False,
+    )
     make_user(test_db, INVITED)
     assert client.post("/api/v1/invitations/lookup", json={"token": token_of(sent)}).json()["account_exists"] is True
 
 
 def accept_new(client, token, name="Rita Recruiter", password=PASSWORD, **extra):
-    return client.post("/api/v1/invitations/accept-new", json={"token": token, "full_name": name, "password": password, **extra})
+    return client.post(
+        "/api/v1/invitations/accept-new", json={"token": token, "full_name": name, "password": password, **extra}
+    )
 
 
 def test_a_new_person_accepts_and_can_work_at_once(client, test_db, org, admin, sent):
@@ -254,15 +292,25 @@ def test_a_new_person_accepts_and_can_work_at_once(client, test_db, org, admin, 
     assert (user.full_name, user.is_verified, user.is_active) == ("Rita Recruiter", True, True)
     assert test_db.query(UserRole).filter_by(user_id=user.id).count() == 0  # no platform role
     membership = test_db.query(OrganizationMembership).filter_by(user_id=user.id).one()
-    assert (membership.organization_id, membership.role, membership.membership_status) == (org.id, "recruiter", "active")
+    assert (membership.organization_id, membership.role, membership.membership_status) == (
+        org.id,
+        "recruiter",
+        "active",
+    )
 
     login = client.post("/api/v1/auth/login", json={"email": INVITED, "password": PASSWORD})
     assert login.status_code == 200
-    jobs = client.get(f"/api/v1/job-descriptions?organization_id={org.id}",
-                      headers={"Authorization": f"Bearer {login.json()['access_token']}"})
+    jobs = client.get(
+        f"/api/v1/job-descriptions?organization_id={org.id}",
+        headers={"Authorization": f"Bearer {login.json()['access_token']}"},
+    )
     assert jobs.status_code == 200
     assert actions(test_db, invitation_id=test_db.query(OrganizationInvitation).one().id) == [
-        "invitation.created", "user.registered_by_invitation", "invitation.accepted", "membership.activated"]
+        "invitation.created",
+        "user.registered_by_invitation",
+        "invitation.accepted",
+        "membership.activated",
+    ]
 
 
 def test_tokens_are_single_use(client, test_db, org, admin, sent):
@@ -279,11 +327,15 @@ def test_expired_invitations_cannot_be_used(client, test_db, org, admin, sent):
     invitation = test_db.query(OrganizationInvitation).one()
     invitation.expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
     test_db.commit()
-    for response in (client.post("/api/v1/invitations/lookup", json={"token": token_of(sent)}),
-                     accept_new(client, token_of(sent))):
+    for response in (
+        client.post("/api/v1/invitations/lookup", json={"token": token_of(sent)}),
+        accept_new(client, token_of(sent)),
+    ):
         assert response.status_code == 410 and "expired" in response.json()["detail"]
     assert test_db.query(User).filter_by(email=INVITED).count() == 0
-    statuses = [i["status"] for i in client.get(f"/api/v1/organizations/{org.id}/invitations", headers=auth(admin)).json()]
+    statuses = [
+        i["status"] for i in client.get(f"/api/v1/organizations/{org.id}/invitations", headers=auth(admin)).json()
+    ]
     assert statuses == ["expired"]
 
 
@@ -309,6 +361,7 @@ def test_an_existing_account_must_sign_in_instead(client, test_db, org, admin, s
     assert response.status_code == 409 and "Sign in" in response.json()["detail"]
     test_db.refresh(existing)
     from app.services.auth.password import verify_password
+
     assert verify_password(PASSWORD, existing.hashed_password)  # the password was not replaced
 
 
@@ -336,7 +389,10 @@ def test_only_the_invited_address_can_accept(client, test_db, org, admin, sent):
 def test_unverified_accounts_cannot_accept(client, test_db, org, admin, sent):
     unverified = make_user(test_db, INVITED, verified=False)
     invite(client, org, admin)
-    assert client.post("/api/v1/invitations/accept", json={"token": token_of(sent)}, headers=auth(unverified)).status_code == 409
+    assert (
+        client.post("/api/v1/invitations/accept", json={"token": token_of(sent)}, headers=auth(unverified)).status_code
+        == 409
+    )
     assert test_db.query(OrganizationMembership).filter_by(user_id=unverified.id).count() == 0
 
 
@@ -344,7 +400,10 @@ def test_a_revoked_recruiter_can_be_invited_back(client, test_db, org, admin, se
     former = make_user(test_db, INVITED)
     join(test_db, former, org, "recruiter", status="revoked")
     invite(client, org, admin)
-    assert client.post("/api/v1/invitations/accept", json={"token": token_of(sent)}, headers=auth(former)).status_code == 200
+    assert (
+        client.post("/api/v1/invitations/accept", json={"token": token_of(sent)}, headers=auth(former)).status_code
+        == 200
+    )
     assert test_db.query(OrganizationMembership).filter_by(user_id=former.id).one().membership_status == "active"
 
 
@@ -366,6 +425,7 @@ def test_an_organisation_suspended_after_inviting_cannot_add_members(client, tes
 
 # --- members ------------------------------------------------------------------------------
 
+
 def test_admins_list_and_revoke_recruiters(client, test_db, org, admin, sent):
     recruiter = make_user(test_db, "rec@acme.example.com")
     join(test_db, recruiter, org, "recruiter")
@@ -374,13 +434,15 @@ def test_admins_list_and_revoke_recruiters(client, test_db, org, admin, sent):
 
     members = client.get(f"/api/v1/organizations/{org.id}/members", headers=auth(admin)).json()
     assert {(m["email"], m["role"], m["status"]) for m in members} == {
-        ("admin@acme.example.com", "company_admin", "active"), ("rec@acme.example.com", "recruiter", "active")}
+        ("admin@acme.example.com", "company_admin", "active"),
+        ("rec@acme.example.com", "recruiter", "active"),
+    }
 
     path = f"/api/v1/organizations/{org.id}/members/{recruiter.id}/revoke"
-    assert client.post(path, headers=auth(admin)).status_code == 422          # no confirmation
+    assert client.post(path, headers=auth(admin)).status_code == 422  # no confirmation
     assert client.post(path, json={"confirm": False}, headers=auth(admin)).status_code == 422
     assert client.post(path, json={"confirm": True}, headers=auth(admin)).status_code == 204
-    assert client.get(jobs, headers=auth(recruiter)).status_code == 403      # access ends at once
+    assert client.get(jobs, headers=auth(recruiter)).status_code == 403  # access ends at once
     assert client.post(path, json={"confirm": True}, headers=auth(admin)).status_code == 409
     assert actions(test_db, subject_user_id=recruiter.id) == ["membership.revoked"]
 
@@ -393,10 +455,30 @@ def test_admin_memberships_and_other_organisations_are_out_of_reach(client, test
     join(test_db, their_recruiter, other, "recruiter")
     confirm = {"confirm": True}
 
-    assert client.post(f"/api/v1/organizations/{org.id}/members/{co_admin.id}/revoke", json=confirm, headers=auth(admin)).status_code == 404
-    assert client.post(f"/api/v1/organizations/{org.id}/members/{admin.id}/revoke", json=confirm, headers=auth(admin)).status_code == 404
-    assert client.post(f"/api/v1/organizations/{org.id}/members/{their_recruiter.id}/revoke", json=confirm, headers=auth(admin)).status_code == 404
-    assert client.post(f"/api/v1/organizations/{other.id}/members/{their_recruiter.id}/revoke", json=confirm, headers=auth(admin)).status_code == 403
+    assert (
+        client.post(
+            f"/api/v1/organizations/{org.id}/members/{co_admin.id}/revoke", json=confirm, headers=auth(admin)
+        ).status_code
+        == 404
+    )
+    assert (
+        client.post(
+            f"/api/v1/organizations/{org.id}/members/{admin.id}/revoke", json=confirm, headers=auth(admin)
+        ).status_code
+        == 404
+    )
+    assert (
+        client.post(
+            f"/api/v1/organizations/{org.id}/members/{their_recruiter.id}/revoke", json=confirm, headers=auth(admin)
+        ).status_code
+        == 404
+    )
+    assert (
+        client.post(
+            f"/api/v1/organizations/{other.id}/members/{their_recruiter.id}/revoke", json=confirm, headers=auth(admin)
+        ).status_code
+        == 403
+    )
     assert client.get(f"/api/v1/organizations/{other.id}/members", headers=auth(admin)).status_code == 403
     statuses = {m.membership_status for m in test_db.query(OrganizationMembership)}
     assert statuses == {"active"}
@@ -408,11 +490,18 @@ def test_recruiters_cannot_manage_members(client, test_db, org, admin):
     colleague = make_user(test_db, "colleague@acme.example.com")
     join(test_db, colleague, org, "recruiter")
     assert client.get(f"/api/v1/organizations/{org.id}/members", headers=auth(recruiter)).status_code == 403
-    assert client.post(f"/api/v1/organizations/{org.id}/members/{colleague.id}/revoke", json={"confirm": True},
-                       headers=auth(recruiter)).status_code == 403
+    assert (
+        client.post(
+            f"/api/v1/organizations/{org.id}/members/{colleague.id}/revoke",
+            json={"confirm": True},
+            headers=auth(recruiter),
+        ).status_code
+        == 403
+    )
 
 
 # --- the audit trail -----------------------------------------------------------------------
+
 
 def test_audit_events_are_append_only(test_db):
     audit.record(test_db, "invitation.created", actor_user_id=1, organization_id=1, details={"role": "recruiter"})
@@ -424,7 +513,9 @@ def test_audit_events_are_append_only(test_db):
     assert test_db.query(AuditEvent).count() == 1
 
 
-@pytest.mark.parametrize("details", [{"token": "x"}, {"password": "x"}, {"nested": {"token_hash": "x"}}, {"api_key": "x"}])
+@pytest.mark.parametrize(
+    "details", [{"token": "x"}, {"password": "x"}, {"nested": {"token_hash": "x"}}, {"api_key": "x"}]
+)
 def test_audit_details_refuse_secrets(test_db, details):
     with pytest.raises(ValueError):
         audit.record(test_db, "invitation.created", details=details)
@@ -437,8 +528,10 @@ def test_audit_actions_are_a_fixed_list(test_db):
 
 def test_invitation_email_escapes_and_links():
     html = invitation_email_template(
-        organization_name="<b>Acme</b>", inviter_name="<script>x</script>",
-        accept_url="https://app.example/invitations/accept?token=abc", expires_text="1 January 2027 at 12:00 UTC",
+        organization_name="<b>Acme</b>",
+        inviter_name="<script>x</script>",
+        accept_url="https://app.example/invitations/accept?token=abc",
+        expires_text="1 January 2027 at 12:00 UTC",
     )
     assert "<script>" not in html and "<b>Acme</b>" not in html
     assert "https://app.example/invitations/accept?token=abc" in html

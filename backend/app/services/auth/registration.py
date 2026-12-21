@@ -33,7 +33,9 @@ class EmailAlreadyRegisteredError(Exception):
     ``notice`` is the email due to the existing owner, or None when one
     was sent too recently (or the duplicate came from a race)."""
 
-    def __init__(self, message: str = "An account with this email already exists.", notice: RegistrationNotice | None = None):
+    def __init__(
+        self, message: str = "An account with this email already exists.", notice: RegistrationNotice | None = None
+    ):
         super().__init__(message)
         self.notice = notice
 
@@ -96,9 +98,7 @@ def register_user(
     hashed_password = hash_password(user_data.password)
 
     try:
-        existing_user = db.scalar(
-            select(User).where(User.email == normalized_email)
-        )
+        existing_user = db.scalar(select(User).where(User.email == normalized_email))
 
         if existing_user:
             raise duplicate_account(db, existing_user)

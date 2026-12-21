@@ -14,18 +14,18 @@ VERIFICATION_TOKEN_EXPIRE_HOURS = 24
 
 VERIFICATION_RESEND_COOLDOWN_SECONDS = 60
 
+
 class InvalidVerificationTokenError(Exception):
     """Raised when an email verification token is invalid."""
+
 
 class VerificationResendCooldownError(Exception):
     """Raised when a verification resend is requested too soon."""
 
+
 def hash_verification_token(token: str) -> str:
     """Return the SHA-256 hash of a verification token."""
-    return hashlib.sha256(
-        token.encode("utf-8")
-    ).hexdigest()
-
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
 def create_verification_token(
@@ -39,9 +39,7 @@ def create_verification_token(
 
     raw_token = secrets.token_urlsafe(48)
 
-    expires_at = datetime.now(timezone.utc) + timedelta(
-        hours=VERIFICATION_TOKEN_EXPIRE_HOURS
-    )
+    expires_at = datetime.now(timezone.utc) + timedelta(hours=VERIFICATION_TOKEN_EXPIRE_HOURS)
 
     token_record = EmailVerificationToken(
         user_id=user_id,
@@ -52,7 +50,6 @@ def create_verification_token(
     db.add(token_record)
 
     return raw_token
-
 
 
 def verify_email(
@@ -68,17 +65,11 @@ def verify_email(
         token_hash = hash_verification_token(raw_token)
 
         token_record = db.scalar(
-            select(EmailVerificationToken)
-            .where(
-                EmailVerificationToken.token_hash == token_hash
-            )
-            .with_for_update()
+            select(EmailVerificationToken).where(EmailVerificationToken.token_hash == token_hash).with_for_update()
         )
 
         if token_record is None:
-            raise InvalidVerificationTokenError(
-                "Verification link is invalid or expired."
-            )
+            raise InvalidVerificationTokenError("Verification link is invalid or expired.")
 
         now = datetime.now(timezone.utc)
         expires_at = token_record.expires_at
@@ -87,16 +78,12 @@ def verify_email(
             expires_at = expires_at.replace(tzinfo=timezone.utc)
 
         if token_record.used_at is not None or expires_at <= now:
-            raise InvalidVerificationTokenError(
-                "Verification link is invalid or expired."
-            )
+            raise InvalidVerificationTokenError("Verification link is invalid or expired.")
 
         user = db.get(User, token_record.user_id)
 
         if user is None:
-            raise InvalidVerificationTokenError(
-                "Verification link is invalid or expired."
-            )
+            raise InvalidVerificationTokenError("Verification link is invalid or expired.")
 
         user.is_verified = True
         token_record.used_at = now
@@ -109,7 +96,7 @@ def verify_email(
     except Exception:
         db.rollback()
         raise
-    
+
 
 def resend_verification_token(
     db: Session,
@@ -125,11 +112,7 @@ def resend_verification_token(
     try:
         normalized_email = email.strip().lower()
 
-        user = db.scalar(
-            select(User)
-            .where(User.email == normalized_email)
-            .with_for_update()
-        )
+        user = db.scalar(select(User).where(User.email == normalized_email).with_for_update())
 
         # Return None for unknown or already verified accounts.
         if user is None or user.is_verified or not user.is_active:
@@ -139,9 +122,7 @@ def resend_verification_token(
 
         latest_token = db.scalar(
             select(EmailVerificationToken)
-            .where(
-                EmailVerificationToken.user_id == user.id
-            )
+            .where(EmailVerificationToken.user_id == user.id)
             .order_by(EmailVerificationToken.created_at.desc())
             .limit(1)
         )
@@ -150,18 +131,12 @@ def resend_verification_token(
             created_at = latest_token.created_at
 
             if created_at.tzinfo is None:
-                created_at = created_at.replace(
-                    tzinfo=timezone.utc
-                )
+                created_at = created_at.replace(tzinfo=timezone.utc)
 
-            elapsed_seconds = (
-                now - created_at
-            ).total_seconds()
+            elapsed_seconds = (now - created_at).total_seconds()
 
             if elapsed_seconds < VERIFICATION_RESEND_COOLDOWN_SECONDS:
-                raise VerificationResendCooldownError(
-                    "Please wait before requesting another verification email."
-                )
+                raise VerificationResendCooldownError("Please wait before requesting another verification email.")
 
         db.execute(
             update(EmailVerificationToken)

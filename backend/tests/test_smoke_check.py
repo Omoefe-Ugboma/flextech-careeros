@@ -13,8 +13,11 @@ from scripts.smoke_check import FAIL, PASS, SKIPPED, choose_account, cv_list_out
 
 BASE = "https://careeros.test"
 SECURE_HEADERS = {
-    "x-content-type-options": "nosniff", "x-frame-options": "DENY", "referrer-policy": "no-referrer",
-    "content-security-policy": "default-src 'self'", "strict-transport-security": "max-age=31536000",
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "DENY",
+    "referrer-policy": "no-referrer",
+    "content-security-policy": "default-src 'self'",
+    "strict-transport-security": "max-age=31536000",
 }
 
 
@@ -23,6 +26,7 @@ def test_known_sources_match_the_model():
 
 
 # --- account choice --------------------------------------------------------
+
 
 def test_test_account_is_preferred_over_the_demo_candidate():
     account = choose_account({"SMOKE_EMAIL": " qa@example.com ", "SMOKE_PASSWORD": "pw-1", "DEMO_PASSWORD": "demo-pw"})
@@ -50,6 +54,7 @@ def test_account_repr_hides_credentials():
 
 # --- job sources ------------------------------------------------------------
 
+
 def test_empty_job_list_is_skipped_for_a_test_account_and_fails_for_the_demo():
     assert job_source_outcome([], is_demo=False)[0] == SKIPPED
     assert job_source_outcome([], is_demo=True)[0] == FAIL
@@ -62,8 +67,9 @@ def test_missing_or_unknown_labels_fail(jobs):
 
 
 def test_labelled_jobs_pass_with_counts():
-    assert job_source_outcome([{"source": "employer"}, {"source": "synthetic"}, {"source": "synthetic"}],
-                              is_demo=False) == (PASS, "employer 1, synthetic 2")
+    assert job_source_outcome(
+        [{"source": "employer"}, {"source": "synthetic"}, {"source": "synthetic"}], is_demo=False
+    ) == (PASS, "employer 1, synthetic 2")
 
 
 def test_demo_deployment_needs_its_synthetic_jobs():
@@ -72,6 +78,7 @@ def test_demo_deployment_needs_its_synthetic_jobs():
 
 
 # --- CV list ----------------------------------------------------------------
+
 
 def missing_profile():
     return httpx.Response(404, json={"detail": "Candidate profile not found."})
@@ -82,11 +89,14 @@ def test_missing_candidate_profile_is_skipped_for_a_test_account_only():
     assert cv_list_outcome(missing_profile(), is_demo=True)[0] == FAIL
 
 
-@pytest.mark.parametrize("response", [
-    httpx.Response(404, json={"detail": "Not Found"}),
-    httpx.Response(500, text="oops"),
-    httpx.Response(401, json={"detail": "Not authenticated"}),
-])
+@pytest.mark.parametrize(
+    "response",
+    [
+        httpx.Response(404, json={"detail": "Not Found"}),
+        httpx.Response(500, text="oops"),
+        httpx.Response(401, json={"detail": "Not authenticated"}),
+    ],
+)
 def test_other_cv_list_errors_fail(response):
     assert cv_list_outcome(response, is_demo=False)[0] == FAIL
 
@@ -96,6 +106,7 @@ def test_cv_list_passes():
 
 
 # --- whole run against a fake deployment -------------------------------------
+
 
 def fake_deployment(*, jobs, cv_response, accept=("qa@example.com", "pw-secret")):
     seen = {"logins": []}
@@ -113,8 +124,11 @@ def fake_deployment(*, jobs, cv_response, accept=("qa@example.com", "pw-secret")
             seen["logins"].append(body["email"])
             if (body["email"], body["password"]) != accept:
                 return httpx.Response(401, json={"detail": "Invalid email or password."})
-            return httpx.Response(200, json={"access_token": "tok"},
-                                  headers={"set-cookie": "refresh=r; HttpOnly; Secure; SameSite=Lax; Path=/"})
+            return httpx.Response(
+                200,
+                json={"access_token": "tok"},
+                headers={"set-cookie": "refresh=r; HttpOnly; Secure; SameSite=Lax; Path=/"},
+            )
         if path == "/api/v1/auth/logout":
             return httpx.Response(204)
         if path.startswith("/api/v1/") and request.headers.get("authorization") != "Bearer tok":
@@ -137,8 +151,9 @@ def run(capsys, env, **deployment):
 
 
 def test_fresh_test_account_with_no_jobs_and_no_profile_passes_with_skips(capsys):
-    code, out, seen = run(capsys, {"SMOKE_EMAIL": "qa@example.com", "SMOKE_PASSWORD": "pw-secret"},
-                          jobs=[], cv_response=missing_profile())
+    code, out, seen = run(
+        capsys, {"SMOKE_EMAIL": "qa@example.com", "SMOKE_PASSWORD": "pw-secret"}, jobs=[], cv_response=missing_profile()
+    )
     assert code == 0
     assert "SKIPPED  every listed job has a known source label  - no published jobs to check" in out
     assert "SKIPPED  GET /api/v1/candidates/me/cvs  - the test account has no candidate profile yet" in out
@@ -147,25 +162,30 @@ def test_fresh_test_account_with_no_jobs_and_no_profile_passes_with_skips(capsys
 
 
 def test_unlabelled_job_fails_the_run(capsys):
-    code, out, _ = run(capsys, {"SMOKE_EMAIL": "qa@example.com", "SMOKE_PASSWORD": "pw-secret"},
-                       jobs=[{"source": "employer"}, {"source": None}],
-                       cv_response=httpx.Response(200, json=[]))
+    code, out, _ = run(
+        capsys,
+        {"SMOKE_EMAIL": "qa@example.com", "SMOKE_PASSWORD": "pw-secret"},
+        jobs=[{"source": "employer"}, {"source": None}],
+        cv_response=httpx.Response(200, json=[]),
+    )
     assert code == 1 and "FAIL  every listed job has a known source label  - 1 of 2" in out
 
 
 def test_demo_candidate_run_needs_seeded_data(capsys):
     env = {"DEMO_PASSWORD": "demo-secret-pw"}
     accept = (smoke_check.DEMO_EMAIL, "demo-secret-pw")
-    code, out, _ = run(capsys, env, accept=accept, jobs=[{"source": "synthetic"}],
-                       cv_response=httpx.Response(200, json=[{"id": 1}]))
+    code, out, _ = run(
+        capsys, env, accept=accept, jobs=[{"source": "synthetic"}], cv_response=httpx.Response(200, json=[{"id": 1}])
+    )
     assert code == 0 and "demo-secret-pw" not in out
     code, out, _ = run(capsys, env, accept=accept, jobs=[], cv_response=missing_profile())
     assert code == 1 and "demo seed should have created" in out and "has no candidate profile" in out
 
 
 def test_wrong_password_fails_and_skips_the_rest(capsys):
-    code, out, _ = run(capsys, {"SMOKE_EMAIL": "qa@example.com", "SMOKE_PASSWORD": "wrong-pw"},
-                       jobs=[], cv_response=missing_profile())
+    code, out, _ = run(
+        capsys, {"SMOKE_EMAIL": "qa@example.com", "SMOKE_PASSWORD": "wrong-pw"}, jobs=[], cv_response=missing_profile()
+    )
     assert code == 1 and "FAIL  test account (SMOKE_EMAIL) signs in  - 401" in out
     assert "jobs/search" not in out and "wrong-pw" not in out
 
@@ -176,6 +196,7 @@ def test_no_credentials_skips_signed_in_checks_without_failing(capsys):
 
 
 def test_half_configured_test_account_fails_without_signing_in(capsys):
-    code, out, seen = run(capsys, {"SMOKE_EMAIL": "qa@example.com", "DEMO_PASSWORD": "d" * 12},
-                          jobs=[], cv_response=missing_profile())
+    code, out, seen = run(
+        capsys, {"SMOKE_EMAIL": "qa@example.com", "DEMO_PASSWORD": "d" * 12}, jobs=[], cv_response=missing_profile()
+    )
     assert code == 1 and seen["logins"] == [] and "must be set together" in out

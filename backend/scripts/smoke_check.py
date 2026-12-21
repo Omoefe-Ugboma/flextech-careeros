@@ -98,8 +98,7 @@ def _detail(response: httpx.Response) -> str | None:
     return body.get("detail") if isinstance(body, dict) else None
 
 
-def main(base: str, env: Mapping[str, str] | None = None,
-         transport: httpx.BaseTransport | None = None) -> int:
+def main(base: str, env: Mapping[str, str] | None = None, transport: httpx.BaseTransport | None = None) -> int:
     env = os.environ if env is None else env
     base = base.rstrip("/")
     results: list[tuple[str, str]] = []
@@ -114,18 +113,24 @@ def main(base: str, env: Mapping[str, str] | None = None,
     options = dict(timeout=30, follow_redirects=False, transport=transport)
     with httpx.Client(base_url=base, **options) as client:
         health = client.get("/health")
-        check("backend health", health.status_code == 200 and health.json().get("status") == "healthy",
-              str(health.status_code))
+        check(
+            "backend health",
+            health.status_code == 200 and health.json().get("status") == "healthy",
+            str(health.status_code),
+        )
 
         if base.startswith("https://"):
             with httpx.Client(**options) as plain_client:
-                plain = plain_client.get("http://" + base[len("https://"):] + "/health")
+                plain = plain_client.get("http://" + base[len("https://") :] + "/health")
             check("plain HTTP redirects to HTTPS", plain.status_code in (301, 302, 307, 308), str(plain.status_code))
             check("HSTS header", "max-age=" in health.headers.get("strict-transport-security", ""))
 
         home = client.get("/")
-        check("frontend loads", home.status_code == 200 and "text/html" in home.headers.get("content-type", ""),
-              str(home.status_code))
+        check(
+            "frontend loads",
+            home.status_code == 200 and "text/html" in home.headers.get("content-type", ""),
+            str(home.status_code),
+        )
         for name, value in EXPECTED_HEADERS.items():
             check(f"header {name}", home.headers.get(name) == value)
         check("content security policy", "default-src 'self'" in home.headers.get("content-security-policy", ""))
@@ -155,8 +160,10 @@ def _signed_in_checks(client: httpx.Client, account: Account, check, record) -> 
     if login.status_code != 200:
         return
     cookie = login.headers.get("set-cookie", "").lower()
-    check("refresh cookie is HttpOnly, Secure, SameSite=Lax",
-          all(part in cookie for part in ("httponly", "secure", "samesite=lax")))
+    check(
+        "refresh cookie is HttpOnly, Secure, SameSite=Lax",
+        all(part in cookie for part in ("httponly", "secure", "samesite=lax")),
+    )
     headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
 
     for path in ("/api/v1/auth/me", "/api/v1/me/dashboard", "/api/v1/job-applications"):
@@ -166,11 +173,15 @@ def _signed_in_checks(client: httpx.Client, account: Account, check, record) -> 
     jobs = client.get("/api/v1/jobs/search", headers=headers)
     check("GET /api/v1/jobs/search", jobs.status_code == 200, str(jobs.status_code))
     if jobs.status_code == 200:
-        record("every listed job has a known source label",
-               *job_source_outcome(jobs.json().get("items") or [], is_demo=account.is_demo))
+        record(
+            "every listed job has a known source label",
+            *job_source_outcome(jobs.json().get("items") or [], is_demo=account.is_demo),
+        )
 
-    record("GET /api/v1/candidates/me/cvs",
-           *cv_list_outcome(client.get("/api/v1/candidates/me/cvs", headers=headers), is_demo=account.is_demo))
+    record(
+        "GET /api/v1/candidates/me/cvs",
+        *cv_list_outcome(client.get("/api/v1/candidates/me/cvs", headers=headers), is_demo=account.is_demo),
+    )
     check("sign out", client.post("/api/v1/auth/logout").status_code in (200, 204))
 
 

@@ -1,4 +1,3 @@
-
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -40,11 +39,9 @@ def test_create_verification_token(test_db):
     assert isinstance(raw_token, str)
     assert len(raw_token) > 0
 
-    stored_token = test_db.query(
-        EmailVerificationToken
-    ).filter_by(
-        token_hash=hash_verification_token(raw_token)
-    ).first()
+    stored_token = (
+        test_db.query(EmailVerificationToken).filter_by(token_hash=hash_verification_token(raw_token)).first()
+    )
 
     assert stored_token is not None
     assert stored_token.user_id == user.id
@@ -105,13 +102,12 @@ def test_verification_token_is_marked_as_used(test_db):
 
     verify_email(test_db, raw_token)
 
-    token_record = test_db.query(
-        EmailVerificationToken
-    ).filter_by(
-        token_hash=hash_verification_token(raw_token)
-    ).first()
+    token_record = (
+        test_db.query(EmailVerificationToken).filter_by(token_hash=hash_verification_token(raw_token)).first()
+    )
 
     assert token_record.used_at is not None
+
 
 def test_resend_verification_token_successfully(test_db):
     user = create_test_user(test_db)
@@ -123,15 +119,11 @@ def test_resend_verification_token_successfully(test_db):
     )
     test_db.commit()
 
-    original_record = test_db.query(
-        EmailVerificationToken
-    ).filter_by(
-        token_hash=hash_verification_token(original_token)
-    ).first()
-
-    original_record.created_at = (
-        datetime.now(timezone.utc) - timedelta(minutes=2)
+    original_record = (
+        test_db.query(EmailVerificationToken).filter_by(token_hash=hash_verification_token(original_token)).first()
     )
+
+    original_record.created_at = datetime.now(timezone.utc) - timedelta(minutes=2)
     test_db.commit()
 
     new_token = resend_verification_token(
@@ -142,11 +134,7 @@ def test_resend_verification_token_successfully(test_db):
     assert new_token is not None
     assert new_token != original_token
 
-    new_record = test_db.query(
-        EmailVerificationToken
-    ).filter_by(
-        token_hash=hash_verification_token(new_token)
-    ).first()
+    new_record = test_db.query(EmailVerificationToken).filter_by(token_hash=hash_verification_token(new_token)).first()
 
     assert new_record is not None
     assert new_record.user_id == user.id
@@ -159,15 +147,9 @@ def test_resend_verification_token_invalidates_previous_token(test_db):
     old_token = create_verification_token(test_db, user.id)
     test_db.commit()
 
-    old_record = test_db.query(
-        EmailVerificationToken
-    ).filter_by(
-        token_hash=hash_verification_token(old_token)
-    ).first()
+    old_record = test_db.query(EmailVerificationToken).filter_by(token_hash=hash_verification_token(old_token)).first()
 
-    old_record.created_at = (
-        datetime.now(timezone.utc) - timedelta(minutes=2)
-    )
+    old_record.created_at = datetime.now(timezone.utc) - timedelta(minutes=2)
     test_db.commit()
 
     new_token = resend_verification_token(
@@ -197,11 +179,7 @@ def test_resend_verification_token_enforces_cooldown(test_db):
             user.email,
         )
 
-    token_count = test_db.query(
-        EmailVerificationToken
-    ).filter_by(
-        user_id=user.id
-    ).count()
+    token_count = test_db.query(EmailVerificationToken).filter_by(user_id=user.id).count()
 
     assert token_count == 1
 
@@ -214,11 +192,10 @@ def test_resend_verification_token_returns_none_for_unknown_email(test_db):
 
     assert result is None
 
-    token_count = test_db.query(
-        EmailVerificationToken
-    ).count()
+    token_count = test_db.query(EmailVerificationToken).count()
 
     assert token_count == 0
+
 
 def test_resend_verification_token_returns_none_for_verified_user(test_db):
     user = create_test_user(test_db)
@@ -233,14 +210,11 @@ def test_resend_verification_token_returns_none_for_verified_user(test_db):
 
     assert result is None
 
-    token_count = test_db.query(
-        EmailVerificationToken
-    ).filter_by(
-        user_id=user.id
-    ).count()
+    token_count = test_db.query(EmailVerificationToken).filter_by(user_id=user.id).count()
 
     assert token_count == 0
-    
+
+
 def test_resend_verification_token_returns_none_for_inactive_user(test_db):
     user = create_test_user(test_db)
 
@@ -254,10 +228,6 @@ def test_resend_verification_token_returns_none_for_inactive_user(test_db):
 
     assert result is None
 
-    token_count = test_db.query(
-        EmailVerificationToken
-    ).filter_by(
-        user_id=user.id
-    ).count()
+    token_count = test_db.query(EmailVerificationToken).filter_by(user_id=user.id).count()
 
     assert token_count == 0

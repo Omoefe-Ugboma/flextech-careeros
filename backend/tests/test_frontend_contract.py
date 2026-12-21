@@ -115,20 +115,44 @@ def api(client, test_db):
     ops = user("ops@example.com", "platform_admin")
     admin = user("admin@a.example.com", name="Ada Admin")
     recruiter = user("rec@a.example.com", name="Rex Recruiter")
-    org = Organization(name="A", company_email="hr@a.example.com", contact_phone="+44 20 7946 0002",
-                       website="https://a.example.com", description="Synthetic.", is_active=True, is_verified=True)
+    org = Organization(
+        name="A",
+        company_email="hr@a.example.com",
+        contact_phone="+44 20 7946 0002",
+        website="https://a.example.com",
+        description="Synthetic.",
+        is_active=True,
+        is_verified=True,
+    )
     pending = Organization(name="P", company_email="hr@p.example.com", is_active=True, is_verified=False)
     test_db.add_all([org, pending])
     test_db.flush()
-    test_db.add_all([
-        OrganizationMembership(user_id=admin.id, organization_id=org.id, role="company_admin", membership_status="active"),
-        OrganizationMembership(user_id=recruiter.id, organization_id=org.id, role="recruiter", membership_status="active"),
-        OrganizationInvitation(organization_id=org.id, email="new@example.com", role="recruiter",
-                               token_hash=hash_invitation_token("contract-test-token-0123456789"),
-                               invited_by_user_id=admin.id, expires_at=now + timedelta(hours=72)),
-    ])
-    audit.record(test_db, "organization.approved", actor_user_id=ops.id, organization_id=org.id,
-                 subject_user_id=admin.id, details={"activated_memberships": 1})
+    test_db.add_all(
+        [
+            OrganizationMembership(
+                user_id=admin.id, organization_id=org.id, role="company_admin", membership_status="active"
+            ),
+            OrganizationMembership(
+                user_id=recruiter.id, organization_id=org.id, role="recruiter", membership_status="active"
+            ),
+            OrganizationInvitation(
+                organization_id=org.id,
+                email="new@example.com",
+                role="recruiter",
+                token_hash=hash_invitation_token("contract-test-token-0123456789"),
+                invited_by_user_id=admin.id,
+                expires_at=now + timedelta(hours=72),
+            ),
+        ]
+    )
+    audit.record(
+        test_db,
+        "organization.approved",
+        actor_user_id=ops.id,
+        organization_id=org.id,
+        subject_user_id=admin.id,
+        details={"activated_memberships": 1},
+    )
     test_db.commit()
 
     def get(path, who, **kwargs):
@@ -168,7 +192,11 @@ def test_invitation_lookup(api):
 def test_platform_admin(api):
     types = interfaces("lib/adminApi.ts")
     get, ops = api["get"], api["ops"]
-    check(get("/api/v1/admin/organizations", ops, params={"status": "all"}), types["AdminOrganization"], "AdminOrganization")
+    check(
+        get("/api/v1/admin/organizations", ops, params={"status": "all"}),
+        types["AdminOrganization"],
+        "AdminOrganization",
+    )
     page = get("/api/v1/admin/users", ops)
     check(page, types["UserPage"], "UserPage")
     check(page["users"], types["AdminUser"], "AdminUser")
@@ -199,23 +227,40 @@ def test_consent_and_insights(api, test_db):
     test_db.add(Candidate(user_id=cal.id, full_name="Cal", email="cal@example.com", professional_headline="Analyst"))
     test_db.commit()
     recruiter = {"Authorization": f"Bearer {create_access_token(api['recruiter'].id)}"}
-    sent = client.post("/api/v1/candidate-access/requests/by-email", headers=recruiter,
-                       params={"organization_id": org.id}, json={"email": "cal@example.com"})
+    sent = client.post(
+        "/api/v1/candidate-access/requests/by-email",
+        headers=recruiter,
+        params={"organization_id": org.id},
+        json={"email": "cal@example.com"},
+    )
     assert sent.status_code == 202
     check(sent.json(), types["AccessRequestSent"], "AccessRequestSent")
 
     mine = api["get"]("/api/v1/candidate-access/requests/mine", cal)
     check(mine, types["CandidateAccessRequest"], "CandidateAccessRequest")
     cal_h = {"Authorization": f"Bearer {create_access_token(cal.id)}"}
-    assert client.patch(f"/api/v1/candidate-access/requests/{mine[0]['id']}/decision", headers=cal_h,
-                        json={"decision": "granted"}).status_code == 200
+    assert (
+        client.patch(
+            f"/api/v1/candidate-access/requests/{mine[0]['id']}/decision", headers=cal_h, json={"decision": "granted"}
+        ).status_code
+        == 200
+    )
 
     listed = api["get"]("/api/v1/candidate-access/requests", api["recruiter"], params={"organization_id": org.id})
     check(listed, types["OrganizationAccessRequest"], "OrganizationAccessRequest")
     candidate_id = listed[0]["candidate_id"]
-    check(api["get"](f"/api/v1/candidate-access/candidates/{candidate_id}", api["recruiter"], params={"organization_id": org.id}),
-          types["SharedCandidate"], "SharedCandidate")
-    check(api["get"](f"/api/v1/organizations/{org.id}/insights", api["recruiter"]), types["OrganizationInsights"], "OrganizationInsights")
+    check(
+        api["get"](
+            f"/api/v1/candidate-access/candidates/{candidate_id}", api["recruiter"], params={"organization_id": org.id}
+        ),
+        types["SharedCandidate"],
+        "SharedCandidate",
+    )
+    check(
+        api["get"](f"/api/v1/organizations/{org.id}/insights", api["recruiter"]),
+        types["OrganizationInsights"],
+        "OrganizationInsights",
+    )
 
 
 def test_document_assistant(api, test_db, monkeypatch):
@@ -226,8 +271,13 @@ def test_document_assistant(api, test_db, monkeypatch):
     from tests.rag_fakes import FakeEmbedder
 
     monkeypatch.setattr(embedder, "embed", FakeEmbedder())
-    monkeypatch.setattr(answering, "_generate", lambda q, sources: GroundedAnswerOutput(
-        answer="Yes.", source_ids=[sources[0]["id"]], insufficient_evidence=False))
+    monkeypatch.setattr(
+        answering,
+        "_generate",
+        lambda q, sources: GroundedAnswerOutput(
+            answer="Yes.", source_ids=[sources[0]["id"]], insufficient_evidence=False
+        ),
+    )
     types = interfaces("lib/assistantApi.ts")
     cal = User(email="cal@example.com", full_name="Cal", hashed_password="x", is_active=True, is_verified=True)
     test_db.add(cal)
@@ -236,13 +286,32 @@ def test_document_assistant(api, test_db, monkeypatch):
     candidate = Candidate(user_id=cal.id, full_name="Cal", email="cal@example.com")
     test_db.add(candidate)
     test_db.flush()
-    test_db.add(CVDocument(candidate_id=candidate.id, is_active=True, original_filename="cv.pdf", stored_filename="s.pdf",
-                           file_path="storage/s.pdf", file_type="pdf", file_size=1, processing_status="processed",
-                           review_status="approved", approved_data={"skills": ["Python", "SQL"]}))
-    job = JobDescription(job_title="Analyst", original_description="Python and SQL analysis work. " * 3,
-                         processing_status="processed", visibility_status="published",
-                         extracted_data={"required_skills": ["Python"], "preferred_skills": ["Tableau"],
-                                         "qualifications": [], "responsibilities": []})
+    test_db.add(
+        CVDocument(
+            candidate_id=candidate.id,
+            is_active=True,
+            original_filename="cv.pdf",
+            stored_filename="s.pdf",
+            file_path="storage/s.pdf",
+            file_type="pdf",
+            file_size=1,
+            processing_status="processed",
+            review_status="approved",
+            approved_data={"skills": ["Python", "SQL"]},
+        )
+    )
+    job = JobDescription(
+        job_title="Analyst",
+        original_description="Python and SQL analysis work. " * 3,
+        processing_status="processed",
+        visibility_status="published",
+        extracted_data={
+            "required_skills": ["Python"],
+            "preferred_skills": ["Tableau"],
+            "qualifications": [],
+            "responsibilities": [],
+        },
+    )
     test_db.add(job)
     test_db.commit()
     headers = {"Authorization": f"Bearer {create_access_token(cal.id)}"}

@@ -69,9 +69,7 @@ def calculate_total_experience_days(
     periods = []
 
     for employment in employment_history:
-        start = parse_employment_date(
-            employment.get("start_date")
-        )
+        start = parse_employment_date(employment.get("start_date"))
 
         end = parse_employment_date(
             employment.get("end_date"),
@@ -98,23 +96,14 @@ def calculate_total_experience_days(
         if start <= current_end:
             current_end = max(current_end, end)
         else:
-            merged_periods.append(
-                (current_start, current_end)
-            )
+            merged_periods.append((current_start, current_end))
             current_start, current_end = start, end
 
     merged_periods.append((current_start, current_end))
 
-    total_days = sum(
-        (end - start).days
-        for start, end in merged_periods
-    )
+    total_days = sum((end - start).days for start, end in merged_periods)
 
     return total_days
-
-
-
-
 
 
 EXPERIENCE_NUMBER_WORDS = {
@@ -172,9 +161,7 @@ def assess_experience(
             "reason": "No experience requirement specified",
         }
 
-    required_years = extract_required_experience_years(
-        required_experience
-    )
+    required_years = extract_required_experience_years(required_experience)
 
     if required_years is None:
         return {
@@ -184,9 +171,7 @@ def assess_experience(
             "reason": "Could not identify required experience",
         }
 
-    candidate_experience_days = calculate_total_experience_days(
-        work_experience
-    )
+    candidate_experience_days = calculate_total_experience_days(work_experience)
 
     if candidate_experience_days == 0:
         return {

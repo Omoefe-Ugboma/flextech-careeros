@@ -43,7 +43,9 @@ def create_preparation(
     db: Session = Depends(get_db),
 ) -> InterviewPreparationRead:
     candidate = require_candidate(db, current_user)
-    return interview.to_read(interview.create_preparation(db, candidate, data.job_description_id, user_id=current_user.id))
+    return interview.to_read(
+        interview.create_preparation(db, candidate, data.job_description_id, user_id=current_user.id)
+    )
 
 
 @router.get("/{preparation_id}", response_model=InterviewPreparationRead)

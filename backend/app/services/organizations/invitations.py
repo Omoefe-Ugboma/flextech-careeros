@@ -123,6 +123,7 @@ def _organization_can_add_members(organization: Organization | None) -> bool:
 
 # --- administration (company_admin) --------------------------------------------
 
+
 def create_invitation(
     db: Session,
     organization_id: int,
@@ -137,14 +138,14 @@ def create_invitation(
     address = normalise_email(email)
 
     # Serialise invitations per organisation (limit and supersede).
-    organization = db.scalar(
-        select(Organization).where(Organization.id == organization_id).with_for_update()
-    )
+    organization = db.scalar(select(Organization).where(Organization.id == organization_id).with_for_update())
     if not _organization_can_add_members(organization):
         raise InvitationUnavailable("organization")
 
     sent_today = db.scalar(
-        select(func.count()).select_from(OrganizationInvitation).where(
+        select(func.count())
+        .select_from(OrganizationInvitation)
+        .where(
             OrganizationInvitation.organization_id == organization_id,
             OrganizationInvitation.created_at > now - timedelta(hours=24),
         )
@@ -166,19 +167,25 @@ def create_invitation(
         raise CannotJoin()
 
     open_invitations = db.scalars(
-        select(OrganizationInvitation).where(
+        select(OrganizationInvitation)
+        .where(
             OrganizationInvitation.organization_id == organization_id,
             OrganizationInvitation.email == address,
             OrganizationInvitation.accepted_at.is_(None),
             OrganizationInvitation.revoked_at.is_(None),
-        ).with_for_update()
+        )
+        .with_for_update()
     ).all()
     for previous in open_invitations:
         previous.revoked_at = now
         previous.revoked_by_user_id = inviter.id
         audit.record(
-            db, "invitation.superseded", actor_user_id=inviter.id, organization_id=organization_id,
-            invitation_id=previous.id, now=now,
+            db,
+            "invitation.superseded",
+            actor_user_id=inviter.id,
+            organization_id=organization_id,
+            invitation_id=previous.id,
+            now=now,
         )
     db.flush()
 
@@ -195,19 +202,25 @@ def create_invitation(
     db.add(invitation)
     db.flush()
     audit.record(
-        db, "invitation.created", actor_user_id=inviter.id, organization_id=organization_id,
-        invitation_id=invitation.id, details={"role": ROLE, "expires_at": invitation.expires_at.isoformat()},
+        db,
+        "invitation.created",
+        actor_user_id=inviter.id,
+        organization_id=organization_id,
+        invitation_id=invitation.id,
+        details={"role": ROLE, "expires_at": invitation.expires_at.isoformat()},
         now=now,
     )
     return invitation, raw_token
 
 
 def list_invitations(db: Session, organization_id: int) -> list[OrganizationInvitation]:
-    return list(db.scalars(
-        select(OrganizationInvitation)
-        .where(OrganizationInvitation.organization_id == organization_id)
-        .order_by(OrganizationInvitation.created_at.desc(), OrganizationInvitation.id.desc())
-    ))
+    return list(
+        db.scalars(
+            select(OrganizationInvitation)
+            .where(OrganizationInvitation.organization_id == organization_id)
+            .order_by(OrganizationInvitation.created_at.desc(), OrganizationInvitation.id.desc())
+        )
+    )
 
 
 def revoke_invitation(
@@ -221,10 +234,12 @@ def revoke_invitation(
     organisation's invitation is reported as not found."""
     now = now or _now()
     invitation = db.scalar(
-        select(OrganizationInvitation).where(
+        select(OrganizationInvitation)
+        .where(
             OrganizationInvitation.id == invitation_id,
             OrganizationInvitation.organization_id == organization_id,
-        ).with_for_update()
+        )
+        .with_for_update()
     )
     if invitation is None:
         raise InvitationNotFound()
@@ -235,8 +250,12 @@ def revoke_invitation(
     invitation.revoked_at = now
     invitation.revoked_by_user_id = actor.id
     audit.record(
-        db, "invitation.revoked", actor_user_id=actor.id, organization_id=organization_id,
-        invitation_id=invitation.id, now=now,
+        db,
+        "invitation.revoked",
+        actor_user_id=actor.id,
+        organization_id=organization_id,
+        invitation_id=invitation.id,
+        now=now,
     )
     return invitation
 
@@ -260,8 +279,12 @@ def list_members(db: Session, organization_id: int) -> list[Member]:
     ).all()
     return [
         Member(
-            user_id=user.id, email=user.email, full_name=user.full_name, role=membership.role,
-            status=membership.membership_status, joined_at=membership.created_at,
+            user_id=user.id,
+            email=user.email,
+            full_name=user.full_name,
+            role=membership.role,
+            status=membership.membership_status,
+            joined_at=membership.created_at,
         )
         for membership, user in rows
     ]
@@ -278,11 +301,13 @@ def revoke_recruiter(
     request. Administrator memberships are not managed here."""
     now = now or _now()
     membership = db.scalar(
-        select(OrganizationMembership).where(
+        select(OrganizationMembership)
+        .where(
             OrganizationMembership.organization_id == organization_id,
             OrganizationMembership.user_id == user_id,
             OrganizationMembership.role == ROLE,
-        ).with_for_update()
+        )
+        .with_for_update()
     )
     if membership is None:
         raise MembershipNotFound()
@@ -290,13 +315,19 @@ def revoke_recruiter(
         raise MembershipNotActive()
     membership.membership_status = "revoked"
     audit.record(
-        db, "membership.revoked", actor_user_id=actor.id, organization_id=organization_id,
-        subject_user_id=user_id, details={"role": ROLE}, now=now,
+        db,
+        "membership.revoked",
+        actor_user_id=actor.id,
+        organization_id=organization_id,
+        subject_user_id=user_id,
+        details={"role": ROLE},
+        now=now,
     )
     return membership
 
 
 # --- acceptance (the invited person) -------------------------------------------------
+
 
 @dataclass(frozen=True)
 class InvitationSummary:
@@ -307,7 +338,9 @@ class InvitationSummary:
     account_exists: bool
 
 
-def _open_invitation(db: Session, raw_token: str, now: datetime, lock: bool) -> tuple[OrganizationInvitation, Organization]:
+def _open_invitation(
+    db: Session, raw_token: str, now: datetime, lock: bool
+) -> tuple[OrganizationInvitation, Organization]:
     statement = select(OrganizationInvitation).where(
         OrganizationInvitation.token_hash == hash_invitation_token(raw_token)
     )
@@ -341,10 +374,12 @@ def look_up(db: Session, raw_token: str, now: datetime | None = None) -> Invitat
 
 def _activate(db: Session, invitation: OrganizationInvitation, user: User, now: datetime) -> OrganizationMembership:
     membership = db.scalar(
-        select(OrganizationMembership).where(
+        select(OrganizationMembership)
+        .where(
             OrganizationMembership.organization_id == invitation.organization_id,
             OrganizationMembership.user_id == user.id,
-        ).with_for_update()
+        )
+        .with_for_update()
     )
     if membership is not None and membership.membership_status == "active":
         raise AlreadyMember()
@@ -352,7 +387,10 @@ def _activate(db: Session, invitation: OrganizationInvitation, user: User, now: 
         raise CannotJoin()
     if membership is None:
         membership = OrganizationMembership(
-            user_id=user.id, organization_id=invitation.organization_id, role=ROLE, membership_status="active",
+            user_id=user.id,
+            organization_id=invitation.organization_id,
+            role=ROLE,
+            membership_status="active",
         )
         db.add(membership)
     else:
@@ -362,17 +400,30 @@ def _activate(db: Session, invitation: OrganizationInvitation, user: User, now: 
     invitation.accepted_by_user_id = user.id
     db.flush()
     audit.record(
-        db, "invitation.accepted", actor_user_id=user.id, organization_id=invitation.organization_id,
-        subject_user_id=user.id, invitation_id=invitation.id, now=now,
+        db,
+        "invitation.accepted",
+        actor_user_id=user.id,
+        organization_id=invitation.organization_id,
+        subject_user_id=user.id,
+        invitation_id=invitation.id,
+        now=now,
     )
     audit.record(
-        db, "membership.activated", actor_user_id=user.id, organization_id=invitation.organization_id,
-        subject_user_id=user.id, invitation_id=invitation.id, details={"role": ROLE}, now=now,
+        db,
+        "membership.activated",
+        actor_user_id=user.id,
+        organization_id=invitation.organization_id,
+        subject_user_id=user.id,
+        invitation_id=invitation.id,
+        details={"role": ROLE},
+        now=now,
     )
     return membership
 
 
-def accept_as_existing_user(db: Session, raw_token: str, user: User, now: datetime | None = None) -> OrganizationMembership:
+def accept_as_existing_user(
+    db: Session, raw_token: str, user: User, now: datetime | None = None
+) -> OrganizationMembership:
     """Accept for the signed-in account, which must be the invited
     address and verified. Commits."""
     now = now or _now()
@@ -416,8 +467,13 @@ def accept_as_new_user(
         db.add(user)
         db.flush()
         audit.record(
-            db, "user.registered_by_invitation", actor_user_id=user.id, organization_id=invitation.organization_id,
-            subject_user_id=user.id, invitation_id=invitation.id, now=now,
+            db,
+            "user.registered_by_invitation",
+            actor_user_id=user.id,
+            organization_id=invitation.organization_id,
+            subject_user_id=user.id,
+            invitation_id=invitation.id,
+            now=now,
         )
         membership = _activate(db, invitation, user, now)
         db.commit()

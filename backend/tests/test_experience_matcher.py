@@ -19,6 +19,7 @@ from app.services.matching.experience_matcher import (
     extract_required_experience_years,
 )
 
+
 def test_overlapping_employment_periods_are_not_double_counted():
     employment_history = [
         {
@@ -33,9 +34,7 @@ def test_overlapping_employment_periods_are_not_double_counted():
 
     result = calculate_total_experience_days(employment_history)
 
-    expected = (
-        date(2023, 12, 31) - date(2020, 1, 1)
-    ).days
+    expected = (date(2023, 12, 31) - date(2020, 1, 1)).days
 
     assert result == expected
 
@@ -54,11 +53,7 @@ def test_non_overlapping_employment_periods_are_added():
 
     result = calculate_total_experience_days(employment_history)
 
-    expected = (
-        date(2020, 12, 31) - date(2020, 1, 1)
-    ).days + (
-        date(2022, 12, 31) - date(2022, 1, 1)
-    ).days
+    expected = (date(2020, 12, 31) - date(2020, 1, 1)).days + (date(2022, 12, 31) - date(2022, 1, 1)).days
 
     assert result == expected
 
@@ -84,6 +79,7 @@ def test_empty_employment_history_returns_zero():
     result = calculate_total_experience_days([])
 
     assert result == 0
+
 
 @pytest.mark.parametrize(
     "date_value, expected",
@@ -134,7 +130,7 @@ def test_present_start_date_is_not_accepted():
     )
 
     assert result is None
-    
+
 
 def test_calculate_one_year_employment_duration():
     result = calculate_employment_days(
@@ -180,8 +176,6 @@ def test_missing_employment_start_date_returns_none():
     )
 
     assert result is None
-    
-
 
 
 @pytest.mark.parametrize(
@@ -212,6 +206,7 @@ def test_extract_required_experience_years(requirement, expected):
 )
 def test_unrecognised_experience_requirement_returns_none(requirement):
     assert extract_required_experience_years(requirement) is None
+
 
 from app.services.matching.experience_matcher import assess_experience
 

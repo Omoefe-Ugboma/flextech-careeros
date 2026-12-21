@@ -69,7 +69,10 @@ SYSTEM_PROMPT = (
 )
 
 AI_FAILURE_MESSAGES = {
-    "ai_not_configured": (status.HTTP_503_SERVICE_UNAVAILABLE, "AI interview preparation is not configured on this server."),
+    "ai_not_configured": (
+        status.HTTP_503_SERVICE_UNAVAILABLE,
+        "AI interview preparation is not configured on this server.",
+    ),
     "ai_busy": (status.HTTP_503_SERVICE_UNAVAILABLE, "The AI service is busy. Please try again in a moment."),
     "input_too_large": (422, "Your CV and this job are too large to prepare questions for."),
 }
@@ -82,8 +85,7 @@ def _clip(text: Any, limit: int = MAX_TEXT) -> str:
 
 def _evidence_texts(cv_snapshot: dict[str, Any]) -> dict[str, str]:
     return {
-        label: " · ".join(str(v) for v in fields.values() if v)[:400]
-        for label, fields in iter_cv_items(cv_snapshot)
+        label: " · ".join(str(v) for v in fields.values() if v)[:400] for label, fields in iter_cv_items(cv_snapshot)
     }
 
 
@@ -106,15 +108,19 @@ def validate_output(output: InterviewPreparationOutput, evidence: dict[str, str]
         question = _clip(item.question, 500)
         if not question:
             continue
-        questions.append({
-            "id": f"q{len(questions) + 1}",
-            "category": item.category,
-            "question": question,
-            "rationale": _clip(item.rationale, 400),
-            "answer_structure": [_clip(step, 200) for step in item.answer_structure if _clip(step)][:MAX_STRUCTURE_STEPS],
-            # Only ids naming a real CV item survive.
-            "cv_evidence_ids": [i for i in dict.fromkeys(item.cv_evidence_ids) if i in evidence][:5],
-        })
+        questions.append(
+            {
+                "id": f"q{len(questions) + 1}",
+                "category": item.category,
+                "question": question,
+                "rationale": _clip(item.rationale, 400),
+                "answer_structure": [_clip(step, 200) for step in item.answer_structure if _clip(step)][
+                    :MAX_STRUCTURE_STEPS
+                ],
+                # Only ids naming a real CV item survive.
+                "cv_evidence_ids": [i for i in dict.fromkeys(item.cv_evidence_ids) if i in evidence][:5],
+            }
+        )
         if len(questions) >= MAX_QUESTIONS:
             break
     if not questions:
@@ -179,9 +185,7 @@ def create_preparation(db: Session, candidate: Candidate, job_id: int, *, user_i
 
     content = validate_output(output, evidence)
     for question in content["questions"]:
-        question["evidence"] = [
-            {"id": label, "text": evidence[label]} for label in question.pop("cv_evidence_ids")
-        ]
+        question["evidence"] = [{"id": label, "text": evidence[label]} for label in question.pop("cv_evidence_ids")]
 
     preparation = InterviewPreparation(
         candidate_id=candidate.id,
@@ -245,7 +249,9 @@ def to_read(preparation: InterviewPreparation) -> InterviewPreparationRead:
     )
 
 
-def update_preparation(db: Session, preparation: InterviewPreparation, data: InterviewPreparationUpdate) -> InterviewPreparation:
+def update_preparation(
+    db: Session, preparation: InterviewPreparation, data: InterviewPreparationUpdate
+) -> InterviewPreparation:
     if "notes" in data.model_fields_set:
         preparation.notes = data.notes
     if data.answers is not None:

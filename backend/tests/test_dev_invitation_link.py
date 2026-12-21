@@ -36,7 +36,9 @@ def accept_server(db):
 
 
 def organization(db, *, approved=True, active=True, name="Acme"):
-    org = Organization(name=name, company_email=f"hr@{name.lower()}.example.com", is_active=active, is_verified=approved)
+    org = Organization(
+        name=name, company_email=f"hr@{name.lower()}.example.com", is_active=active, is_verified=approved
+    )
     db.add(org)
     db.flush()
     return org
@@ -107,7 +109,9 @@ def test_both_addresses_must_be_synthetic(invitee, by):
 )
 def test_refuses_any_database_but_local_rebuild_dev(database_url):
     with pytest.raises(Refused):
-        issue_invitation_link(INVITEE, ADMIN, app_env="development", database_url=database_url, session_factory=never_connect)
+        issue_invitation_link(
+            INVITEE, ADMIN, app_env="development", database_url=database_url, session_factory=never_connect
+        )
 
 
 def test_failed_server_check_stops_before_any_write(test_db):
@@ -135,8 +139,15 @@ def test_failed_server_check_stops_before_any_write(test_db):
         (lambda db: admin(db, organization(db, approved=False)), "cannot invite"),
         (lambda db: admin(db, organization(db, active=False)), "cannot invite"),
     ],
-    ids=["no account", "suspended account", "unverified", "recruiter", "pending membership",
-         "organisation not approved", "organisation suspended"],
+    ids=[
+        "no account",
+        "suspended account",
+        "unverified",
+        "recruiter",
+        "pending membership",
+        "organisation not approved",
+        "organisation suspended",
+    ],
 )
 def test_inviter_must_be_an_authorised_company_admin(test_db, setup, message):
     setup(test_db)
@@ -203,13 +214,19 @@ def test_link_is_accepted_through_the_real_endpoints(test_db, client):
 
     lookup = client.post("/api/v1/invitations/lookup", json={"token": token}).json()
     assert (lookup["organization_name"], lookup["email"]) == ("Acme", INVITEE)
-    accepted = client.post("/api/v1/invitations/accept-new", json={"token": token, "full_name": "Rex", "password": PASSWORD})
+    accepted = client.post(
+        "/api/v1/invitations/accept-new", json={"token": token, "full_name": "Rex", "password": PASSWORD}
+    )
     assert accepted.status_code == 201
 
     membership = test_db.scalar(
         select(OrganizationMembership).join(User).where(User.email == INVITEE).execution_options(populate_existing=True)
     )
-    assert (membership.organization_id, membership.role, membership.membership_status) == (org.id, "recruiter", "active")
+    assert (membership.organization_id, membership.role, membership.membership_status) == (
+        org.id,
+        "recruiter",
+        "active",
+    )
 
     created = test_db.scalar(select(AuditEvent).where(AuditEvent.action == "invitation.created"))
     assert created.actor_user_id == inviter.id

@@ -1,4 +1,3 @@
-
 from app.services.matching.score_calculator import (
     calculate_match_score,
 )
@@ -122,8 +121,6 @@ def test_returns_no_score_when_all_criteria_are_unassessed():
     assert result["status"] == "unassessed"
 
 
-
-
 @pytest.mark.parametrize("coverage", [-10.0, 120.0])
 def test_invalid_skill_coverage_raises_error(coverage):
     match_results = {
@@ -171,6 +168,7 @@ def test_no_required_skills_does_not_award_or_deduct_skill_points():
 
     assert result["criteria"]["skills"]["weighted_score"] is None
     assert result["criteria"]["skills"]["status"] == "unknown"
+
 
 @pytest.mark.parametrize(
     "invalid_coverage",

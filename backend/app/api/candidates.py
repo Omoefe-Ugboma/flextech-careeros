@@ -1,4 +1,3 @@
-
 import logging
 from datetime import datetime, timezone
 from pathlib import Path
@@ -61,9 +60,7 @@ router = APIRouter(
 def create_candidate(
     candidate_data: CandidateCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(
-        require_platform_role(["job_seeker"])
-    ),
+    current_user: User = Depends(require_platform_role(["job_seeker"])),
 ):
     candidate = Candidate(
         **candidate_data.model_dump(),
@@ -85,7 +82,6 @@ def create_candidate(
     return candidate
 
 
-
 @router.get("/me", response_model=CandidateRead)
 def get_my_candidate_profile(
     db: Session = Depends(get_db),
@@ -104,7 +100,6 @@ def get_my_candidate_profile(
         )
 
     return candidate
-
 
 
 @router.get("/me/cvs", response_model=list[CVDocumentRead])
@@ -157,8 +152,6 @@ def get_candidate(
     return candidate
 
 
-
-
 @router.put("/{candidate_id}", response_model=CandidateRead)
 def update_candidate(
     candidate_id: int,
@@ -195,7 +188,6 @@ def update_candidate(
         )
 
     return candidate
-
 
 
 @router.post(
@@ -293,9 +285,6 @@ def upload_candidate_cv(
     return cv_document
 
 
-
-
-
 @router.get(
     "/{candidate_id}/cv/{cv_document_id}",
     response_model=CVDocumentRead,
@@ -337,7 +326,6 @@ def get_candidate_cv(
 
     # 3. Return the CV document and its review information.
     return cv_document
-
 
 
 @router.post(
@@ -407,9 +395,7 @@ def approve_candidate_cv(
             )
 
         try:
-            approved_data = CVExtraction.model_validate(
-                cv_document.extracted_data
-            )
+            approved_data = CVExtraction.model_validate(cv_document.extracted_data)
         except ValidationError:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
@@ -417,9 +403,7 @@ def approve_candidate_cv(
             )
 
     # 6. Save the approved information.
-    cv_document.approved_data = approved_data.model_dump(
-        mode="json"
-    )
+    cv_document.approved_data = approved_data.model_dump(mode="json")
 
     # 7. Update the candidate's main profile.
     candidate_fields = [
@@ -521,7 +505,7 @@ def activate_candidate_cv(
     # 4. Avoid unnecessary database writes if already active.
     if cv_document.is_active:
         return cv_document
-    
+
     # 5. Deactivate any currently active CV for this candidate.
     try:
         active_documents = db.scalars(
@@ -676,9 +660,7 @@ def delete_my_cv(
             status_code=status.HTTP_409_CONFLICT,
             detail="This CV is still being processed. Try again when processing has finished.",
         )
-    used = db.scalar(
-        select(JobApplication.id).where(JobApplication.cv_document_id == cv_document.id).limit(1)
-    )
+    used = db.scalar(select(JobApplication.id).where(JobApplication.cv_document_id == cv_document.id).limit(1))
     if used is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -695,4 +677,7 @@ def delete_my_cv(
         try:
             path.unlink(missing_ok=True)
         except OSError as exc:
-            logger.warning("CV file could not be removed", extra={"error_type": type(exc).__name__, "cv_document_id": cv_document_id})
+            logger.warning(
+                "CV file could not be removed",
+                extra={"error_type": type(exc).__name__, "cv_document_id": cv_document_id},
+            )

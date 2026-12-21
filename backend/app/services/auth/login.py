@@ -1,4 +1,3 @@
-
 from typing import NamedTuple
 
 from sqlalchemy import select
@@ -17,6 +16,7 @@ class InvalidCredentialsError(Exception):
 
 class InactiveAccountError(Exception):
     """Raised when an account is inactive."""
+
 
 class EmailNotVerifiedError(Exception):
     """Raised when a user attempts to log in before verifying their email."""
@@ -58,9 +58,7 @@ def authenticate_user(
 
     normalized_email = str(login_data.email).strip().lower()
 
-    user = db.scalar(
-        select(User).where(User.email == normalized_email)
-    )
+    user = db.scalar(select(User).where(User.email == normalized_email))
 
     if user is None:
         # Spend the same Argon2 work as a real check, so the response
@@ -78,10 +76,8 @@ def authenticate_user(
 
     if not user.is_active:
         raise InactiveAccountError("This account is inactive.")
-   
+
     if not user.is_verified:
-        raise EmailNotVerifiedError(
-            "Please verify your email address before logging in."
-        )
+        raise EmailNotVerifiedError("Please verify your email address before logging in.")
 
     return AuthenticatedUser(user, verified_hash)

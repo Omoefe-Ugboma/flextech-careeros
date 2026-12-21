@@ -54,9 +54,7 @@ def test_ordinary_queries_are_unaffected():
         connection.execute(text("CREATE TABLE probe (value TEXT)"))
         connection.execute(text("INSERT INTO probe (value) VALUES (:value)"), {"value": MARKER})
         # Parameters are still bound and results returned in full.
-        assert connection.scalar(
-            text("SELECT value FROM probe WHERE value = :value"), {"value": MARKER}
-        ) == MARKER
+        assert connection.scalar(text("SELECT value FROM probe WHERE value = :value"), {"value": MARKER}) == MARKER
 
 
 def test_parameters_hidden_from_exception_text_and_traceback():
@@ -98,6 +96,7 @@ def test_a_logged_traceback_does_not_contain_the_parameters(log_capture):
 # PostgreSQL (guarded test database; temporary tables only)
 # ---------------------------------------------------------------------
 
+
 def pg_engine_like_app():
     from test_processing_postgres import TEST_DATABASE_URL, assert_safe_test_database
 
@@ -117,9 +116,7 @@ def test_postgres_error_without_data_in_its_message():
         with engine.connect() as connection:
             connection.execute(text("SET statement_timeout = '50ms'"))
             with pytest.raises(OperationalError) as raised:
-                connection.execute(
-                    text("SELECT pg_sleep(1), CAST(:value AS TEXT)"), {"value": MARKER}
-                )
+                connection.execute(text("SELECT pg_sleep(1), CAST(:value AS TEXT)"), {"value": MARKER})
             connection.rollback()
     finally:
         engine.dispose()

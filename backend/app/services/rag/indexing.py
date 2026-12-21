@@ -30,7 +30,10 @@ _LOCK_NAMESPACE = 0x52414758
 AI_FAILURES = {
     "ai_not_configured": (status.HTTP_503_SERVICE_UNAVAILABLE, "Document search is not configured on this server."),
     "ai_busy": (status.HTTP_503_SERVICE_UNAVAILABLE, "The AI service is busy. Please try again in a moment."),
-    "provider_rate_limited": (status.HTTP_503_SERVICE_UNAVAILABLE, "The AI service is busy. Please try again in a moment."),
+    "provider_rate_limited": (
+        status.HTTP_503_SERVICE_UNAVAILABLE,
+        "The AI service is busy. Please try again in a moment.",
+    ),
     "provider_quota_exhausted": (status.HTTP_503_SERVICE_UNAVAILABLE, "The AI service is unavailable right now."),
     "provider_timeout": (status.HTTP_504_GATEWAY_TIMEOUT, "The AI service took too long. Please try again."),
     "deadline_exceeded": (status.HTTP_504_GATEWAY_TIMEOUT, "The AI service took too long. Please try again."),
@@ -58,18 +61,30 @@ def embed_or_raise(texts: list[str], *, user_id: int, db: Session, log_context: 
         raise
     except Exception as exc:  # noqa: BLE001 - classified, never echoed
         reason = log_ai_failure(logger, "document_embedding", exc, **log_context)
-        code, message = AI_FAILURES.get(reason, (status.HTTP_502_BAD_GATEWAY, "Document search failed. Please try again."))
+        code, message = AI_FAILURES.get(
+            reason, (status.HTTP_502_BAD_GATEWAY, "Document search failed. Please try again.")
+        )
         raise AppError(message, status_code=code, code=reason) from None
 
 
-def _replace(db: Session, chunks: list[Chunk], vectors: list[list[float]], digest: str, lock_key: int, owner: dict, extra: dict) -> None:
+def _replace(
+    db: Session, chunks: list[Chunk], vectors: list[list[float]], digest: str, lock_key: int, owner: dict, extra: dict
+) -> None:
     _lock(db, lock_key)
     db.execute(delete(DocumentChunk).filter_by(**owner))
     for index, ((item_ref, text), vector) in enumerate(zip(chunks, vectors, strict=True)):
-        db.add(DocumentChunk(
-            item_ref=item_ref, chunk_index=index, content=text, source_hash=digest,
-            embedding_model=settings.OPENAI_EMBEDDING_MODEL, embedding=vector, **owner, **extra,
-        ))
+        db.add(
+            DocumentChunk(
+                item_ref=item_ref,
+                chunk_index=index,
+                content=text,
+                source_hash=digest,
+                embedding_model=settings.OPENAI_EMBEDDING_MODEL,
+                embedding=vector,
+                **owner,
+                **extra,
+            )
+        )
     db.commit()
 
 

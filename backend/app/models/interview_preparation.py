@@ -40,9 +40,7 @@ class InterviewPreparation(Base):
     company_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     # Validated InterviewPreparationContent (questions with ids).
-    questions: Mapped[dict[str, Any]] = mapped_column(
-        JSON().with_variant(JSONB, "postgresql"), nullable=False
-    )
+    questions: Mapped[dict[str, Any]] = mapped_column(JSON().with_variant(JSONB, "postgresql"), nullable=False)
 
     # {question_id: {"answer": str, "status": "not_started"|"practising"|"ready"}}
     answers: Mapped[dict[str, Any]] = mapped_column(
@@ -54,9 +52,7 @@ class InterviewPreparation(Base):
 
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
 
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
-    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

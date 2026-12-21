@@ -37,9 +37,7 @@ logger = logging.getLogger(__name__)
 
 T = TypeVar("T")
 
-MISSING_KEY_MESSAGE = (
-    "AI features are not configured: OPENAI_API_KEY is not set."
-)
+MISSING_KEY_MESSAGE = "AI features are not configured: OPENAI_API_KEY is not set."
 
 # Retry wait policy (see call_with_deadline).
 INITIAL_RETRY_DELAY_SECONDS = 0.5
@@ -81,10 +79,7 @@ class AIDeadlineExceededError(TimeoutError):
     def still_running(self) -> bool:
         """Whether the abandoned attempt has not returned yet."""
 
-        return (
-            self.attempt_finished is not None
-            and not self.attempt_finished.is_set()
-        )
+        return self.attempt_finished is not None and not self.attempt_finished.is_set()
 
 
 class InvalidAIResponseError(ValueError):
@@ -175,9 +170,7 @@ def reset_call_slots() -> None:
 
 # A slot reserved by reserved_call_slot() for this context's next
 # attempt: [semaphore] until an attempt takes it, then [None].
-_reserved_slot: contextvars.ContextVar[list | None] = contextvars.ContextVar(
-    "openai_reserved_slot", default=None
-)
+_reserved_slot: contextvars.ContextVar[list | None] = contextvars.ContextVar("openai_reserved_slot", default=None)
 
 
 @contextmanager
@@ -367,9 +360,7 @@ def _is_quota_exhausted(exc: BaseException) -> bool:
 
     code = getattr(exc, "code", None)
 
-    return isinstance(code, str) and (
-        "quota" in code.lower() or "billing" in code.lower()
-    )
+    return isinstance(code, str) and ("quota" in code.lower() or "billing" in code.lower())
 
 
 def _is_retryable(exc: BaseException) -> bool:
@@ -458,9 +449,7 @@ def call_with_deadline(
         remaining = deadline - _monotonic()
 
         if remaining <= 0:
-            raise AIDeadlineExceededError(
-                "The AI operation did not finish before its deadline."
-            )
+            raise AIDeadlineExceededError("The AI operation did not finish before its deadline.")
 
         reserved = _reserved_slot.get()
         wait_started = _monotonic()
@@ -475,7 +464,11 @@ def call_with_deadline(
         ):
             busy = AIBusyError()
             log_ai_attempt(
-                operation, model, attempt, None, exc=busy,
+                operation,
+                model,
+                attempt,
+                None,
+                exc=busy,
                 slot_wait_ms=_elapsed_ms(wait_started),
             )
             raise busy
@@ -485,13 +478,9 @@ def call_with_deadline(
 
         if remaining <= 0:
             slot.release()
-            raise AIDeadlineExceededError(
-                "The AI operation did not finish before its deadline."
-            )
+            raise AIDeadlineExceededError("The AI operation did not finish before its deadline.")
 
-        timeout = _operation_timeout(
-            min(settings.OPENAI_TIMEOUT_SECONDS, remaining)
-        )
+        timeout = _operation_timeout(min(settings.OPENAI_TIMEOUT_SECONDS, remaining))
         started = _monotonic()
 
         try:
@@ -499,14 +488,22 @@ def call_with_deadline(
 
         except (AIDeadlineExceededError, ProcessingCancelledError) as exc:
             log_ai_attempt(
-                operation, model, attempt, started, exc=exc,
+                operation,
+                model,
+                attempt,
+                started,
+                exc=exc,
                 slot_wait_ms=slot_wait_ms,
             )
             raise
 
         except Exception as exc:
             log_ai_attempt(
-                operation, model, attempt, started, exc=exc,
+                operation,
+                model,
+                attempt,
+                started,
+                exc=exc,
                 slot_wait_ms=slot_wait_ms,
             )
 
@@ -549,7 +546,11 @@ def call_with_deadline(
 
         else:
             log_ai_attempt(
-                operation, model, attempt, started, response=result,
+                operation,
+                model,
+                attempt,
+                started,
+                response=result,
                 slot_wait_ms=slot_wait_ms,
             )
             return result
@@ -647,9 +648,7 @@ def log_ai_failure(
 
     if isinstance(exc, ValidationError):
         fields["validation_error_count"] = exc.error_count()
-        fields["validation_error_fields"] = [
-            ".".join(map(str, error["loc"])) for error in exc.errors()
-        ]
+        fields["validation_error_fields"] = [".".join(map(str, error["loc"])) for error in exc.errors()]
 
     if isinstance(exc, AIInputTooLargeError):
         fields["limit"] = exc.limit
@@ -679,15 +678,29 @@ def log_ai_failure(
 # The only fields an attempt log line may carry. Never: str(exc),
 # repr(exc), provider messages or bodies, the response, the request
 # input, the prompt, the schema, headers or the key.
-ATTEMPT_LOG_FIELDS = frozenset({
-    "operation", "model", "attempt", "outcome", "duration_ms",
-    # Usage counts: named without "token", which the log formatter
-    # redacts as a possible secret.
-    "usage_input", "usage_output", "usage_cached_input", "usage_reasoning",
-    "response_id", "provider_request_id", "provider_status_code",
-    "provider_error_code", "error_type", "validation_error_fields",
-    "slot_wait_ms", "limit",
-})
+ATTEMPT_LOG_FIELDS = frozenset(
+    {
+        "operation",
+        "model",
+        "attempt",
+        "outcome",
+        "duration_ms",
+        # Usage counts: named without "token", which the log formatter
+        # redacts as a possible secret.
+        "usage_input",
+        "usage_output",
+        "usage_cached_input",
+        "usage_reasoning",
+        "response_id",
+        "provider_request_id",
+        "provider_status_code",
+        "provider_error_code",
+        "error_type",
+        "validation_error_fields",
+        "slot_wait_ms",
+        "limit",
+    }
+)
 
 
 def _safe_int(value: Any) -> int | None:
@@ -774,9 +787,7 @@ def log_ai_attempt(
             fields["provider_error_code"] = _safe_str(getattr(exc, "code", None))
 
         if isinstance(exc, ValidationError):
-            fields["validation_error_fields"] = [
-                ".".join(map(str, error["loc"])) for error in exc.errors()
-            ]
+            fields["validation_error_fields"] = [".".join(map(str, error["loc"])) for error in exc.errors()]
 
         if isinstance(exc, AIInputTooLargeError):
             fields["limit"] = exc.limit
@@ -840,9 +851,7 @@ def parse_structured(
     """
 
     body = request_body(model, messages, text_format, max_output_tokens, operation)
-    limits = input_limits + (
-        (request_size_bytes(body), settings.OPENAI_MAX_INPUT_TOKENS, "OPENAI_MAX_INPUT_TOKENS"),
-    )
+    limits = input_limits + ((request_size_bytes(body), settings.OPENAI_MAX_INPUT_TOKENS, "OPENAI_MAX_INPUT_TOKENS"),)
 
     for size, limit, setting in limits:
         if size > limit:
@@ -861,21 +870,17 @@ def parse_structured(
             metadata={"operation": operation},
         )
 
-        if getattr(response, "status", None) == "incomplete" and getattr(
-            getattr(response, "incomplete_details", None), "reason", None
-        ) == "max_output_tokens":
-            raise AIOutputTruncatedError(empty_message, response=response)
-
         if (
             getattr(response, "status", None) == "incomplete"
-            or getattr(response, "output_parsed", None) is None
+            and getattr(getattr(response, "incomplete_details", None), "reason", None) == "max_output_tokens"
         ):
+            raise AIOutputTruncatedError(empty_message, response=response)
+
+        if getattr(response, "status", None) == "incomplete" or getattr(response, "output_parsed", None) is None:
             raise InvalidAIResponseError(empty_message)
 
         return response
 
-    response = call_with_deadline(
-        attempt, operation=operation, max_retries=max_retries, model=model
-    )
+    response = call_with_deadline(attempt, operation=operation, max_retries=max_retries, model=model)
 
     return response.output_parsed

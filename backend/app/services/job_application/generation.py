@@ -158,6 +158,7 @@ class GenerationClaim:
 # Safe logging
 # ---------------------------------------------------------------------
 
+
 def log_generation_failure(exc: BaseException, **context) -> str:
     """
     Log why a generation failed and return the reason.
@@ -196,6 +197,7 @@ def log_generation_failure(exc: BaseException, **context) -> str:
 # ---------------------------------------------------------------------
 # Audit events written by plain statements (no ORM object loaded)
 # ---------------------------------------------------------------------
+
 
 def _add_event(
     db: Session,
@@ -254,6 +256,7 @@ def _requesting_user_id(db: Session, application_id: int) -> int | None:
 # Request: checks and claim (one short transaction)
 # ---------------------------------------------------------------------
 
+
 def _conflict(message: str, code: str) -> AppError:
     return AppError(message, status_code=status.HTTP_409_CONFLICT, code=code)
 
@@ -265,9 +268,7 @@ def request_generation(
     application_id: int,
     expected_content_version: int,
 ) -> GenerationClaim:
-    application = service.get_owned_application(
-        db, user_id=user_id, application_id=application_id, for_update=True
-    )
+    application = service.get_owned_application(db, user_id=user_id, application_id=application_id, for_update=True)
 
     try:
         # Checked before claiming, so none of these uses a generation.
@@ -351,6 +352,7 @@ def request_generation(
 # Writing a result: one transaction, only while the token owns the row
 # ---------------------------------------------------------------------
 
+
 def _lock_owned(db: Session, application_id: int, token: str):
     """Lock and read the row if ``token`` still owns it (row lock on
     PostgreSQL; SQLite serialises writers). None if the claim was lost."""
@@ -400,22 +402,25 @@ def _save_success(
     now = utc_now()
     new_version = row.content_version + 1
 
-    written = db.execute(
-        _owned_update(application_id, token)
-        .values(
-            content=content,
-            generated_content=content,
-            content_version=JobApplication.content_version + 1,
-            processing_status=service.PROCESSING_GENERATED,
-            status=service.STATUS_DRAFT,
-            current_approval_id=None,
-            generated_at=now,
-            updated_at=now,
-            processing_token=None,
-            processing_started_at=None,
-        )
-        .execution_options(synchronize_session=False)
-    ).rowcount == 1
+    written = (
+        db.execute(
+            _owned_update(application_id, token)
+            .values(
+                content=content,
+                generated_content=content,
+                content_version=JobApplication.content_version + 1,
+                processing_status=service.PROCESSING_GENERATED,
+                status=service.STATUS_DRAFT,
+                current_approval_id=None,
+                generated_at=now,
+                updated_at=now,
+                processing_token=None,
+                processing_started_at=None,
+            )
+            .execution_options(synchronize_session=False)
+        ).rowcount
+        == 1
+    )
 
     if not written:
         db.rollback()
@@ -493,9 +498,7 @@ def _save_failure(
             JobApplication.generation_count >= 1,
         )
 
-    written = db.execute(
-        statement.values(**values).execution_options(synchronize_session=False)
-    ).rowcount == 1
+    written = db.execute(statement.values(**values).execution_options(synchronize_session=False)).rowcount == 1
 
     if not written:
         db.rollback()
@@ -522,6 +525,7 @@ def _save_failure(
 # ---------------------------------------------------------------------
 # Interruption: give the generation back, exactly once
 # ---------------------------------------------------------------------
+
 
 def finalize_interrupted(
     db: Session,
@@ -553,9 +557,7 @@ def finalize_interrupted(
     ]
 
     row = db.execute(
-        select(JobApplication.generation_count, JobApplication.status)
-        .where(*base)
-        .with_for_update()
+        select(JobApplication.generation_count, JobApplication.status).where(*base).with_for_update()
     ).first()
 
     if row is None or row.generation_count < 1:
@@ -576,18 +578,21 @@ def finalize_interrupted(
         )
         return False
 
-    written = db.execute(
-        update(JobApplication)
-        .where(*base, JobApplication.generation_count == generation_number)
-        .values(
-            processing_status=service.PROCESSING_GENERATION_INTERRUPTED,
-            generation_count=JobApplication.generation_count - 1,
-            processing_token=None,
-            processing_started_at=None,
-            updated_at=utc_now(),
-        )
-        .execution_options(synchronize_session=False)
-    ).rowcount == 1
+    written = (
+        db.execute(
+            update(JobApplication)
+            .where(*base, JobApplication.generation_count == generation_number)
+            .values(
+                processing_status=service.PROCESSING_GENERATION_INTERRUPTED,
+                generation_count=JobApplication.generation_count - 1,
+                processing_token=None,
+                processing_started_at=None,
+                updated_at=utc_now(),
+            )
+            .execution_options(synchronize_session=False)
+        ).rowcount
+        == 1
+    )
 
     if not written:
         db.rollback()
@@ -622,9 +627,7 @@ def finalize_interrupted(
     return True
 
 
-def _finalize_after_save_failure(
-    db: Session, application_id: int, token: str, *, actor_user_id: int
-) -> None:
+def _finalize_after_save_failure(db: Session, application_id: int, token: str, *, actor_user_id: int) -> None:
     """Best effort after the content could not be saved. If this fails
     too, the claim stays and crash recovery finalises it later."""
 
@@ -649,6 +652,7 @@ def _finalize_after_save_failure(
 # ---------------------------------------------------------------------
 # Deadline passed while the AI call is still running
 # ---------------------------------------------------------------------
+
 
 def _record_failure_when_finished(
     engine,
@@ -719,8 +723,7 @@ def _hold_claim_until_finished(
     """Keep the claim (nothing is written now) and start the waiter."""
 
     logger.warning(
-        "AI call passed its deadline and is still running; "
-        "generation stays pending until it ends",
+        "AI call passed its deadline and is still running; generation stays pending until it ends",
         extra={
             "operation": OPERATION,
             "failure_reason": "deadline_exceeded",
@@ -767,6 +770,7 @@ def _hold_claim_until_finished(
 # ---------------------------------------------------------------------
 # Run: AI call and checks outside any transaction, then one write
 # ---------------------------------------------------------------------
+
 
 def run_application_generation(
     db: Session,
@@ -850,16 +854,12 @@ def run_application_generation(
         db.rollback()
         # Type and SQLSTATE only: the statement's parameters would
         # include the generated content.
-        service._log_database_failure(
-            "Could not save generated application content", exc, **context
-        )
+        service._log_database_failure("Could not save generated application content", exc, **context)
 
         if failure_reason is None:
             # The AI answered but its content could not be saved:
             # nothing new reached the candidate, so give it back.
-            _finalize_after_save_failure(
-                db, application_id, token, actor_user_id=actor_user_id
-            )
+            _finalize_after_save_failure(db, application_id, token, actor_user_id=actor_user_id)
         # An ordinary failure that could not be recorded keeps its
         # claim; crash recovery finalises it later (as interrupted).
 
@@ -943,9 +943,7 @@ def generate_for_candidate(
                 candidate_id=claim.candidate_id,
             )
 
-        application = service.get_owned_application(
-            db, user_id=user_id, application_id=application_id
-        )
+        application = service.get_owned_application(db, user_id=user_id, application_id=application_id)
         db.refresh(application)
 
         return service.to_read(db, application)

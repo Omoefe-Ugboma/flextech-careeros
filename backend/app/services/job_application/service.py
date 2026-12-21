@@ -94,11 +94,9 @@ def _is_active_application_violation(exc: IntegrityError) -> bool:
         return True
 
     # SQLite does not expose PostgreSQL-style constraint diagnostics.
-    return (
-        "UNIQUE constraint failed: "
-        "job_applications.candidate_id, "
-        "job_applications.job_description_id"
-    ) in str(original_error)
+    return ("UNIQUE constraint failed: job_applications.candidate_id, job_applications.job_description_id") in str(
+        original_error
+    )
 
 
 def _log_database_failure(message: str, exc: BaseException, **context) -> None:
@@ -206,6 +204,7 @@ def get_owned_application(
 # ---------------------------------------------------------------------
 # Create
 # ---------------------------------------------------------------------
+
 
 def create_application(
     db: Session,
@@ -332,6 +331,7 @@ def create_application(
 # Read
 # ---------------------------------------------------------------------
 
+
 def list_applications(
     db: Session,
     *,
@@ -357,9 +357,7 @@ def get_history(
     user_id: int,
     application_id: int,
 ) -> dict[str, list]:
-    application = get_owned_application(
-        db, user_id=user_id, application_id=application_id
-    )
+    application = get_owned_application(db, user_id=user_id, application_id=application_id)
 
     approvals = db.scalars(
         select(JobApplicationApproval)
@@ -380,15 +378,14 @@ def get_history(
 # Withdraw
 # ---------------------------------------------------------------------
 
+
 def withdraw_application(
     db: Session,
     *,
     user_id: int,
     application_id: int,
 ) -> JobApplication:
-    application = get_owned_application(
-        db, user_id=user_id, application_id=application_id, for_update=True
-    )
+    application = get_owned_application(db, user_id=user_id, application_id=application_id, for_update=True)
 
     if application.status == STATUS_WITHDRAWN:
         db.rollback()
@@ -400,8 +397,7 @@ def withdraw_application(
     if application.processing_status == PROCESSING_PENDING:
         db.rollback()
         raise AppError(
-            "Content is being generated for this application. "
-            "Try again when generation has finished.",
+            "Content is being generated for this application. Try again when generation has finished.",
             status_code=status.HTTP_409_CONFLICT,
             code="generation_in_progress",
         )
@@ -462,6 +458,7 @@ def withdraw_application(
 # Responses
 # ---------------------------------------------------------------------
 
+
 def _job_summary(application: JobApplication) -> dict[str, Any]:
     snapshot = application.job_snapshot
 
@@ -472,9 +469,7 @@ def _job_summary(application: JobApplication) -> dict[str, Any]:
     }
 
 
-def _current_approval(
-    db: Session, application: JobApplication
-) -> dict[str, Any] | None:
+def _current_approval(db: Session, application: JobApplication) -> dict[str, Any] | None:
     if application.current_approval_id is None:
         return None
 
@@ -510,26 +505,18 @@ def to_read(db: Session, application: JobApplication) -> dict[str, Any]:
     entries the content cites (evidence_sources)."""
 
     live_job = db.get(JobDescription, application.job_description_id)
-    job_changed = (
-        live_job is not None
-        and canonical_hash(build_job_snapshot(live_job))
-        != application.job_snapshot_hash
-    )
+    job_changed = live_job is not None and canonical_hash(build_job_snapshot(live_job)) != application.job_snapshot_hash
 
     # Which field groups changed (names only), and the hash a candidate
     # must acknowledge to approve despite the change.
-    changes = (
-        job_changes(application.job_snapshot, live_job) if live_job is not None else []
-    )
+    changes = job_changes(application.job_snapshot, live_job) if live_job is not None else []
 
     content = application.content
 
     return {
         **to_summary(db, application),
         "cv_document_id": application.cv_document_id,
-        "generations_remaining": max(
-            GENERATION_LIMIT - application.generation_count, 0
-        ),
+        "generations_remaining": max(GENERATION_LIMIT - application.generation_count, 0),
         "job_changed_since_preparation": job_changed,
         "job_changes": changes,
         "live_job_hash": live_job_hash(live_job) if changes else None,

@@ -46,8 +46,14 @@ def approve(client, headers, application_id, version, content_hash, ack=None):
 def approve_body(client, headers, body, ack=None):
     """Approve exactly what ``body`` (an application response) shows."""
 
-    return approve(client, headers, body["id"], body["content_version"], body["content_hash"],
-                   ack=ack if ack is not None else body.get("live_job_hash"))
+    return approve(
+        client,
+        headers,
+        body["id"],
+        body["content_version"],
+        body["content_hash"],
+        ack=ack if ack is not None else body.get("live_job_hash"),
+    )
 
 
 def approvals_for(db, application_id):
@@ -93,9 +99,9 @@ def read(client, headers, application_id):
 # Access and request validation
 # ---------------------------------------------------------------------
 
+
 def test_approve_requires_authentication(client):
-    response = client.post(f"{ENDPOINT}/1/approve",
-                           json={"content_version": 1, "content_hash": OTHER_HASH})
+    response = client.post(f"{ENDPOINT}/1/approve", json={"content_version": 1, "content_hash": OTHER_HASH})
     assert response.status_code == 401
 
 
@@ -160,6 +166,7 @@ def test_malformed_requests_are_rejected(client, test_db, generated, payload):
 # ---------------------------------------------------------------------
 # Successful approval
 # ---------------------------------------------------------------------
+
 
 def test_approval_records_the_exact_content(client, test_db, job_seeker, generated, fake_ai):
     user, *_ = job_seeker
@@ -255,6 +262,7 @@ def test_approval_after_a_failed_regeneration(client, test_db, generated, fake_a
 # Idempotency
 # ---------------------------------------------------------------------
 
+
 def test_repeat_approval_returns_the_existing_approval(client, test_db, generated):
     application_id, headers, body = generated
     first = approve_body(client, headers, body).json()
@@ -297,6 +305,7 @@ def test_repeat_approval_after_the_job_changed_keeps_the_existing_approval(clien
 # ---------------------------------------------------------------------
 # Refusals that change nothing
 # ---------------------------------------------------------------------
+
 
 def test_wrong_content_hash(client, test_db, generated):
     application_id, headers, body = generated
@@ -378,8 +387,18 @@ def tamper(db, application_id, change):
         (lambda c: c["fit_points"].append(copy.deepcopy(c["fit_points"][0])), "malformed"),
         (lambda c: c.update(fit_points=7), "malformed"),
     ],
-    ids=["quote", "source", "no-evidence", "requirement", "statement-phone",
-         "letter-placeholder", "letter-empty", "letter-long", "duplicate-id", "int-fit-points"],
+    ids=[
+        "quote",
+        "source",
+        "no-evidence",
+        "requirement",
+        "statement-phone",
+        "letter-placeholder",
+        "letter-empty",
+        "letter-long",
+        "duplicate-id",
+        "int-fit-points",
+    ],
 )
 def test_content_that_fails_the_checks_is_refused(client, test_db, generated, log_capture, change, problem):
     application_id, headers, _ = generated
@@ -412,6 +431,7 @@ def test_changed_cv_snapshot_fails_the_checks(client, test_db, generated):
 # ---------------------------------------------------------------------
 # Job eligibility
 # ---------------------------------------------------------------------
+
 
 @pytest.mark.parametrize(
     "job_fields",
@@ -446,14 +466,32 @@ JOB_CHANGES = [
     ({"company_name": "Example Holdings"}, ["company_name"]),
     ({"location": "Port Louis Office"}, ["location"]),
     ({"original_description": "We need a senior Python developer."}, ["description"]),
-    ({"extracted_data": {"required_skills": ["Python", "FastAPI", "Docker"],
-                         "preferred_skills": [], "qualifications": ["Bachelor's degree in Computer Science"],
-                         "responsibilities": ["Build APIs."], "experience_requirement": None,
-                         "employment_type": None}}, ["requirements"]),
-    ({"extracted_data": {"required_skills": ["Python", "FastAPI"], "preferred_skills": [],
-                         "qualifications": ["Bachelor's degree in Computer Science"],
-                         "responsibilities": ["Build APIs."], "experience_requirement": "5 years",
-                         "employment_type": "Full-time"}}, ["requirements"]),
+    (
+        {
+            "extracted_data": {
+                "required_skills": ["Python", "FastAPI", "Docker"],
+                "preferred_skills": [],
+                "qualifications": ["Bachelor's degree in Computer Science"],
+                "responsibilities": ["Build APIs."],
+                "experience_requirement": None,
+                "employment_type": None,
+            }
+        },
+        ["requirements"],
+    ),
+    (
+        {
+            "extracted_data": {
+                "required_skills": ["Python", "FastAPI"],
+                "preferred_skills": [],
+                "qualifications": ["Bachelor's degree in Computer Science"],
+                "responsibilities": ["Build APIs."],
+                "experience_requirement": "5 years",
+                "employment_type": "Full-time",
+            }
+        },
+        ["requirements"],
+    ),
     ({"job_title": "Lead Developer", "location": None}, ["job_title", "location"]),
 ]
 
@@ -558,6 +596,7 @@ def test_acknowledgement_is_ignored_when_the_job_has_not_changed(client, test_db
 # After approval: edits, regeneration, withdrawal
 # ---------------------------------------------------------------------
 
+
 def test_edit_after_approval_requires_a_new_approval(client, test_db, generated):
     application_id, headers, body = generated
     first = approve_body(client, headers, body).json()
@@ -577,7 +616,10 @@ def test_edit_after_approval_requires_a_new_approval(client, test_db, generated)
     assert records[1].approved_content["cover_letter"] == "An edited letter."
     assert second["current_approval"]["id"] == records[1].id != first["current_approval"]["id"]
     assert [e.event_type for e in events_for(test_db, application_id)][-4:] == [
-        "approved", "approval_invalidated", "content_edited", "approved"
+        "approved",
+        "approval_invalidated",
+        "content_edited",
+        "approved",
     ]
 
 
@@ -617,12 +659,12 @@ def test_withdrawal_after_approval_keeps_the_record(client, test_db, generated):
 # Privacy: no content or job text in logs, events or errors
 # ---------------------------------------------------------------------
 
+
 def test_approval_logs_and_events_hold_no_content_or_job_text(client, test_db, job_seeker, generated, log_capture):
     _, _, _, _, job = job_seeker
     application_id, headers, _ = generated
     edited = edit(client, headers, application_id, 1, cover_letter=f"Dear team. {MARKER}.").json()
-    change_job(test_db, job.id, job_title="SECRET-JOB-TITLE",
-               original_description="SECRET-JOB-DESCRIPTION")
+    change_job(test_db, job.id, job_title="SECRET-JOB-TITLE", original_description="SECRET-JOB-DESCRIPTION")
     current = read(client, headers, application_id)
 
     assert approve_body(client, headers, current).status_code == 200
@@ -658,8 +700,7 @@ def test_database_failure_is_safe_and_changes_nothing(client, test_db, generated
     before = snapshot_of(test_db, application_id)
 
     def failing_event(*args, **kwargs):
-        raise DBAPIError("INSERT INTO job_application_approvals ...", {"approved_content": MARKER},
-                         Exception(MARKER))
+        raise DBAPIError("INSERT INTO job_application_approvals ...", {"approved_content": MARKER}, Exception(MARKER))
 
     monkeypatch.setattr(approval_service.service, "_record_event", failing_event)
 
@@ -681,6 +722,7 @@ def test_database_failure_is_safe_and_changes_nothing(client, test_db, generated
 # Database errors before the commit (deadlock, lock timeout, lost
 # connection): rolled back, a fixed 500, logged without text
 # ---------------------------------------------------------------------
+
 
 class FakeDriverError(Exception):
     """Stands in for a driver error: carries a SQLSTATE and a message
@@ -710,9 +752,7 @@ FAILURE_POINTS = {
 
 
 @pytest.mark.parametrize("point", list(FAILURE_POINTS))
-def test_database_error_before_commit_logs_no_content(
-    client, test_db, generated, log_capture, monkeypatch, point
-):
+def test_database_error_before_commit_logs_no_content(client, test_db, generated, log_capture, monkeypatch, point):
     application_id, headers, _ = generated
     edited = edit(client, headers, application_id, 1, cover_letter=f"Dear team. {MARKER}.").json()
     before = snapshot_of(test_db, application_id)
@@ -750,9 +790,7 @@ def test_database_error_before_commit_logs_no_content(
         assert "exception" not in logged
 
 
-def test_database_error_reloading_after_commit_logs_no_content(
-    client, test_db, generated, log_capture, monkeypatch
-):
+def test_database_error_reloading_after_commit_logs_no_content(client, test_db, generated, log_capture, monkeypatch):
     """The approval is committed; only reloading it fails. The client
     gets a fixed 500 and a retry returns the committed approval."""
 

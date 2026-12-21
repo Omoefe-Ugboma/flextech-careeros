@@ -30,7 +30,9 @@ def make_user(db, email, *, verified=True, platform_role=None):
 
 
 def make_org(db, name, *, active=True, verified=True):
-    org = Organization(name=name, company_email=f"hiring@{name.lower()}.example.com", is_active=active, is_verified=verified)
+    org = Organization(
+        name=name, company_email=f"hiring@{name.lower()}.example.com", is_active=active, is_verified=verified
+    )
     db.add(org)
     db.commit()
     return org
@@ -50,6 +52,7 @@ def denied(db, user, org_id, roles=("company_admin", "recruiter"), verified_org=
 
 # --- the policy ----------------------------------------------------------------------
 
+
 def test_active_member_of_an_approved_organisation_is_allowed(test_db):
     user, org = make_user(test_db, "member@example.com"), make_org(test_db, "Approved")
     join(test_db, user, org)
@@ -61,8 +64,11 @@ def test_outsiders_cannot_tell_organisations_apart(test_db):
     """Approved, pending, suspended or missing: a non-member always gets
     the same answer, so organisations cannot be probed."""
     outsider = make_user(test_db, "outsider@example.com")
-    orgs = [make_org(test_db, "Approved"), make_org(test_db, "Pending", verified=False),
-            make_org(test_db, "Suspended", active=False)]
+    orgs = [
+        make_org(test_db, "Approved"),
+        make_org(test_db, "Pending", verified=False),
+        make_org(test_db, "Suspended", active=False),
+    ]
     answers = {denied(test_db, outsider, org.id) for org in orgs} | {denied(test_db, outsider, 999_999)}
     assert answers == {NO_ORGANIZATION_PERMISSION}
 
@@ -104,6 +110,7 @@ def test_pending_organisation_passes_only_the_unverified_variant(test_db):
 
 # --- through real endpoints ------------------------------------------------------------
 
+
 def headers_for(user):
     return {"Authorization": f"Bearer {create_access_token(user.id)}"}
 
@@ -112,8 +119,15 @@ def test_recruiter_cannot_list_another_organisations_jobs(client, test_db):
     mine, theirs = make_org(test_db, "Mine"), make_org(test_db, "Theirs")
     recruiter = make_user(test_db, "recruiter-a@example.com")
     join(test_db, recruiter, mine)
-    assert client.get("/api/v1/job-descriptions", params={"organization_id": mine.id}, headers=headers_for(recruiter)).status_code == 200
-    response = client.get("/api/v1/job-descriptions", params={"organization_id": theirs.id}, headers=headers_for(recruiter))
+    assert (
+        client.get(
+            "/api/v1/job-descriptions", params={"organization_id": mine.id}, headers=headers_for(recruiter)
+        ).status_code
+        == 200
+    )
+    response = client.get(
+        "/api/v1/job-descriptions", params={"organization_id": theirs.id}, headers=headers_for(recruiter)
+    )
     assert (response.status_code, response.json()["detail"]) == (403, NO_ORGANIZATION_PERMISSION)
 
 
@@ -121,17 +135,26 @@ def test_suspending_an_organisation_cuts_off_its_members(client, test_db):
     org = make_org(test_db, "Soon")
     recruiter = make_user(test_db, "recruiter-b@example.com")
     join(test_db, recruiter, org)
-    assert client.get("/api/v1/job-descriptions", params={"organization_id": org.id}, headers=headers_for(recruiter)).status_code == 200
+    assert (
+        client.get(
+            "/api/v1/job-descriptions", params={"organization_id": org.id}, headers=headers_for(recruiter)
+        ).status_code
+        == 200
+    )
     org.is_active = False
     test_db.commit()
-    response = client.get("/api/v1/job-descriptions", params={"organization_id": org.id}, headers=headers_for(recruiter))
+    response = client.get(
+        "/api/v1/job-descriptions", params={"organization_id": org.id}, headers=headers_for(recruiter)
+    )
     assert (response.status_code, response.json()["detail"]) == (403, ORGANIZATION_NOT_AUTHORIZED)
 
 
 def test_candidate_cannot_use_organisation_endpoints(client, test_db):
     org = make_org(test_db, "Approved")
     candidate = make_user(test_db, "candidate@example.com", platform_role="job_seeker")
-    response = client.get("/api/v1/job-descriptions", params={"organization_id": org.id}, headers=headers_for(candidate))
+    response = client.get(
+        "/api/v1/job-descriptions", params={"organization_id": org.id}, headers=headers_for(candidate)
+    )
     assert response.status_code == 403
 
 
@@ -140,7 +163,9 @@ ADMIN_LIST = "/api/v1/admin/organizations"
 
 def test_platform_admin_endpoints_need_the_role_and_a_verified_email(client, test_db):
     admin = make_user(test_db, "admin@example.com", platform_role="platform_admin")
-    unverified_admin = make_user(test_db, "unverified-admin@example.com", verified=False, platform_role="platform_admin")
+    unverified_admin = make_user(
+        test_db, "unverified-admin@example.com", verified=False, platform_role="platform_admin"
+    )
     candidate = make_user(test_db, "seeker@example.com", platform_role="job_seeker")
     org_admin = make_user(test_db, "org-admin@example.com")
     join(test_db, org_admin, make_org(test_db, "Approved"), role="company_admin")

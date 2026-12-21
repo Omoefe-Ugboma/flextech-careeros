@@ -168,6 +168,7 @@ def start_abandoned_generation(client, test_db, provider, application_id, header
 # Past the deadline: the claim is kept until the provider call ends
 # ---------------------------------------------------------------------
 
+
 def test_call_past_deadline_stays_pending_and_refuses_a_second_generation(
     client, test_db, approved, provider, log_capture
 ):
@@ -200,8 +201,7 @@ def test_call_past_deadline_stays_pending_and_refuses_a_second_generation(
     assert state(test_db, application_id).processing_token == token_before
 
     [record] = log_capture.find(
-        "AI call passed its deadline and is still running; "
-        "generation stays pending until it ends"
+        "AI call passed its deadline and is still running; generation stays pending until it ends"
     )
     assert record["failure_reason"] == "deadline_exceeded"
     assert MARKER not in log_capture.text
@@ -269,9 +269,8 @@ def test_waiter_database_failure_keeps_the_claim_and_logs_safely(
 # Crash recovery and a late provider call
 # ---------------------------------------------------------------------
 
-def test_recovery_first_then_the_late_call_changes_nothing(
-    client, test_db, approved, provider
-):
+
+def test_recovery_first_then_the_late_call_changes_nothing(client, test_db, approved, provider):
     application_id, headers, approval_id, content = approved
     _, waiter = start_abandoned_generation(client, test_db, provider, application_id, headers)
 
@@ -283,8 +282,12 @@ def test_recovery_first_then_the_late_call_changes_nothing(
     def snapshot():
         row = state(test_db, application_id)
         return (
-            row.processing_status, row.processing_token, row.generation_count,
-            row.status, row.current_approval_id, row.content_version,
+            row.processing_status,
+            row.processing_token,
+            row.generation_count,
+            row.status,
+            row.current_approval_id,
+            row.content_version,
         )
 
     after_recovery = snapshot()
@@ -303,9 +306,7 @@ def test_recovery_first_then_the_late_call_changes_nothing(
     assert_approval_kept(test_db, application_id, approval_id, content)
 
 
-def test_call_outliving_the_recovery_timeout_allows_an_overlapping_generation(
-    client, test_db, approved, provider
-):
+def test_call_outliving_the_recovery_timeout_allows_an_overlapping_generation(client, test_db, approved, provider):
     """
     Documented limit: once recovery has finalised the claim (here the
     provider call outlives PROCESSING_RECOVERY_TIMEOUT_SECONDS), the
@@ -321,9 +322,7 @@ def test_call_outliving_the_recovery_timeout_allows_an_overlapping_generation(
     assert run_pass(test_db).finalized == 1
 
     # A new generation starts while the old provider call is active.
-    _, new_waiter = start_abandoned_generation_while_old_runs(
-        client, provider, application_id, headers, old_waiter
-    )
+    _, new_waiter = start_abandoned_generation_while_old_runs(client, provider, application_id, headers, old_waiter)
     assert provider.max_active == 2
     new_token = state(test_db, application_id).processing_token
     assert new_token is not None
@@ -363,9 +362,8 @@ def start_abandoned_generation_while_old_runs(client, provider, application_id, 
 # Ordinary paths through the real client code are unchanged
 # ---------------------------------------------------------------------
 
-def test_ordinary_failure_is_recorded_at_once_without_a_waiter(
-    client, test_db, approved, provider, log_capture
-):
+
+def test_ordinary_failure_is_recorded_at_once_without_a_waiter(client, test_db, approved, provider, log_capture):
     application_id, headers, approval_id, content = approved
     provider.script.append("error")
 
@@ -376,7 +374,8 @@ def test_ordinary_failure_is_recorded_at_once_without_a_waiter(
     assert body["generations_remaining"] == 3
     assert threads(WAITER) == []
     assert events_for(test_db, application_id)[-1].details == {
-        "generation_number": 2, "reason": "unexpected_error",
+        "generation_number": 2,
+        "reason": "unexpected_error",
     }
     assert_approval_kept(test_db, application_id, approval_id, content)
     assert MARKER not in log_capture.text
@@ -397,6 +396,7 @@ def test_ordinary_success_through_the_real_client_code(client, test_db, approved
 # ---------------------------------------------------------------------
 # call_with_deadline: abandoned, not cancelled
 # ---------------------------------------------------------------------
+
 
 def test_deadline_error_reports_the_attempt_still_running_until_it_returns(monkeypatch):
     monkeypatch.setattr(settings, "OPENAI_DEADLINE_SECONDS", DEADLINE)

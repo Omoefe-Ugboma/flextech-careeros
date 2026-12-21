@@ -28,14 +28,16 @@ from app.services.job_application.ai_generator import (
 CV_SNAPSHOT = {
     "full_name": "Alex Sample",
     "professional_headline": "Backend Developer",
-    "professional_summary": (
-        "Builds APIs with Python. Contact alex.sample@example.com "
-        "or +230 5555 0000."
-    ),
+    "professional_summary": ("Builds APIs with Python. Contact alex.sample@example.com or +230 5555 0000."),
     "skills": ["Python", "FastAPI"],
     "education": [
-        {"qualification": "BSc", "field_of_study": "Computer Science",
-         "institution": "Example University", "start_date": "2015", "end_date": "2018"}
+        {
+            "qualification": "BSc",
+            "field_of_study": "Computer Science",
+            "institution": "Example University",
+            "start_date": "2015",
+            "end_date": "2018",
+        }
     ],
     "work_experience": [
         {
@@ -69,6 +71,7 @@ JOB_SNAPSHOT = {
 # ---------------------------------------------------------------------
 # Masking
 # ---------------------------------------------------------------------
+
 
 @pytest.mark.parametrize(
     "text, expected",
@@ -123,6 +126,7 @@ def test_bracketed_mauritian_number_loses_its_digits():
 # CV input
 # ---------------------------------------------------------------------
 
+
 def all_keys(value):
     if isinstance(value, dict):
         for key, item in value.items():
@@ -141,9 +145,7 @@ def test_cv_input_is_labelled_and_masked_without_changing_the_snapshot():
     assert snapshot == CV_SNAPSHOT  # the stored snapshot is not modified
     assert cv_input["candidate_name"] == "Alex Sample"
     items = {item["id"]: item["fields"] for item in cv_input["cv_items"]}
-    assert items["professional_summary"]["text"] == (
-        f"Builds APIs with Python. Contact {EMAIL_MASK} or {PHONE_MASK}."
-    )
+    assert items["professional_summary"]["text"] == (f"Builds APIs with Python. Contact {EMAIL_MASK} or {PHONE_MASK}.")
     assert items["work_experience[0].responsibilities[0]"]["text"] == (
         f"Built REST APIs; call {PHONE_MASK} for details."
     )
@@ -181,6 +183,7 @@ def test_cv_input_drops_contact_and_location_keys_at_any_depth():
 # Job input
 # ---------------------------------------------------------------------
 
+
 def test_job_input_has_only_title_company_and_requirements():
     job_input = build_job_input(JOB_SNAPSHOT)
 
@@ -202,8 +205,13 @@ def test_messages_never_contain_contact_details_location_or_description():
     text = "\n".join(message["content"] for message in messages)
 
     for private in (
-        "alex.sample@example.com", "5555 0000", "Port Louis Office",
-        "SECRET-DESCRIPTION", "original_description", '"location"', "Full-time",
+        "alex.sample@example.com",
+        "5555 0000",
+        "Port Louis Office",
+        "SECRET-DESCRIPTION",
+        "original_description",
+        '"location"',
+        "Full-time",
     ):
         assert private not in text
 
@@ -216,6 +224,7 @@ def test_messages_never_contain_contact_details_location_or_description():
 # ---------------------------------------------------------------------
 # The AI call (fake client)
 # ---------------------------------------------------------------------
+
 
 def fake_client(output_parsed):
     parse = Mock(return_value=SimpleNamespace(output_parsed=output_parsed))
@@ -251,6 +260,7 @@ def test_empty_structured_output_is_invalid(monkeypatch):
 # Quantities written with space-separated thousands
 # ---------------------------------------------------------------------
 
+
 @pytest.mark.parametrize(
     "text",
     [
@@ -275,8 +285,8 @@ def test_space_grouped_quantities_are_not_masked(text):
         "5777 1234",
         "212 3456",
         "+230 212 3456",
-        "+33 123 456 789",   # grouped in threes, but with +
-        "020 794 609",       # grouped in threes, but with a leading 0
+        "+33 123 456 789",  # grouped in threes, but with +
+        "020 794 609",  # grouped in threes, but with a leading 0
         "+44 20 7946 0958",
         "+1 (555) 123-4567",
         "555 123 4567",

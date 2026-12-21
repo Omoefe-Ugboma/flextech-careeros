@@ -1,4 +1,3 @@
-
 import io
 import json
 import logging
@@ -15,6 +14,7 @@ from app.main import app
 from app.api import auth
 from app.services.auth.token import create_access_token
 from app.core.logging_config import JsonFormatter, RequestIdFilter
+
 
 @pytest.fixture(autouse=True)
 def disable_processing_recovery(monkeypatch):
@@ -90,7 +90,6 @@ def client(test_db):
     app.dependency_overrides.clear()
 
 
-
 @pytest.fixture(autouse=True)
 def disable_real_email_delivery(monkeypatch):
     def mock_email_delivery(**kwargs):
@@ -128,7 +127,8 @@ def disable_real_email_delivery(monkeypatch):
     monkeypatch.setattr("app.services.email.resend.Emails.send", provider_blocked)
     yield
     assert attempts == [], f"A test tried to call the real email provider: {attempts}"
-    
+
+
 @pytest.fixture
 def authenticated_client(client, test_db):
     from app.models.user import User
@@ -159,9 +159,7 @@ def authenticated_client(client, test_db):
 
         access_token = create_access_token(user.id)
 
-        return user, {
-            "Authorization": f"Bearer {access_token}"
-        }
+        return user, {"Authorization": f"Bearer {access_token}"}
 
     return create_authenticated_user
 
@@ -177,11 +175,7 @@ class CapturedLogs:
         return self._stream.getvalue()
 
     def records(self) -> list[dict]:
-        return [
-            json.loads(line)
-            for line in self.text.splitlines()
-            if line.strip()
-        ]
+        return [json.loads(line) for line in self.text.splitlines() if line.strip()]
 
     def find(self, message: str) -> list[dict]:
         return [r for r in self.records() if r["message"] == message]

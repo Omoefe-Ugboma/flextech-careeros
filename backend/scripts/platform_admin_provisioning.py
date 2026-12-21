@@ -64,7 +64,9 @@ def grant(db: Session, email: str, reason: str, operator: str) -> User:
         raise ProvisioningRefused("This account is already a platform administrator.")
     db.add(UserRole(user_id=user.id, role=ROLE))
     audit.record(
-        db, "platform_admin.granted", subject_user_id=user.id,
+        db,
+        "platform_admin.granted",
+        subject_user_id=user.id,
         details={"reason": reason, "operator": operator, "via": "provisioning_script"},
     )
     return user
@@ -87,7 +89,9 @@ def revoke(db: Session, email: str, reason: str, operator: str) -> User:
         raise ProvisioningRefused("This is the last platform administrator; grant the role to someone else first.")
     db.delete(role)
     audit.record(
-        db, "platform_admin.revoked", subject_user_id=user.id,
+        db,
+        "platform_admin.revoked",
+        subject_user_id=user.id,
         details={"reason": reason, "operator": operator, "via": "provisioning_script"},
     )
     return user
@@ -130,6 +134,8 @@ def run(action, argv=None, session_factory=None, confirm_input=input) -> int:
             db.rollback()
             print("Database error. Nothing was changed.")
             return 1
-        print(f"Done: platform administrator access {'granted to' if action is grant else 'removed from'} user {user.id}. "
-              f"Platform administrators now: {count(db)}. The change is in the audit trail.")
+        print(
+            f"Done: platform administrator access {'granted to' if action is grant else 'removed from'} user {user.id}. "
+            f"Platform administrators now: {count(db)}. The change is in the audit trail."
+        )
         return 0

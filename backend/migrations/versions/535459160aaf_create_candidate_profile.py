@@ -1,10 +1,11 @@
 """create candidate profile
 
 Revision ID: 535459160aaf
-Revises: 
+Revises:
 Create Date: 2026-11-09 13:36:15.208526
 
 """
+
 from typing import Sequence, Union
 
 from alembic import op
@@ -12,7 +13,7 @@ import sqlalchemy as sa
 
 
 # revision identifiers, used by Alembic.
-revision: str = '535459160aaf'
+revision: str = "535459160aaf"
 down_revision: Union[str, Sequence[str], None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None

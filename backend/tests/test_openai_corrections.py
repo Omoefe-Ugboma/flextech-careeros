@@ -67,14 +67,23 @@ def fast(monkeypatch):
 
 OPERATION_INPUTS = {
     "cv_extraction": (
-        lambda: cv_ai.extract_candidate_information(CV_TEXT), CVExtraction,
-        "extraction_model", "OPENAI_EXTRACTION_MAX_OUTPUT_TOKENS"),
+        lambda: cv_ai.extract_candidate_information(CV_TEXT),
+        CVExtraction,
+        "extraction_model",
+        "OPENAI_EXTRACTION_MAX_OUTPUT_TOKENS",
+    ),
     "job_description_extraction": (
-        lambda: job_ai.extract_job_requirements(JOB_TEXT), JobDescriptionExtraction,
-        "extraction_model", "OPENAI_EXTRACTION_MAX_OUTPUT_TOKENS"),
+        lambda: job_ai.extract_job_requirements(JOB_TEXT),
+        JobDescriptionExtraction,
+        "extraction_model",
+        "OPENAI_EXTRACTION_MAX_OUTPUT_TOKENS",
+    ),
     "application_generation": (
         lambda: ai_generator.generate_application_content({"skills": []}, {"required_skills": []}),
-        ApplicationGenerationOutput, "generation_model", "OPENAI_GENERATION_MAX_OUTPUT_TOKENS"),
+        ApplicationGenerationOutput,
+        "generation_model",
+        "OPENAI_GENERATION_MAX_OUTPUT_TOKENS",
+    ),
 }
 
 
@@ -90,8 +99,11 @@ def recorded_body(call):
     """The body the SDK would build from the recorded parse() arguments."""
 
     return request_body(
-        call["model"], call["input"], call["text_format"],
-        call["max_output_tokens"], call["metadata"]["operation"],
+        call["model"],
+        call["input"],
+        call["text_format"],
+        call["max_output_tokens"],
+        call["metadata"]["operation"],
     )
 
 
@@ -177,6 +189,7 @@ def test_input_is_never_cut(monkeypatch):
 # =====================================================================
 # Finding 1: busy refusal before a generation is counted
 # =====================================================================
+
 
 @pytest.fixture
 def generation_ready(client, test_db, job_seeker, monkeypatch):  # noqa: F811
@@ -269,6 +282,7 @@ def test_a_refused_request_returns_its_reserved_slot(client, test_db, generation
 # Finding 4: truncated output end to end, never persisted
 # =====================================================================
 
+
 def test_cv_upload_with_truncated_output_saves_nothing(monkeypatch, cv_upload, test_db, log_capture):
     responses = FakeResponses(default=incomplete(cv_output()))
     install(monkeypatch, responses)
@@ -294,11 +308,19 @@ def job_post(client, company, description):  # noqa: F811
 
 @pytest.mark.parametrize("form", ["incomplete_status", "length_error", "no_parsed_output"])
 def test_job_description_with_truncated_output_saves_nothing(
-    client, test_db, company, monkeypatch, form, log_capture  # noqa: F811
+    client,
+    test_db,
+    company,
+    monkeypatch,
+    form,
+    log_capture,  # noqa: F811
 ):
     truncated = JobDescriptionExtraction(job_title=f"Truncated {MARKER}", required_skills=[MARKER])
-    outcome = {"incomplete_status": incomplete(truncated), "length_error": length_error,
-               "no_parsed_output": ok_response(None)}[form]
+    outcome = {
+        "incomplete_status": incomplete(truncated),
+        "length_error": length_error,
+        "no_parsed_output": ok_response(None),
+    }[form]
     responses = FakeResponses(default=outcome)
     install(monkeypatch, responses)
 
@@ -316,18 +338,27 @@ def test_job_description_with_truncated_output_saves_nothing(
 
 
 def test_job_description_good_then_truncated_never_stores_the_truncated_data(
-    client, test_db, company, monkeypatch  # noqa: F811
+    client,
+    test_db,
+    company,
+    monkeypatch,  # noqa: F811
 ):
     good = JobDescriptionExtraction(job_title="Synthetic", required_skills=["Python"])
     install(monkeypatch, FakeResponses(default=ok_response(good)))
     job_id = job_post(client, company, "Synthetic role: a Python developer with FastAPI experience.").json()["id"]
     assert test_db.get(JobDescription, job_id).extracted_data["required_skills"] == ["Python"]
 
-    install(monkeypatch, FakeResponses(default=incomplete(
-        JobDescriptionExtraction(job_title=MARKER, required_skills=[MARKER]))))
+    install(
+        monkeypatch,
+        FakeResponses(default=incomplete(JobDescriptionExtraction(job_title=MARKER, required_skills=[MARKER]))),
+    )
     organization_id, headers = company
-    client.patch(f"/api/v1/job-descriptions/{job_id}", params={"organization_id": organization_id},
-                 json={"original_description": "Synthetic role: a Go developer with Kubernetes experience."}, headers=headers)
+    client.patch(
+        f"/api/v1/job-descriptions/{job_id}",
+        params={"organization_id": organization_id},
+        json={"original_description": "Synthetic role: a Go developer with Kubernetes experience."},
+        headers=headers,
+    )
 
     test_db.expire_all()
     row = test_db.get(JobDescription, job_id)
@@ -359,8 +390,14 @@ def approved_application(client, test_db, job_seeker, monkeypatch):  # noqa: F81
     row.content = first["content"]
     test_db.commit()
     row = state(test_db, application_id)
-    snapshot = (row.content, row.content_version, row.status, row.current_approval_id,
-                row.generated_content, row.generation_count)
+    snapshot = (
+        row.content,
+        row.content_version,
+        row.status,
+        row.current_approval_id,
+        row.generated_content,
+        row.generation_count,
+    )
     return application_id, headers, approval, snapshot, responses
 
 
@@ -378,10 +415,16 @@ TRUNCATION_FORMS = {
 
 @pytest.mark.parametrize("form", list(TRUNCATION_FORMS))
 def test_truncated_regeneration_saves_nothing_and_refunds_only_at_the_token_limit(
-    client, test_db, job_seeker, monkeypatch, form, log_capture  # noqa: F811
+    client,
+    test_db,
+    job_seeker,
+    monkeypatch,
+    form,
+    log_capture,  # noqa: F811
 ):
     application_id, headers, approval, snapshot, responses = approved_application(
-        client, test_db, job_seeker, monkeypatch)
+        client, test_db, job_seeker, monkeypatch
+    )
     outcome, refunded = TRUNCATION_FORMS[form]
     responses.script.append(outcome())
 
@@ -390,8 +433,11 @@ def test_truncated_regeneration_saves_nothing_and_refunds_only_at_the_token_limi
     after = state(test_db, application_id)
     # Nothing from the truncated response was written; no new version;
     # the approved version, its content and approval are untouched.
-    assert (after.content, after.content_version, after.status, after.current_approval_id,
-            after.generated_content) == (*snapshot[:3], approval.id, snapshot[4])
+    assert (after.content, after.content_version, after.status, after.current_approval_id, after.generated_content) == (
+        *snapshot[:3],
+        approval.id,
+        snapshot[4],
+    )
     assert after.processing_status == "generation_failed"
     assert after.processing_token is None
     # Phase 4.1 exception: only output cut off at the output-token limit
@@ -409,29 +455,40 @@ def test_truncation_refund_happens_exactly_once(client, test_db, job_seeker, mon
     from app.services.job_application import generation
 
     application_id, headers, _approval, snapshot, responses = approved_application(
-        client, test_db, job_seeker, monkeypatch)
+        client, test_db, job_seeker, monkeypatch
+    )
     claim = generation.request_generation(
-        test_db, user_id=job_seeker[0].id, application_id=application_id,
-        expected_content_version=snapshot[1])
+        test_db, user_id=job_seeker[0].id, application_id=application_id, expected_content_version=snapshot[1]
+    )
     assert state(test_db, application_id).generation_count == snapshot[5] + 1
 
     def save():
         return generation._save_failure(
-            test_db, application_id, claim.token, "invalid_ai_response",
-            actor_user_id=job_seeker[0].id, generation_number=claim.generation_number,
-            return_allowance=True)
+            test_db,
+            application_id,
+            claim.token,
+            "invalid_ai_response",
+            actor_user_id=job_seeker[0].id,
+            generation_number=claim.generation_number,
+            return_allowance=True,
+        )
 
     assert save() is True
     assert save() is False  # repeated processing: the claim is gone
     # An interruption or recovery pass after the refund changes nothing.
-    assert generation.finalize_interrupted(
-        test_db, application_id, reason="save_failed",
-        guard=[JobApplication.processing_token == claim.token],
-        actor_user_id=job_seeker[0].id) is False
+    assert (
+        generation.finalize_interrupted(
+            test_db,
+            application_id,
+            reason="save_failed",
+            guard=[JobApplication.processing_token == claim.token],
+            actor_user_id=job_seeker[0].id,
+        )
+        is False
+    )
     row = state(test_db, application_id)
     assert row.generation_count == snapshot[5]  # given back once
-    refunds = [e for e in events_for(test_db, application_id)
-               if (e.details or {}).get("allowance_returned")]
+    refunds = [e for e in events_for(test_db, application_id) if (e.details or {}).get("allowance_returned")]
     assert len(refunds) == 1
     assert responses.calls and len(responses.calls) == 1  # only the first generation called the provider
 
@@ -439,22 +496,30 @@ def test_truncation_refund_happens_exactly_once(client, test_db, job_seeker, mon
 def test_a_stale_worker_cannot_refund(client, test_db, job_seeker, monkeypatch):  # noqa: F811
     from app.services.job_application import generation
 
-    application_id, _headers, _approval, snapshot, _ = approved_application(
-        client, test_db, job_seeker, monkeypatch)
+    application_id, _headers, _approval, snapshot, _ = approved_application(client, test_db, job_seeker, monkeypatch)
     claim = generation.request_generation(
-        test_db, user_id=job_seeker[0].id, application_id=application_id,
-        expected_content_version=snapshot[1])
-    assert generation._save_failure(
-        test_db, application_id, "not-the-claim-token", "invalid_ai_response",
-        actor_user_id=job_seeker[0].id, generation_number=claim.generation_number,
-        return_allowance=True) is False
+        test_db, user_id=job_seeker[0].id, application_id=application_id, expected_content_version=snapshot[1]
+    )
+    assert (
+        generation._save_failure(
+            test_db,
+            application_id,
+            "not-the-claim-token",
+            "invalid_ai_response",
+            actor_user_id=job_seeker[0].id,
+            generation_number=claim.generation_number,
+            return_allowance=True,
+        )
+        is False
+    )
     row = state(test_db, application_id)
     assert (row.generation_count, row.processing_status) == (snapshot[5] + 1, "pending")
 
 
 def test_successful_generation_is_counted_and_not_refunded(client, test_db, job_seeker, monkeypatch):  # noqa: F811
     application_id, headers, _approval, snapshot, responses = approved_application(
-        client, test_db, job_seeker, monkeypatch)
+        client, test_db, job_seeker, monkeypatch
+    )
     responses.script.append(ok_response(good_output()))
     assert generate(client, headers, application_id, snapshot[1]).status_code == 200
     row = state(test_db, application_id)
@@ -464,8 +529,7 @@ def test_successful_generation_is_counted_and_not_refunded(client, test_db, job_
 
 
 ORDINARY_FAILURES = {
-    "timeout": lambda: openai.APITimeoutError(
-        request=httpx.Request("POST", "https://x.invalid")),
+    "timeout": lambda: openai.APITimeoutError(request=httpx.Request("POST", "https://x.invalid")),
     "server_error": lambda: status_error(openai.InternalServerError, 500),
     "quota": lambda: status_error(openai.RateLimitError, 429, "insufficient_quota"),
     "validation": validation_error,
@@ -477,7 +541,8 @@ ORDINARY_FAILURES = {
 @pytest.mark.parametrize("name", list(ORDINARY_FAILURES))
 def test_ordinary_failures_stay_counted(client, test_db, job_seeker, monkeypatch, name):  # noqa: F811
     application_id, headers, approval, snapshot, responses = approved_application(
-        client, test_db, job_seeker, monkeypatch)
+        client, test_db, job_seeker, monkeypatch
+    )
     responses.script.append(ORDINARY_FAILURES[name])
     generate(client, headers, application_id, snapshot[1])
     row = state(test_db, application_id)
@@ -489,7 +554,8 @@ def test_ordinary_failures_stay_counted(client, test_db, job_seeker, monkeypatch
 
 def test_truncated_response_usage_is_still_logged(client, test_db, job_seeker, monkeypatch, log_capture):  # noqa: F811
     application_id, headers, _approval, snapshot, responses = approved_application(
-        client, test_db, job_seeker, monkeypatch)
+        client, test_db, job_seeker, monkeypatch
+    )
     responses.script.append(at_token_limit(TRUNCATED))
     generate(client, headers, application_id, snapshot[1])
     [line] = [r for r in log_capture.records() if r["message"] == "AI request"][-1:]
@@ -503,6 +569,7 @@ def test_truncated_response_usage_is_still_logged(client, test_db, job_seeker, m
 # Finding 3: every logging path, through the real endpoints
 # =====================================================================
 
+
 def timeout_error():
     return openai.APITimeoutError(request=httpx.Request("POST", "https://x.invalid"))
 
@@ -511,8 +578,10 @@ LOG_PATHS = {
     "success": [ok_response(good_output())],
     "timeout_then_success": [timeout_error, ok_response(good_output())],
     "timeout": [timeout_error],
-    "rate_limit_then_success": [lambda: status_error(openai.RateLimitError, 429, "rate_limit_exceeded"),
-                                ok_response(good_output())],
+    "rate_limit_then_success": [
+        lambda: status_error(openai.RateLimitError, 429, "rate_limit_exceeded"),
+        ok_response(good_output()),
+    ],
     "quota": [lambda: status_error(openai.RateLimitError, 429, "insufficient_quota")],
     "auth": [lambda: status_error(openai.AuthenticationError, 401)],
     "server_error": [lambda: status_error(openai.InternalServerError, 500)],
@@ -557,14 +626,22 @@ def test_generation_logging_paths_are_clean(client, test_db, job_seeker, monkeyp
 
 @pytest.mark.parametrize("path", ["success", "timeout", "validation", "unexpected", "auth"])
 def test_cv_and_job_extraction_logging_paths_are_clean(
-    client, test_db, company, cv_upload, monkeypatch, path, log_capture  # noqa: F811
+    client,
+    test_db,
+    company,
+    cv_upload,
+    monkeypatch,
+    path,
+    log_capture,  # noqa: F811
 ):
     script = [o if not isinstance(o, SimpleNamespace) else ok_response(cv_output()) for o in LOG_PATHS[path]]
     install(monkeypatch, FakeResponses(*script, default=script[-1]))
     cv_upload()
 
-    job_script = [o if not isinstance(o, SimpleNamespace) else ok_response(JobDescriptionExtraction(job_title="S"))
-                  for o in LOG_PATHS[path]]
+    job_script = [
+        o if not isinstance(o, SimpleNamespace) else ok_response(JobDescriptionExtraction(job_title="S"))
+        for o in LOG_PATHS[path]
+    ]
     install(monkeypatch, FakeResponses(*job_script, default=job_script[-1]))
     job_post(client, company, f"Synthetic role: a Python developer with FastAPI experience. {MARKER}")
 
@@ -589,7 +666,8 @@ def chat_completion_usage():
     return SimpleNamespace(
         id="chatcmpl_synthetic",
         usage=SimpleNamespace(
-            prompt_tokens=321, completion_tokens=4000,
+            prompt_tokens=321,
+            completion_tokens=4000,
             prompt_tokens_details=SimpleNamespace(cached_tokens=7),
             completion_tokens_details=SimpleNamespace(reasoning_tokens=11),
         ),
@@ -598,24 +676,55 @@ def chat_completion_usage():
 
 def responses_style_completion():
     # The existing test helper's shape (test_openai_safety.length_error).
-    return SimpleNamespace(id="resp_synthetic_len", usage=SimpleNamespace(
-        input_tokens=120, output_tokens=40,
-        input_tokens_details=SimpleNamespace(cached_tokens=0),
-        output_tokens_details=SimpleNamespace(reasoning_tokens=0),
-    ))
+    return SimpleNamespace(
+        id="resp_synthetic_len",
+        usage=SimpleNamespace(
+            input_tokens=120,
+            output_tokens=40,
+            input_tokens_details=SimpleNamespace(cached_tokens=0),
+            output_tokens_details=SimpleNamespace(reasoning_tokens=0),
+        ),
+    )
 
 
-@pytest.mark.parametrize("completion, expected", [
-    (chat_completion_usage, {"usage_input": 321, "usage_output": 4000, "usage_cached_input": 7,
-                             "usage_reasoning": 11, "response_id": "chatcmpl_synthetic"}),
-    (responses_style_completion, {"usage_input": 120, "usage_output": 40, "usage_cached_input": 0,
-                                  "usage_reasoning": 0, "response_id": "resp_synthetic_len"}),
-], ids=["chat_completion_usage", "responses_usage"])
+@pytest.mark.parametrize(
+    "completion, expected",
+    [
+        (
+            chat_completion_usage,
+            {
+                "usage_input": 321,
+                "usage_output": 4000,
+                "usage_cached_input": 7,
+                "usage_reasoning": 11,
+                "response_id": "chatcmpl_synthetic",
+            },
+        ),
+        (
+            responses_style_completion,
+            {
+                "usage_input": 120,
+                "usage_output": 40,
+                "usage_cached_input": 0,
+                "usage_reasoning": 0,
+                "response_id": "resp_synthetic_len",
+            },
+        ),
+    ],
+    ids=["chat_completion_usage", "responses_usage"],
+)
 def test_length_finish_reason_error_usage_is_logged_and_refunded_once(
-    client, test_db, job_seeker, monkeypatch, log_capture, completion, expected  # noqa: F811
+    client,
+    test_db,
+    job_seeker,
+    monkeypatch,
+    log_capture,
+    completion,
+    expected,  # noqa: F811
 ):
     application_id, headers, approval, snapshot, responses = approved_application(
-        client, test_db, job_seeker, monkeypatch)
+        client, test_db, job_seeker, monkeypatch
+    )
     responses.script.append(lambda: openai.LengthFinishReasonError(completion=completion()))
 
     generate(client, headers, application_id, snapshot[1])

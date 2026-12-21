@@ -66,6 +66,7 @@ def db_row(db: Session, model, record_id: int):
 # Fixtures
 # ---------------------------------------------------------------------
 
+
 @pytest.fixture
 def candidate_headers(client, test_db, authenticated_client):
     user, headers = authenticated_client()
@@ -144,9 +145,7 @@ def extraction_for(description: str) -> JobDescriptionExtraction:
 def create_job(client, company, monkeypatch):
     organization_id, headers = company
 
-    monkeypatch.setattr(
-        job_processing, "extract_job_requirements", extraction_for
-    )
+    monkeypatch.setattr(job_processing, "extract_job_requirements", extraction_for)
 
     def do_create(description=JOB_V1):
         return client.post(
@@ -171,6 +170,7 @@ def create_job(client, company, monkeypatch):
 # ---------------------------------------------------------------------
 # Execution model
 # ---------------------------------------------------------------------
+
 
 def test_upload_route_and_file_saving_are_synchronous():
     # Sync routes run in the thread pool, never on the event loop.
@@ -204,9 +204,7 @@ async def test_upload_does_not_block_other_requests(upload, monkeypatch):
     async with httpx.AsyncClient(transport=transport, base_url="http://t") as ac:
 
         async def run_upload():
-            events["upload"] = await ac.post(
-                upload.url, files=UPLOAD_FILES, headers=upload.headers
-            )
+            events["upload"] = await ac.post(upload.url, files=UPLOAD_FILES, headers=upload.headers)
 
         async with anyio.create_task_group() as tg:
             tg.start_soon(run_upload)
@@ -227,6 +225,7 @@ async def test_upload_does_not_block_other_requests(upload, monkeypatch):
 # ---------------------------------------------------------------------
 # CV transitions and contract
 # ---------------------------------------------------------------------
+
 
 def test_cv_success_contract_and_claim_released(upload, test_db, monkeypatch):
     monkeypatch.setattr(
@@ -254,9 +253,7 @@ def test_cv_success_contract_and_claim_released(upload, test_db, monkeypatch):
 def test_cv_without_text_fails_and_releases_claim(upload, test_db, monkeypatch):
     monkeypatch.setattr(cv_processing, "extract_cv_text", lambda path: "  ")
     ai = []
-    monkeypatch.setattr(
-        cv_processing, "extract_candidate_information", lambda t: ai.append(t)
-    )
+    monkeypatch.setattr(cv_processing, "extract_candidate_information", lambda t: ai.append(t))
 
     body = upload().json()
 
@@ -330,6 +327,7 @@ def test_no_transaction_is_open_during_text_or_ai(upload, test_db, monkeypatch):
 # Claims
 # ---------------------------------------------------------------------
 
+
 @pytest.fixture
 def uploaded_document(test_db, candidate_headers, tmp_path):
     candidate_id, _ = candidate_headers
@@ -357,9 +355,7 @@ def test_claim_succeeds_once(test_db, uploaded_document):
 
 
 def test_claim_requires_the_expected_status(test_db, uploaded_document):
-    assert claims.claim(
-        test_db, CVDocument, uploaded_document, expected_status="processed"
-    ) is None
+    assert claims.claim(test_db, CVDocument, uploaded_document, expected_status="processed") is None
 
 
 def test_processing_twice_calls_ai_once(test_db, uploaded_document, monkeypatch, log_capture):
@@ -408,9 +404,7 @@ def test_stale_cv_result_is_discarded(test_db, uploaded_document, monkeypatch, l
         # While the AI runs, the claim passes to someone else.
         with other_session(test_db) as second:
             second.execute(
-                update(CVDocument)
-                .where(CVDocument.id == uploaded_document)
-                .values(processing_token="someone-else")
+                update(CVDocument).where(CVDocument.id == uploaded_document).values(processing_token="someone-else")
             )
             second.commit()
         return CVExtraction(full_name="Stale Result")
@@ -431,6 +425,7 @@ def test_stale_cv_result_is_discarded(test_db, uploaded_document, monkeypatch, l
 # Job descriptions
 # ---------------------------------------------------------------------
 
+
 def test_job_create_contract_and_claim_released(create_job, test_db):
     response = create_job()
 
@@ -446,9 +441,7 @@ def test_job_create_contract_and_claim_released(create_job, test_db):
 def test_job_edit_without_new_description_does_not_reprocess(create_job, monkeypatch):
     job_id = create_job().json()["id"]
     calls = []
-    monkeypatch.setattr(
-        job_processing, "extract_job_requirements", lambda d: calls.append(d)
-    )
+    monkeypatch.setattr(job_processing, "extract_job_requirements", lambda d: calls.append(d))
 
     response = create_job.edit(job_id, job_title="Senior Developer")
 
@@ -481,9 +474,7 @@ def test_job_edit_releases_lock_and_transaction_before_ai(create_job, test_db, m
     assert db_row(test_db, JobDescription, job_id).processing_token is None
 
 
-def test_stale_job_extraction_never_overwrites_newer_description(
-    create_job, test_db, monkeypatch, log_capture
-):
+def test_stale_job_extraction_never_overwrites_newer_description(create_job, test_db, monkeypatch, log_capture):
     job_id = create_job().json()["id"]
     newer = {}
 
@@ -518,9 +509,7 @@ def test_stale_job_extraction_never_overwrites_newer_description(
     # The newer edit's own extraction then completes normally.
     monkeypatch.setattr(job_processing, "extract_job_requirements", extraction_for)
     with other_session(test_db) as second:
-        job_processing.run_job_description_extraction(
-            second, job_id, newer["token"], JOB_V2
-        )
+        job_processing.run_job_description_extraction(second, job_id, newer["token"], JOB_V2)
 
     row = db_row(test_db, JobDescription, job_id)
     assert row.processing_status == "processed"

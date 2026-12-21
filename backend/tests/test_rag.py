@@ -27,11 +27,16 @@ CAL_CV = {
     "professional_headline": "Backend engineer",
     "professional_summary": "Builds reliable Python services.",
     "skills": ["Python", "FastAPI", "PostgreSQL"],
-    "work_experience": [{
-        "job_title": "Software Engineer", "company": "Northwind", "location": "Leeds",
-        "start_date": "2021", "end_date": "2024",
-        "responsibilities": ["Built FastAPI services for payments", "Ran PostgreSQL migrations"],
-    }],
+    "work_experience": [
+        {
+            "job_title": "Software Engineer",
+            "company": "Northwind",
+            "location": "Leeds",
+            "start_date": "2021",
+            "end_date": "2024",
+            "responsibilities": ["Built FastAPI services for payments", "Ran PostgreSQL migrations"],
+        }
+    ],
     "education": [{"qualification": "BSc", "field_of_study": "Computer Science", "institution": "Example University"}],
     "projects": [],
     "certifications": [{"name": "AWS Certified Developer"}],
@@ -69,8 +74,9 @@ def fake_answer(monkeypatch):
         reply = seen.get("reply")
         if callable(reply):
             return reply(sources)
-        return reply or GroundedAnswerOutput(answer="You used Python at Northwind.", source_ids=[sources[0]["id"]],
-                                            insufficient_evidence=False)
+        return reply or GroundedAnswerOutput(
+            answer="You used Python at Northwind.", source_ids=[sources[0]["id"]], insufficient_evidence=False
+        )
 
     monkeypatch.setattr(answering, "_generate", respond)
     return seen
@@ -91,11 +97,20 @@ _n = iter(range(1, 10_000))
 
 def make_cv(db, candidate, data, *, review_status="approved", active=True):
     n = next(_n)
-    cv = CVDocument(candidate_id=candidate.id, is_active=active, original_filename=f"cv{n}.pdf",
-                    stored_filename=f"s{n}.pdf", file_path=f"storage/s{n}.pdf", file_type="pdf", file_size=10,
-                    processing_status="processed", review_status=review_status,
-                    approved_data=data if review_status == "approved" else None, extracted_data=data,
-                    extracted_text="RAW TEXT Cal secret raw line")
+    cv = CVDocument(
+        candidate_id=candidate.id,
+        is_active=active,
+        original_filename=f"cv{n}.pdf",
+        stored_filename=f"s{n}.pdf",
+        file_path=f"storage/s{n}.pdf",
+        file_type="pdf",
+        file_size=10,
+        processing_status="processed",
+        review_status=review_status,
+        approved_data=data if review_status == "approved" else None,
+        extracted_data=data,
+        extracted_text="RAW TEXT Cal secret raw line",
+    )
     db.add(cv)
     db.commit()
     return cv
@@ -116,32 +131,67 @@ def world(test_db):
     test_db.add_all([a, b])
     test_db.flush()
     rex, bob = user("rex@acme.example.com"), user("bob@beta.example.com")
-    test_db.add_all([
-        OrganizationMembership(user_id=rex.id, organization_id=a.id, role="recruiter", membership_status="active"),
-        OrganizationMembership(user_id=bob.id, organization_id=b.id, role="company_admin", membership_status="active"),
-    ])
+    test_db.add_all(
+        [
+            OrganizationMembership(user_id=rex.id, organization_id=a.id, role="recruiter", membership_status="active"),
+            OrganizationMembership(
+                user_id=bob.id, organization_id=b.id, role="company_admin", membership_status="active"
+            ),
+        ]
+    )
     cal_user, dee_user = user("cal@example.com", "job_seeker"), user("dee@example.com", "job_seeker")
     cal = Candidate(user_id=cal_user.id, full_name="Cal Candidate", email="cal@example.com")
     dee = Candidate(user_id=dee_user.id, full_name="Dee Candidate", email="dee@example.com")
     test_db.add_all([cal, dee])
     test_db.flush()
-    job = JobDescription(job_title="Backend Developer", company_name="Acme", location="Remote",
-                         original_description="We build Python and FastAPI services on Kubernetes. " * 3,
-                         processing_status="processed", visibility_status="published", extracted_data=JOB_DATA,
-                         organization_id=a.id)
-    draft = JobDescription(job_title="Secret Draft", original_description="Unreleased Rust platform role " * 4,
-                           processing_status="processed", visibility_status="draft", extracted_data=JOB_DATA,
-                           organization_id=a.id)
-    beta_job = JobDescription(job_title="Beta Role", original_description="Beta builds Python tools for designers. " * 3,
-                              processing_status="processed", visibility_status="published", extracted_data=JOB_DATA,
-                              organization_id=b.id)
+    job = JobDescription(
+        job_title="Backend Developer",
+        company_name="Acme",
+        location="Remote",
+        original_description="We build Python and FastAPI services on Kubernetes. " * 3,
+        processing_status="processed",
+        visibility_status="published",
+        extracted_data=JOB_DATA,
+        organization_id=a.id,
+    )
+    draft = JobDescription(
+        job_title="Secret Draft",
+        original_description="Unreleased Rust platform role " * 4,
+        processing_status="processed",
+        visibility_status="draft",
+        extracted_data=JOB_DATA,
+        organization_id=a.id,
+    )
+    beta_job = JobDescription(
+        job_title="Beta Role",
+        original_description="Beta builds Python tools for designers. " * 3,
+        processing_status="processed",
+        visibility_status="published",
+        extracted_data=JOB_DATA,
+        organization_id=b.id,
+    )
     test_db.add_all([job, draft, beta_job])
     test_db.commit()
     cal_cv, dee_cv = make_cv(test_db, cal, CAL_CV), make_cv(test_db, dee, DEE_CV)
     h = lambda u: {"Authorization": f"Bearer {create_access_token(u.id)}"}  # noqa: E731
-    return dict(db=test_db, cal=h(cal_user), dee=h(dee_user), rex=h(rex), bob=h(bob), a=a.id, b=b.id,
-                cal_id=cal.id, dee_id=dee.id, cal_cv=cal_cv, dee_cv=dee_cv, job=job.id, draft=draft.id,
-                beta_job=beta_job.id, cal_user=cal_user.id, rex_id=rex.id)
+    return dict(
+        db=test_db,
+        cal=h(cal_user),
+        dee=h(dee_user),
+        rex=h(rex),
+        bob=h(bob),
+        a=a.id,
+        b=b.id,
+        cal_id=cal.id,
+        dee_id=dee.id,
+        cal_cv=cal_cv,
+        dee_cv=dee_cv,
+        job=job.id,
+        draft=draft.id,
+        beta_job=beta_job.id,
+        cal_user=cal_user.id,
+        rex_id=rex.id,
+    )
 
 
 def ask(client, w, who="cal", question="Have I used Python?", job_id=None):
@@ -152,8 +202,11 @@ def ask(client, w, who="cal", question="Have I used Python?", job_id=None):
 
 
 def grant(w, candidate_id, org_id):
-    w["db"].add(CandidateOrganizationAccess(candidate_id=candidate_id, organization_id=org_id,
-                                            requested_by_user_id=w["rex_id"], access_status="granted"))
+    w["db"].add(
+        CandidateOrganizationAccess(
+            candidate_id=candidate_id, organization_id=org_id, requested_by_user_id=w["rex_id"], access_status="granted"
+        )
+    )
     w["db"].commit()
 
 
@@ -162,6 +215,7 @@ def chunk_count(db, **where):
 
 
 # --- chunking ---------------------------------------------------------------
+
 
 def test_cv_chunks_are_approved_items_without_personal_details():
     chunks = dict(chunking.cv_chunks(CAL_CV))
@@ -189,6 +243,7 @@ def test_instruction_like_text_is_detected():
 
 
 # --- endpoint access --------------------------------------------------------
+
 
 def test_requires_authentication_and_the_job_seeker_role(client, world, fake_embedder, fake_answer):
     assert client.post("/api/v1/assistant/ask", json={"question": "Python?"}).status_code == 401
@@ -224,6 +279,7 @@ def test_draft_and_unknown_jobs_are_not_found(client, world, fake_embedder, fake
 
 # --- indexing ---------------------------------------------------------------
 
+
 def test_only_approved_cv_items_are_embedded_never_raw_text(client, world, fake_embedder, fake_answer):
     assert ask(client, world).status_code == 200
     embedded = " ".join(fake_embedder.texts)
@@ -243,8 +299,11 @@ def test_indexing_is_lazy_and_idempotent_and_follows_changes(client, world, fake
     ask(client, world)
     index_calls = [c for c in fake_embedder.calls if len(c) > 1]
     assert len(index_calls) == 2
-    skills = db.scalars(select(DocumentChunk.content).where(DocumentChunk.cv_document_id == cv.id,
-                                                          DocumentChunk.item_ref.like("skills%"))).all()
+    skills = db.scalars(
+        select(DocumentChunk.content).where(
+            DocumentChunk.cv_document_id == cv.id, DocumentChunk.item_ref.like("skills%")
+        )
+    ).all()
     assert sorted(skills) == ["Go", "Python"]
 
 
@@ -261,6 +320,7 @@ def test_chunks_are_deleted_with_their_cv(client, world, fake_embedder, fake_ans
 
 # --- grounded answers -------------------------------------------------------
 
+
 def test_answers_cite_only_retrieved_sources_from_the_candidates_own_cv(client, world, fake_embedder, fake_answer):
     ask(client, world, who="dee", question="Kubernetes")  # index Dee's CV too
     r = ask(client, world, question="Which Python and FastAPI work have I done?")
@@ -274,9 +334,12 @@ def test_answers_cite_only_retrieved_sources_from_the_candidates_own_cv(client, 
     assert set(fake_answer["sources"][0]) == {"id", "kind", "text"}
 
 
-def test_invented_citations_are_dropped_and_an_uncited_answer_is_not_presented(client, world, fake_embedder, fake_answer):
-    fake_answer["reply"] = GroundedAnswerOutput(answer="You are a certified Kubernetes expert.",
-                                                source_ids=["S99", "CV-1"], insufficient_evidence=False)
+def test_invented_citations_are_dropped_and_an_uncited_answer_is_not_presented(
+    client, world, fake_embedder, fake_answer
+):
+    fake_answer["reply"] = GroundedAnswerOutput(
+        answer="You are a certified Kubernetes expert.", source_ids=["S99", "CV-1"], insufficient_evidence=False
+    )
     body = ask(client, world, question="Python FastAPI").json()
     assert body["grounded"] is False and body["sources"] == []
     assert "Kubernetes expert" not in body["answer"]
@@ -284,10 +347,15 @@ def test_invented_citations_are_dropped_and_an_uncited_answer_is_not_presented(c
 
 def test_source_text_is_the_stored_text_not_the_models(client, world, fake_embedder, fake_answer):
     fake_answer["reply"] = lambda sources: GroundedAnswerOutput(
-        answer="Yes.", source_ids=[sources[0]["id"], sources[0]["id"]], insufficient_evidence=False)
+        answer="Yes.", source_ids=[sources[0]["id"], sources[0]["id"]], insufficient_evidence=False
+    )
     body = ask(client, world, question="Python").json()
     assert len(body["sources"]) == 1
-    stored = world["db"].scalars(select(DocumentChunk.content).where(DocumentChunk.cv_document_id == world["cal_cv"].id)).all()
+    stored = (
+        world["db"]
+        .scalars(select(DocumentChunk.content).where(DocumentChunk.cv_document_id == world["cal_cv"].id))
+        .all()
+    )
     assert body["sources"][0]["text"] in stored
 
 
@@ -299,6 +367,7 @@ def test_no_relevant_evidence_means_no_model_call(client, world, fake_embedder, 
 
 def test_question_is_capped_before_embedding(client, world, fake_embedder, fake_answer, monkeypatch):
     from app.core.config import settings
+
     monkeypatch.setattr(settings, "RAG_MAX_QUESTION_CHARS", 40)
     ask(client, world, question="Python " * 50)
     assert len(fake_embedder.calls[-1][0]) <= 40
@@ -341,11 +410,13 @@ def ai_configured(monkeypatch):
     the embedder and generation are faked.
     """
     from app.core.config import settings
+
     monkeypatch.setattr(settings, "OPENAI_API_KEY", "test-key-not-real")
 
 
 def test_each_question_is_counted_and_limited(client, world, fake_embedder, fake_answer, ai_configured, monkeypatch):
     from app.core.config import settings
+
     monkeypatch.setattr(settings, "AI_DAILY_LIMIT_DOCUMENT_QUESTION", 1)
     assert ask(client, world).status_code == 200
     limited = ask(client, world)
@@ -367,6 +438,7 @@ def test_provider_failures_are_reported_safely(client, world, monkeypatch, fake_
 
 
 # --- evidence ---------------------------------------------------------------
+
 
 def test_candidate_evidence_marks_supported_requirements_and_gaps(client, world, fake_embedder):
     r = client.get(f"/api/v1/jobs/{world['job']}/evidence", headers=world["cal"])
@@ -392,7 +464,12 @@ def test_recruiter_evidence_requires_consent_and_their_own_job(client, world, fa
 
     # Another organisation's job, or another organisation, is refused.
     assert client.get(url, headers=world["rex"], params={**params, "job_id": world["beta_job"]}).status_code == 404
-    assert client.get(url, headers=world["bob"], params={"organization_id": world["b"], "job_id": world["beta_job"]}).status_code == 404
+    assert (
+        client.get(
+            url, headers=world["bob"], params={"organization_id": world["b"], "job_id": world["beta_job"]}
+        ).status_code
+        == 404
+    )
     assert client.get(url, headers=world["bob"], params=params).status_code == 403
 
 
@@ -414,8 +491,13 @@ def test_retrieval_never_crosses_candidates_even_with_identical_text(test_db, wo
     db = world["db"]
     ensure_cv_indexed(db, world["cal_cv"], user_id=world["cal_user"])
     ensure_cv_indexed(db, world["dee_cv"], user_id=world["cal_user"])
-    hits = search(db, fake_embed_one("Kubernetes secret project Illustrator"), cv_scope(world["cal_cv"].id, world["cal_id"]),
-                  min_similarity=0.0, limit=50)
+    hits = search(
+        db,
+        fake_embed_one("Kubernetes secret project Illustrator"),
+        cv_scope(world["cal_cv"].id, world["cal_id"]),
+        min_similarity=0.0,
+        limit=50,
+    )
     assert hits and all("Illustrator" not in h.content and "secret" not in h.content for h in hits)
     # A mismatched candidate and CV pair finds nothing.
     assert search(db, fake_embed_one("Python"), cv_scope(world["cal_cv"].id, world["dee_id"]), min_similarity=0.0) == []

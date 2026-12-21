@@ -1,4 +1,3 @@
-
 from app.models.job_description import JobDescription
 
 
@@ -12,10 +11,7 @@ def create_discovery_job(
         job_title=title,
         company_name="FlexTech Test Company",
         location="Mauritius",
-        original_description=(
-            "We are seeking a software developer with "
-            "Python, FastAPI and PostgreSQL experience."
-        ),
+        original_description=("We are seeking a software developer with Python, FastAPI and PostgreSQL experience."),
         processing_status=processing_status,
         visibility_status=visibility_status,
         extracted_data={

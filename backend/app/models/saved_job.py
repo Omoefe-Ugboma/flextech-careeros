@@ -10,11 +10,7 @@ class SavedJob(Base):
     """A job a candidate bookmarked in job discovery."""
 
     __tablename__ = "saved_jobs"
-    __table_args__ = (
-        UniqueConstraint(
-            "candidate_id", "job_description_id", name="uq_saved_jobs_candidate_job"
-        ),
-    )
+    __table_args__ = (UniqueConstraint("candidate_id", "job_description_id", name="uq_saved_jobs_candidate_job"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
 
@@ -30,6 +26,4 @@ class SavedJob(Base):
         index=True,
     )
 
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
-    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)

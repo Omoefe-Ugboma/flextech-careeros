@@ -26,9 +26,7 @@ class JobApplicationContentUpdate(BaseModel):
     cover_letter: str = Field(max_length=20_000)
     # The fit points to keep, by ID. They are copied from the stored
     # content in their stored order: never taken from the client.
-    fit_point_ids: list[Annotated[str, StringConstraints(min_length=1, max_length=20)]] = Field(
-        max_length=5
-    )
+    fit_point_ids: list[Annotated[str, StringConstraints(min_length=1, max_length=20)]] = Field(max_length=5)
 
 
 SHA256_HEX = r"^[0-9a-f]{64}$"

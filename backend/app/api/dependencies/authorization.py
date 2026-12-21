@@ -1,4 +1,3 @@
-
 from collections.abc import Callable, Sequence
 
 from fastapi import Depends, HTTPException, status
@@ -143,9 +142,7 @@ def require_organization_role(
         current_user: User = Depends(get_current_user),
         db: Session = Depends(get_db),
     ) -> User:
-        check_organization_access(
-            db, current_user, organization_id, allowed_roles, require_verified_organization=False
-        )
+        check_organization_access(db, current_user, organization_id, allowed_roles, require_verified_organization=False)
         return current_user
 
     return role_checker
@@ -164,9 +161,7 @@ def require_verified_organization_role(
         current_user: User = Depends(get_current_user),
         db: Session = Depends(get_db),
     ) -> User:
-        check_organization_access(
-            db, current_user, organization_id, allowed_roles, require_verified_organization=True
-        )
+        check_organization_access(db, current_user, organization_id, allowed_roles, require_verified_organization=True)
         return current_user
 
     return role_checker

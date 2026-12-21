@@ -121,4 +121,3 @@ def reserve(db: Session, user_id: int, operation: str) -> None:
 
     db.add(AIUsageEvent(user_id=user_id, operation=operation, created_at=now))
     db.flush()
-

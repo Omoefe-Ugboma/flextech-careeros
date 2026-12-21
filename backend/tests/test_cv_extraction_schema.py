@@ -67,7 +67,11 @@ def test_field_of_study_description_allows_only_stated_subjects(
 def test_education_keys_types_and_required_are_unchanged(strict_schema):
     entry = strict_schema["$defs"]["EducationEntry"]
     fields = [
-        "institution", "qualification", "field_of_study", "start_date", "end_date",
+        "institution",
+        "qualification",
+        "field_of_study",
+        "start_date",
+        "end_date",
     ]
 
     assert list(entry["properties"]) == fields
@@ -79,9 +83,17 @@ def test_education_keys_types_and_required_are_unchanged(strict_schema):
 
 def test_top_level_keys_are_unchanged(strict_schema):
     expected = [
-        "full_name", "email", "phone", "location", "professional_headline",
-        "professional_summary", "skills", "education", "work_experience",
-        "projects", "certifications",
+        "full_name",
+        "email",
+        "phone",
+        "location",
+        "professional_headline",
+        "professional_summary",
+        "skills",
+        "education",
+        "work_experience",
+        "projects",
+        "certifications",
     ]
 
     assert list(strict_schema["properties"]) == expected

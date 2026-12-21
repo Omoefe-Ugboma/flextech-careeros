@@ -225,10 +225,15 @@ def test_notification_preferences_turn_categories_off(client, test_db, seeker):
 def test_due_follow_up_is_a_reminder(client, test_db, seeker):
     _, headers, candidate, cv, job = seeker
     application = make_application(test_db, candidate, cv, job)
-    test_db.add(ApplicationTrackingEvent(
-        application_id=application.id, stage="note", occurred_on=date.today(),
-        note="Chase recruiter", follow_up_on=date.today() - timedelta(days=1),
-    ))
+    test_db.add(
+        ApplicationTrackingEvent(
+            application_id=application.id,
+            stage="note",
+            occurred_on=date.today(),
+            note="Chase recruiter",
+            follow_up_on=date.today() - timedelta(days=1),
+        )
+    )
     test_db.commit()
     client.post("/api/v1/me/notifications/read", headers=headers)
     data = client.get("/api/v1/me/notifications", headers=headers).json()
@@ -419,18 +424,24 @@ def test_follow_up_can_be_completed(client, test_db, seeker):
 
 
 def fake_output(evidence_ids):
-    return InterviewPreparationOutput(questions=[
-        GeneratedQuestion(
-            category="behavioural",
-            question="Tell me about an API you built.",
-            rationale="Tests the requirement to build APIs.",
-            answer_structure=["Situation", "Task", "Action", "Result"],
-            cv_evidence_ids=evidence_ids,
-        ),
-        GeneratedQuestion(
-            category="technical", question="   ", rationale="", answer_structure=[], cv_evidence_ids=[],
-        ),
-    ])
+    return InterviewPreparationOutput(
+        questions=[
+            GeneratedQuestion(
+                category="behavioural",
+                question="Tell me about an API you built.",
+                rationale="Tests the requirement to build APIs.",
+                answer_structure=["Situation", "Task", "Action", "Result"],
+                cv_evidence_ids=evidence_ids,
+            ),
+            GeneratedQuestion(
+                category="technical",
+                question="   ",
+                rationale="",
+                answer_structure=[],
+                cv_evidence_ids=[],
+            ),
+        ]
+    )
 
 
 def test_interview_preparation_keeps_only_real_cv_evidence(client, test_db, seeker, monkeypatch):
@@ -483,7 +494,8 @@ def test_interview_answers_and_privacy(client, test_db, seeker, monkeypatch, aut
 
     url = f"/api/v1/interview-preparations/{prep['id']}"
     response = client.patch(
-        url, json={"notes": "Practise STAR", "answers": {"q1": {"answer": "At Example Ltd...", "status": "ready"}}},
+        url,
+        json={"notes": "Practise STAR", "answers": {"q1": {"answer": "At Example Ltd...", "status": "ready"}}},
         headers=headers,
     )
     assert response.status_code == 200
@@ -532,9 +544,9 @@ def test_cv_download_refuses_paths_outside_storage(client, test_db, seeker):
 def test_change_password_checks_current_and_ends_sessions(client, test_db, authenticated_client):
     user, headers = authenticated_client(email="changer@example.com")
     user.hashed_password = hash_password("old-password-123")
-    test_db.add(RefreshTokenFamily(
-        user_id=user.id, absolute_expires_at=datetime.now(timezone.utc) + timedelta(days=30)
-    ))
+    test_db.add(
+        RefreshTokenFamily(user_id=user.id, absolute_expires_at=datetime.now(timezone.utc) + timedelta(days=30))
+    )
     test_db.commit()
 
     wrong = client.post(
@@ -605,9 +617,7 @@ def test_change_password_verifies_against_the_latest_row_not_a_cached_one(test_d
         change_user_password(test_db, cached.id, "old-password-123", "attacker-choice-000")
 
     # Refused and rolled back: the new password was never stored.
-    stored = test_db.execute(
-        text("SELECT hashed_password FROM users WHERE id = :id"), {"id": cached.id}
-    ).scalar_one()
+    stored = test_db.execute(text("SELECT hashed_password FROM users WHERE id = :id"), {"id": cached.id}).scalar_one()
     assert not verify_password("attacker-choice-000", stored)
 
 

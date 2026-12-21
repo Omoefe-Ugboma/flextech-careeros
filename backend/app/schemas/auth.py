@@ -1,4 +1,3 @@
-
 import re
 import unicodedata
 from datetime import datetime
@@ -95,12 +94,14 @@ class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
 
+
 class EmailVerificationRequest(BaseModel):
     token: str = Field(min_length=1, max_length=256)
 
 
 class ResendVerificationRequest(BaseModel):
     email: EmailStr
+
 
 class ForgotPasswordRequest(BaseModel):
     email: EmailStr
@@ -115,6 +116,7 @@ class ResetPasswordRequest(BaseModel):
         min_length=12,
         max_length=128,
     )
+
 
 class ChangePasswordRequest(BaseModel):
     current_password: str = Field(min_length=1, max_length=128)

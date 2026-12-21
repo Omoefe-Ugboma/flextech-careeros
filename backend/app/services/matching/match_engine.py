@@ -1,4 +1,3 @@
-
 import re
 
 from app.services.matching.skill_matcher import (
@@ -46,19 +45,18 @@ def build_qualification_match_result(
             )
         )
 
-        if (
-            required_level is None
-            and "degree in" in normalized_requirement
-        ):
+        if required_level is None and "degree in" in normalized_requirement:
             required_level = "bachelor"
 
         if required_level is None:
-            results.append({
-                "requirement": requirement,
-                "status": "unknown",
-                "reason": "Academic qualification level could not be identified",
-                "evidence": [],
-            })
+            results.append(
+                {
+                    "requirement": requirement,
+                    "status": "unknown",
+                    "reason": "Academic qualification level could not be identified",
+                    "evidence": [],
+                }
+            )
             continue
 
         academic_assessment = assess_qualification(
@@ -68,31 +66,35 @@ def build_qualification_match_result(
         )
 
         if has_equivalent_experience:
-            results.append({
-                "requirement": requirement,
-                "academic_requirement": {
-                    "status": academic_assessment["status"],
+            results.append(
+                {
+                    "requirement": requirement,
+                    "academic_requirement": {
+                        "status": academic_assessment["status"],
+                        "required_level": required_level,
+                        "required_field": required_field,
+                        "reason": academic_assessment["reason"],
+                        "evidence": academic_assessment["evidence"],
+                    },
+                    "equivalent_experience": {
+                        "status": "unknown",
+                        "reason": (
+                            "The vacancy permits equivalent practical experience, "
+                            "but does not define a measurable experience threshold "
+                            "or assessment criteria"
+                        ),
+                    },
+                }
+            )
+        else:
+            results.append(
+                {
+                    "requirement": requirement,
                     "required_level": required_level,
                     "required_field": required_field,
-                    "reason": academic_assessment["reason"],
-                    "evidence": academic_assessment["evidence"],
-                },
-                "equivalent_experience": {
-                    "status": "unknown",
-                    "reason": (
-                        "The vacancy permits equivalent practical experience, "
-                        "but does not define a measurable experience threshold "
-                        "or assessment criteria"
-                    ),
-                },
-            })
-        else:
-            results.append({
-                "requirement": requirement,
-                "required_level": required_level,
-                "required_field": required_field,
-                **academic_assessment,
-            })
+                    **academic_assessment,
+                }
+            )
 
     requirement_statuses = []
 
@@ -103,10 +105,7 @@ def build_qualification_match_result(
 
             if "met" in (academic_status, experience_status):
                 requirement_statuses.append("met")
-            elif (
-                academic_status == "not_met"
-                and experience_status == "not_met"
-            ):
+            elif academic_status == "not_met" and experience_status == "not_met":
                 requirement_statuses.append("not_met")
             else:
                 requirement_statuses.append("unknown")

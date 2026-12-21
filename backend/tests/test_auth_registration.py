@@ -1,4 +1,3 @@
-
 import pytest
 
 from sqlalchemy import select
@@ -50,9 +49,7 @@ def test_register_user_assigns_job_seeker_role(test_db):
 
     user, _ = register_user(test_db, user_data)
 
-    role = test_db.scalar(
-        select(UserRole).where(UserRole.user_id == user.id)
-    )
+    role = test_db.scalar(select(UserRole).where(UserRole.user_id == user.id))
 
     assert role is not None
     assert role.role == "job_seeker"
@@ -67,11 +64,7 @@ def test_register_user_creates_verification_token(test_db):
 
     user, raw_token = register_user(test_db, user_data)
 
-    stored_token = test_db.scalar(
-        select(EmailVerificationToken).where(
-            EmailVerificationToken.user_id == user.id
-        )
-    )
+    stored_token = test_db.scalar(select(EmailVerificationToken).where(EmailVerificationToken.user_id == user.id))
 
     assert stored_token is not None
     assert stored_token.token_hash == hash_verification_token(raw_token)
@@ -116,7 +109,6 @@ def test_registered_password_can_be_verified(test_db):
     user, _ = register_user(test_db, user_data)
 
     assert verify_password(password, user.hashed_password)
-
 
 
 def create_company_registration_data(
@@ -179,9 +171,7 @@ def test_register_company_does_not_assign_job_seeker_role(test_db):
 
     user, _, _ = register_company(test_db, company_data)
 
-    role = test_db.scalar(
-        select(UserRole).where(UserRole.user_id == user.id)
-    )
+    role = test_db.scalar(select(UserRole).where(UserRole.user_id == user.id))
 
     assert role is None
 
@@ -191,11 +181,7 @@ def test_register_company_creates_verification_token(test_db):
 
     user, _, raw_token = register_company(test_db, company_data)
 
-    stored_token = test_db.scalar(
-        select(EmailVerificationToken).where(
-            EmailVerificationToken.user_id == user.id
-        )
-    )
+    stored_token = test_db.scalar(select(EmailVerificationToken).where(EmailVerificationToken.user_id == user.id))
 
     assert stored_token is not None
     assert stored_token.token_hash == hash_verification_token(raw_token)
@@ -261,16 +247,8 @@ def test_register_company_rolls_back_if_token_creation_fails(
     with pytest.raises(RuntimeError):
         register_company(test_db, company_data)
 
-    assert test_db.scalar(
-        select(User).where(User.email == "admin@flextech.example")
-    ) is None
+    assert test_db.scalar(select(User).where(User.email == "admin@flextech.example")) is None
 
-    assert test_db.scalar(
-        select(Organization).where(
-            Organization.company_email == "contact@flextech.example"
-        )
-    ) is None
+    assert test_db.scalar(select(Organization).where(Organization.company_email == "contact@flextech.example")) is None
 
-    assert test_db.scalar(
-        select(OrganizationMembership)
-    ) is None
+    assert test_db.scalar(select(OrganizationMembership)) is None

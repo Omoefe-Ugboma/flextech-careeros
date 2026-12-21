@@ -81,17 +81,14 @@ def test_send_email_wraps_provider_errors(monkeypatch):
         )
         assert False, "Expected EmailDeliveryError"
     except EmailDeliveryError as exc:
-        assert str(exc) == (
-            "The email provider could not send the message."
-        )
+        assert str(exc) == ("The email provider could not send the message.")
         assert isinstance(exc.__cause__, RuntimeError)
+
 
 def test_verification_email_template_contains_required_content():
     html = verification_email_template(
         recipient_name="Omoefe",
-        verification_url=(
-            "http://localhost:5173/verify-email?token=test-token"
-        ),
+        verification_url=("http://localhost:5173/verify-email?token=test-token"),
     )
 
     assert "Welcome to FlexTech CareerOS, Omoefe!" in html
@@ -110,13 +107,11 @@ def test_verification_email_template_escapes_user_input():
     assert "<script>" not in html
     assert "&lt;script&gt;" in html
 
+
 def test_build_verification_url():
     url = build_verification_url("sample-token-123")
 
-    assert url == (
-        "http://localhost:5173/"
-        "verify-email?token=sample-token-123"
-    )
+    assert url == ("http://localhost:5173/verify-email?token=sample-token-123")
 
 
 def test_build_verification_url_handles_trailing_slash(monkeypatch):
@@ -128,10 +123,8 @@ def test_build_verification_url_handles_trailing_slash(monkeypatch):
 
     url = build_verification_url("sample-token-123")
 
-    assert url == (
-        "http://localhost:5173/"
-        "verify-email?token=sample-token-123"
-    )
+    assert url == ("http://localhost:5173/verify-email?token=sample-token-123")
+
 
 def test_send_verification_email(monkeypatch):
     captured = {}
@@ -153,12 +146,11 @@ def test_send_verification_email(monkeypatch):
     )
 
     assert captured["recipient"] == "user@example.com"
-    assert captured["subject"] == (
-        "Verify your FlexTech CareerOS account"
-    )
+    assert captured["subject"] == ("Verify your FlexTech CareerOS account")
     assert "Omoefe" in captured["html_content"]
     assert "test-token-123" in captured["html_content"]
     assert "verify-email" in captured["html_content"]
+
 
 def test_password_reset_email_template_contains_required_content():
     from app.services.email_templates import (
@@ -195,10 +187,7 @@ def test_password_reset_email_template_escapes_user_input():
 def test_build_password_reset_url():
     url = build_password_reset_url("sample-reset-token")
 
-    assert url == (
-        "http://localhost:5173/"
-        "reset-password?token=sample-reset-token"
-    )
+    assert url == ("http://localhost:5173/reset-password?token=sample-reset-token")
 
 
 def test_send_password_reset_email(monkeypatch):
@@ -221,13 +210,10 @@ def test_send_password_reset_email(monkeypatch):
     )
 
     assert captured["recipient"] == "user@example.com"
-    assert captured["subject"] == (
-        "Reset your FlexTech CareerOS password"
-    )
+    assert captured["subject"] == ("Reset your FlexTech CareerOS password")
     assert "Omoefe" in captured["html_content"]
     assert "test-reset-token-123" in captured["html_content"]
     assert "reset-password" in captured["html_content"]
-
 
 
 # ---------------------------------------------------------------------
@@ -254,9 +240,7 @@ def provider_error_from(cause):
         try:
             raise cause
         except Exception as exc:
-            raise EmailDeliveryError(
-                "The email provider could not send the message."
-            ) from exc
+            raise EmailDeliveryError("The email provider could not send the message.") from exc
     except EmailDeliveryError as wrapped:
         return wrapped
 
@@ -338,11 +322,8 @@ def test_provider_failure_logs_safe_metadata_only(caplog):
     assert record.error_type == "ResendError"
     assert record.provider_status_code == 422
 
-    raw = logging.Formatter().format(record) + " ".join(
-        str(value) for value in vars(record).values()
-    )
-    for secret in ("owner@provider-leak.example", "abc123secret", "Verify a domain",
-                   "Rejected for", "could not send"):
+    raw = logging.Formatter().format(record) + " ".join(str(value) for value in vars(record).values())
+    for secret in ("owner@provider-leak.example", "abc123secret", "Verify a domain", "Rejected for", "could not send"):
         assert secret not in raw
 
 

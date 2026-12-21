@@ -42,9 +42,7 @@ logger = logging.getLogger("app.errors")
 
 INTERNAL_ERROR_MESSAGE = "An unexpected error occurred. Please try again later."
 SERVICE_UNAVAILABLE_MESSAGE = "This feature is temporarily unavailable."
-AI_NOT_CONFIGURED_MESSAGE = (
-    "AI features are not available on this server at the moment. Nothing was started."
-)
+AI_NOT_CONFIGURED_MESSAGE = "AI features are not available on this server at the moment. Nothing was started."
 
 _CODES_BY_STATUS = {
     400: "bad_request",
@@ -198,9 +196,7 @@ async def app_error_handler(request: Request, exc: AppError) -> Response:
         },
     )
 
-    return _error_response(
-        request, exc.status_code, exc.code, exc.message, headers=exc.headers
-    )
+    return _error_response(request, exc.status_code, exc.code, exc.message, headers=exc.headers)
 
 
 async def configuration_error_handler(

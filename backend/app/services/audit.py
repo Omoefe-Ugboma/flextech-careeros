@@ -12,24 +12,26 @@ from sqlalchemy.orm import Session
 from app.models.audit_event import AuditEvent
 
 # Every action the trail may record. Adding one is a deliberate change.
-AUDIT_ACTIONS = frozenset({
-    "invitation.created",
-    "invitation.superseded",
-    "invitation.revoked",
-    "invitation.accepted",
-    "membership.activated",
-    "membership.revoked",
-    "user.registered_by_invitation",
-    # Phase 5: platform administration.
-    "organization.approved",
-    "organization.rejected",
-    "organization.suspended",
-    "organization.reactivated",
-    "user.suspended",
-    "user.reactivated",
-    "platform_admin.granted",
-    "platform_admin.revoked",
-})
+AUDIT_ACTIONS = frozenset(
+    {
+        "invitation.created",
+        "invitation.superseded",
+        "invitation.revoked",
+        "invitation.accepted",
+        "membership.activated",
+        "membership.revoked",
+        "user.registered_by_invitation",
+        # Phase 5: platform administration.
+        "organization.approved",
+        "organization.rejected",
+        "organization.suspended",
+        "organization.reactivated",
+        "user.suspended",
+        "user.reactivated",
+        "platform_admin.granted",
+        "platform_admin.revoked",
+    }
+)
 
 # Never stored in details, at any depth.
 _FORBIDDEN_KEYS = ("password", "token", "secret", "hash", "key")

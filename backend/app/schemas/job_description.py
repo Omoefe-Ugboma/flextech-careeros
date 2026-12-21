@@ -1,4 +1,3 @@
-
 from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -24,10 +23,7 @@ class JobDescriptionUpdate(BaseModel):
         if "job_title" in self.model_fields_set and self.job_title is None:
             raise ValueError("Job title cannot be null.")
 
-        if (
-            "original_description" in self.model_fields_set
-            and self.original_description is None
-        ):
+        if "original_description" in self.model_fields_set and self.original_description is None:
             raise ValueError("Job description cannot be null.")
 
         return self

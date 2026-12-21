@@ -65,9 +65,7 @@ class RequestContextMiddleware:
             await self.app(scope, receive, send)
             return
 
-        request_id = resolve_request_id(
-            Headers(scope=scope).get(REQUEST_ID_HEADER)
-        )
+        request_id = resolve_request_id(Headers(scope=scope).get(REQUEST_ID_HEADER))
 
         scope.setdefault("state", {})["request_id"] = request_id
         token = _request_id.set(request_id)
@@ -128,9 +126,7 @@ class RequestContextMiddleware:
                     "method": method,
                     "path": path,
                     "status_code": response_status or 500,
-                    "duration_ms": round(
-                        (time.perf_counter() - started) * 1000, 2
-                    ),
+                    "duration_ms": round((time.perf_counter() - started) * 1000, 2),
                 },
             )
 

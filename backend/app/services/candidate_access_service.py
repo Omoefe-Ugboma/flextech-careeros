@@ -1,4 +1,3 @@
-
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, or_, select
@@ -15,9 +14,7 @@ from app.models import (
 )
 
 
-DUPLICATE_REQUEST_MESSAGE = (
-    "An active or pending access request already exists."
-)
+DUPLICATE_REQUEST_MESSAGE = "An active or pending access request already exists."
 
 
 def _lock_candidate_organization_pair(
@@ -39,9 +36,7 @@ def _lock_candidate_organization_pair(
     # Combining them produces a deterministic signed BIGINT lock key.
     lock_key = (candidate_id << 32) | organization_id
 
-    db.execute(
-        select(func.pg_advisory_xact_lock(lock_key))
-    )
+    db.execute(select(func.pg_advisory_xact_lock(lock_key)))
 
 
 def _is_access_pair_unique_violation(
@@ -99,10 +94,7 @@ def create_candidate_access_request(
             raise ValueError("Candidate not found.")
 
         if candidate.user_id is None:
-            raise ValueError(
-                "This candidate does not have an account owner "
-                "who can approve access."
-            )
+            raise ValueError("This candidate does not have an account owner who can approve access.")
 
         existing_access = db.scalar(
             select(CandidateOrganizationAccess)
@@ -244,15 +236,11 @@ def update_candidate_access_decision(
         # Enforce valid state transitions.
         if decision in {"granted", "rejected"}:
             if previous_status != "pending":
-                raise ValueError(
-                    "Only pending requests can be granted or rejected."
-                )
+                raise ValueError("Only pending requests can be granted or rejected.")
 
         elif decision == "revoked":
             if previous_status != "granted":
-                raise ValueError(
-                    "Only granted access can be revoked."
-                )
+                raise ValueError("Only granted access can be revoked.")
 
         now = datetime.now(timezone.utc)
 
@@ -342,10 +330,7 @@ def get_approved_cvs_for_organization(
         select(CandidateOrganizationAccess.id, CVDocument)
         .outerjoin(
             CVDocument,
-            (
-                CVDocument.candidate_id
-                == CandidateOrganizationAccess.candidate_id
-            )
+            (CVDocument.candidate_id == CandidateOrganizationAccess.candidate_id)
             & (CVDocument.processing_status == "processed")
             & (CVDocument.review_status == "approved")
             & (CVDocument.approved_data.is_not(None))
@@ -364,11 +349,7 @@ def get_approved_cvs_for_organization(
     if not rows:
         raise ValueError("Candidate not found or access not granted.")
 
-    return [
-        cv_document
-        for _, cv_document in rows
-        if cv_document is not None
-    ]
+    return [cv_document for _, cv_document in rows if cv_document is not None]
 
 
 # --- Requests by email and the organisation's own list ------------------
@@ -397,7 +378,9 @@ def request_access_by_email(
     """
     since = datetime.now(timezone.utc) - timedelta(days=1)
     made_today = db.scalar(
-        select(func.count()).select_from(CandidateAccessAuditEvent).where(
+        select(func.count())
+        .select_from(CandidateAccessAuditEvent)
+        .where(
             CandidateAccessAuditEvent.organization_id_snapshot == organization_id,
             CandidateAccessAuditEvent.event_type == "requested",
             CandidateAccessAuditEvent.occurred_at >= since,
@@ -445,21 +428,25 @@ def list_organization_access_requests(db: Session, *, organization_id: int) -> l
     result = []
     for access, candidate, requester in rows:
         granted = access.access_status == "granted"
-        result.append({
-            "id": access.id,
-            "candidate_id": candidate.id if granted else None,
-            "candidate_name": candidate.full_name if granted else None,
-            "candidate_headline": candidate.professional_headline if granted else None,
-            "access_status": access.access_status,
-            "requested_at": access.requested_at,
-            "granted_at": access.granted_at,
-            "revoked_at": access.revoked_at,
-            "requested_by": (requester.full_name or requester.email) if requester else None,
-        })
+        result.append(
+            {
+                "id": access.id,
+                "candidate_id": candidate.id if granted else None,
+                "candidate_name": candidate.full_name if granted else None,
+                "candidate_headline": candidate.professional_headline if granted else None,
+                "access_status": access.access_status,
+                "requested_at": access.requested_at,
+                "granted_at": access.granted_at,
+                "revoked_at": access.revoked_at,
+                "requested_by": (requester.full_name or requester.email) if requester else None,
+            }
+        )
     return result
 
 
 def organization_names(db: Session, organization_ids: set[int]) -> dict[int, str]:
     if not organization_ids:
         return {}
-    return dict(db.execute(select(Organization.id, Organization.name).where(Organization.id.in_(organization_ids))).all())
+    return dict(
+        db.execute(select(Organization.id, Organization.name).where(Organization.id.in_(organization_ids))).all()
+    )

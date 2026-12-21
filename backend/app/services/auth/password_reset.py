@@ -67,9 +67,7 @@ def create_password_reset_token(
     """
     raw_token = secrets.token_urlsafe(48)
 
-    expires_at = datetime.now(timezone.utc) + timedelta(
-        minutes=PASSWORD_RESET_TOKEN_EXPIRE_MINUTES
-    )
+    expires_at = datetime.now(timezone.utc) + timedelta(minutes=PASSWORD_RESET_TOKEN_EXPIRE_MINUTES)
 
     token_record = PasswordResetToken(
         user_id=user_id,
@@ -81,6 +79,7 @@ def create_password_reset_token(
     db.flush()
 
     return raw_token
+
 
 def validate_password_reset_token(
     db: Session,
@@ -108,23 +107,17 @@ def validate_password_reset_token(
     )
 
     if token_record is None:
-        raise InvalidPasswordResetTokenError(
-            "Invalid password reset token."
-        )
+        raise InvalidPasswordResetTokenError("Invalid password reset token.")
 
     now = datetime.now(timezone.utc)
     expires_at = token_record.expires_at
 
     # SQLite may return a naive datetime.
     if expires_at.tzinfo is None:
-        expires_at = expires_at.replace(
-            tzinfo=timezone.utc
-        )
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
 
     if token_record.used_at is not None or expires_at <= now:
-        raise InvalidPasswordResetTokenError(
-            "Invalid password reset token."
-        )
+        raise InvalidPasswordResetTokenError("Invalid password reset token.")
 
     return token_record
 
@@ -147,16 +140,10 @@ def reset_user_password(
         # loaded now would be stale after the lock wait below.
         token_hash = hash_password_reset_token(raw_token)
 
-        token_user_id = db.scalar(
-            select(PasswordResetToken.user_id).where(
-                PasswordResetToken.token_hash == token_hash
-            )
-        )
+        token_user_id = db.scalar(select(PasswordResetToken.user_id).where(PasswordResetToken.token_hash == token_hash))
 
         if token_user_id is None:
-            raise InvalidPasswordResetTokenError(
-                "Invalid password reset token."
-            )
+            raise InvalidPasswordResetTokenError("Invalid password reset token.")
 
         # Hash the new password (slow, Argon2) before taking any lock, so
         # a sign-in waiting on the user row never waits for the hash.
@@ -179,9 +166,7 @@ def reset_user_password(
         )
 
         if user is None or not user.is_active:
-            raise InvalidPasswordResetTokenError(
-                "Invalid password reset token."
-            )
+            raise InvalidPasswordResetTokenError("Invalid password reset token.")
 
         # Now lock and validate the reset token, re-read under the lock.
         # This checks whether it has expired or already been used,
@@ -190,12 +175,10 @@ def reset_user_password(
             db,
             raw_token,
         )
-        
+
         if token_record.user_id != user.id:
-            raise InvalidPasswordResetTokenError(
-                "Invalid password reset token."
-            )
-        
+            raise InvalidPasswordResetTokenError("Invalid password reset token.")
+
         # Update the password using the existing Argon2 service.
         user.hashed_password = new_password_hash
 

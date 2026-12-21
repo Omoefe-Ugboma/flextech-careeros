@@ -229,9 +229,7 @@ class Settings(BaseSettings):
     # Browser origins allowed to call the API with credentials.
     # Accepts a comma-separated list or a JSON list, for example:
     #   CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
-    CORS_ORIGINS: Annotated[list[str], NoDecode] = Field(
-        default_factory=lambda: list(DEFAULT_CORS_ORIGINS)
-    )
+    CORS_ORIGINS: Annotated[list[str], NoDecode] = Field(default_factory=lambda: list(DEFAULT_CORS_ORIGINS))
 
     # Logging. "json" emits one JSON object per line (for log tools);
     # "text" is easier to read in a local terminal.
@@ -254,7 +252,7 @@ class Settings(BaseSettings):
             value = trim_url_whitespace(value)
             for prefix in ("postgresql://", "postgres://"):
                 if value.startswith(prefix):
-                    return "postgresql+psycopg://" + value[len(prefix):]
+                    return "postgresql+psycopg://" + value[len(prefix) :]
         return value
 
     @field_validator("OPENAI_API_KEY", "RESEND_API_KEY", mode="before")
@@ -267,7 +265,9 @@ class Settings(BaseSettings):
         return value
 
     @field_validator(
-        "OPENAI_MODEL", "OPENAI_EXTRACTION_MODEL", "OPENAI_GENERATION_MODEL",
+        "OPENAI_MODEL",
+        "OPENAI_EXTRACTION_MODEL",
+        "OPENAI_GENERATION_MODEL",
         mode="before",
     )
     @classmethod
@@ -282,10 +282,7 @@ class Settings(BaseSettings):
             return None
 
         if not isinstance(value, str) or not MODEL_NAME.fullmatch(value.strip()):
-            raise ValueError(
-                f"{info.field_name} must be 1-100 characters from "
-                "A-Z a-z 0-9 . _ : -"
-            )
+            raise ValueError(f"{info.field_name} must be 1-100 characters from A-Z a-z 0-9 . _ : -")
 
         return value.strip()
 
@@ -338,29 +335,20 @@ class Settings(BaseSettings):
             else:
                 value = stripped.split(",")
 
-        origins = [
-            str(origin).strip().rstrip("/")
-            for origin in value
-            if str(origin).strip()
-        ]
+        origins = [str(origin).strip().rstrip("/") for origin in value if str(origin).strip()]
 
         # The API sends credentials (the refresh-token cookie), and
         # browsers reject a wildcard origin for credentialed requests.
         # Every allowed origin must therefore be listed explicitly.
         if "*" in origins:
-            raise ValueError(
-                "CORS_ORIGINS cannot contain '*'; list each origin explicitly."
-            )
+            raise ValueError("CORS_ORIGINS cannot contain '*'; list each origin explicitly.")
 
         return origins
 
     @model_validator(mode="after")
     def check_refresh_family_lifetime(self):
         if self.REFRESH_FAMILY_MAX_DAYS < self.REFRESH_TOKEN_EXPIRE_DAYS:
-            raise ValueError(
-                "REFRESH_FAMILY_MAX_DAYS must be at least "
-                "REFRESH_TOKEN_EXPIRE_DAYS"
-            )
+            raise ValueError("REFRESH_FAMILY_MAX_DAYS must be at least REFRESH_TOKEN_EXPIRE_DAYS")
 
         return self
 
@@ -374,11 +362,7 @@ class Settings(BaseSettings):
         # a response that keeps arriving a little at a time can keep
         # an abandoned request running longer (see
         # app.integrations.openai_client._run_with_hard_limit).
-        minimum = (
-            self.OPENAI_DEADLINE_SECONDS
-            + self.OPENAI_TIMEOUT_SECONDS
-            + RECOVERY_TIMEOUT_MARGIN_SECONDS
-        )
+        minimum = self.OPENAI_DEADLINE_SECONDS + self.OPENAI_TIMEOUT_SECONDS + RECOVERY_TIMEOUT_MARGIN_SECONDS
 
         if self.PROCESSING_RECOVERY_TIMEOUT_SECONDS <= minimum:
             raise ValueError(
@@ -416,9 +400,7 @@ def load_settings(**overrides) -> Settings:
                 problems.append(f"{field} is invalid ({error['msg']})")
 
         raise ConfigurationError(
-            "Invalid application configuration: "
-            + "; ".join(problems)
-            + f". Check the environment or {ENV_FILE.name}."
+            "Invalid application configuration: " + "; ".join(problems) + f". Check the environment or {ENV_FILE.name}."
         ) from None
 
 

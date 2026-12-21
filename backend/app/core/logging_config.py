@@ -25,9 +25,12 @@ REDACTED = "[REDACTED]"
 
 # Attributes every LogRecord has. Anything else on a record was passed
 # through ``extra={...}`` and is emitted as structured context.
-_STANDARD_RECORD_ATTRS = set(
-    vars(logging.LogRecord("", 0, "", 0, "", (), None))
-) | {"message", "asctime", "request_id", "taskName"}
+_STANDARD_RECORD_ATTRS = set(vars(logging.LogRecord("", 0, "", 0, "", (), None))) | {
+    "message",
+    "asctime",
+    "request_id",
+    "taskName",
+}
 
 # Context keys whose values are never written, whatever they contain.
 _SENSITIVE_KEY_PARTS = (
@@ -110,9 +113,7 @@ class RequestIdFilter(logging.Filter):
 class JsonFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
         payload = {
-            "timestamp": datetime.fromtimestamp(
-                record.created, tz=timezone.utc
-            ).isoformat(timespec="milliseconds"),
+            "timestamp": datetime.fromtimestamp(record.created, tz=timezone.utc).isoformat(timespec="milliseconds"),
             "level": record.levelname,
             "logger": record.name,
             "request_id": getattr(record, "request_id", "-"),
@@ -129,9 +130,7 @@ class JsonFormatter(logging.Formatter):
 
 class TextFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
-        timestamp = datetime.fromtimestamp(
-            record.created, tz=timezone.utc
-        ).isoformat(timespec="milliseconds")
+        timestamp = datetime.fromtimestamp(record.created, tz=timezone.utc).isoformat(timespec="milliseconds")
 
         line = (
             f"{timestamp} {record.levelname:<8} {record.name} "
@@ -166,9 +165,7 @@ def configure_logging(level: str = "INFO", log_format: str = "json") -> None:
     handler = logging.StreamHandler(sys.stderr)
     handler._careeros_handler = True
     handler.addFilter(RequestIdFilter())
-    handler.setFormatter(
-        JsonFormatter() if log_format == "json" else TextFormatter()
-    )
+    handler.setFormatter(JsonFormatter() if log_format == "json" else TextFormatter())
 
     root.addHandler(handler)
     root.setLevel(level)

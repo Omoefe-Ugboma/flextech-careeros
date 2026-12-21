@@ -22,9 +22,7 @@ class ProcessingCancelledError(Exception):
     """Processing was stopped because the application is shutting down."""
 
 
-_cancel_event: ContextVar[threading.Event | None] = ContextVar(
-    "processing_cancel_event", default=None
-)
+_cancel_event: ContextVar[threading.Event | None] = ContextVar("processing_cancel_event", default=None)
 
 
 def current_cancel_event() -> threading.Event | None:

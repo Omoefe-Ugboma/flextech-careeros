@@ -60,6 +60,7 @@ def add_user(SessionFactory, email):
 
 # --- AC-17: no TRUNCATE; every test starts on a fresh, migrated schema --------
 
+
 def test_cleanup_never_truncates_and_starts_from_a_fresh_schema(pg, pg_engine):
     add_user(pg, "first@example.com")
     add_user(pg, "second@example.com")
@@ -119,6 +120,7 @@ def test_cleanup_never_truncates_and_starts_from_a_fresh_schema(pg, pg_engine):
 
 
 # --- AC-33 / AC-34: prerequisites preserved across repeated rebuilds ------------
+
 
 def test_three_rebuilds_in_a_row_preserve_the_prerequisites(pg_engine):
     database = assert_safe_test_database(TEST_DATABASE_URL)
@@ -283,30 +285,50 @@ def build(conn):
         c = ids[prefix + "cand"] = add(conn, "candidates", user_id=u)
         cv = ids[prefix + "cv"] = add(conn, "cv_documents", candidate_id=c)
         j = ids[prefix + "job"] = add(conn, "job_descriptions", organization_id=ids["org"])
-        a = ids[prefix + "app"] = add(conn, "job_applications", candidate_id=c, cv_document_id=cv,
-                                      job_description_id=j)
+        a = ids[prefix + "app"] = add(conn, "job_applications", candidate_id=c, cv_document_id=cv, job_description_id=j)
         refs = dict(application_id=a, actor_user_id=u, application_id_snapshot=a, actor_user_id_snapshot=u)
         ids[prefix + "appr_old"] = add(conn, A, **refs)
         ids[prefix + "appr_cur"] = add(conn, A, **refs)
         ids[prefix + "ev1"] = add(conn, E, **refs)
         ids[prefix + "ev2"] = add(conn, E, **refs)
-        ids[prefix + "match"] = add(conn, "candidate_job_matches", candidate_id=c, cv_document_id=cv,
-                                    job_description_id=j)
+        ids[prefix + "match"] = add(
+            conn, "candidate_job_matches", candidate_id=c, cv_document_id=cv, job_description_id=j
+        )
         applications = live_table(conn, "job_applications")
-        conn.execute(update(applications).where(applications.c.id == a)
-                     .values(current_approval_id=ids[prefix + "appr_cur"]))
+        conn.execute(
+            update(applications).where(applications.c.id == a).values(current_approval_id=ids[prefix + "appr_cur"])
+        )
     ids["spare_job"] = add(conn, "job_descriptions", organization_id=ids["org"])
-    add(conn, "candidate_job_matches", candidate_id=ids["cand"], cv_document_id=ids["cv"],
-        job_description_id=ids["spare_job"])
+    add(
+        conn,
+        "candidate_job_matches",
+        candidate_id=ids["cand"],
+        cv_document_id=ids["cv"],
+        job_description_id=ids["spare_job"],
+    )
     return ids
 
 
 SNAPSHOT = {
-    "app": "job_applications", "ctrl_app": "job_applications", "cand": "candidates", "cv": "cv_documents",
-    "job": "job_descriptions", "user": "users", "match": "candidate_job_matches",
-    "appr_old": A, "appr_cur": A, "ev1": E, "ev2": E,
-    "ctrl_appr_old": A, "ctrl_appr_cur": A, "ctrl_ev1": E, "ctrl_ev2": E, "ctrl_user": "users",
-    "ctrl_cand": "candidates", "ctrl_cv": "cv_documents", "ctrl_job": "job_descriptions",
+    "app": "job_applications",
+    "ctrl_app": "job_applications",
+    "cand": "candidates",
+    "cv": "cv_documents",
+    "job": "job_descriptions",
+    "user": "users",
+    "match": "candidate_job_matches",
+    "appr_old": A,
+    "appr_cur": A,
+    "ev1": E,
+    "ev2": E,
+    "ctrl_appr_old": A,
+    "ctrl_appr_cur": A,
+    "ctrl_ev1": E,
+    "ctrl_ev2": E,
+    "ctrl_user": "users",
+    "ctrl_cand": "candidates",
+    "ctrl_cv": "cv_documents",
+    "ctrl_job": "job_descriptions",
     "ctrl_match": "candidate_job_matches",
 }
 
@@ -378,17 +400,41 @@ EVENTS_NULLED = {"ev1": ("application_id",), "ev2": ("application_id",)}
 APPROVALS = ("appr_old", "appr_cur")
 
 
-@pytest.mark.parametrize("scenario, statement, gone, nulled", [
-    ("AC-1/AC-2 delete the application", "DELETE FROM job_applications WHERE id = :app",
-     ("app",) + APPROVALS, EVENTS_NULLED),
-    ("AC-3 delete the candidate", "DELETE FROM candidates WHERE id = :cand",
-     ("app", "cand", "cv", "match") + APPROVALS, EVENTS_NULLED),
-    ("AC-4 delete the CV", "DELETE FROM cv_documents WHERE id = :cv",
-     ("app", "cv", "match") + APPROVALS, EVENTS_NULLED),
-    ("AC-6 delete the user", "DELETE FROM users WHERE id = :user", ("user",),
-     {"appr_old": ("actor_user_id",), "appr_cur": ("actor_user_id",), "ev1": ("actor_user_id",),
-      "ev2": ("actor_user_id",), "cand": ("user_id",)}),
-])
+@pytest.mark.parametrize(
+    "scenario, statement, gone, nulled",
+    [
+        (
+            "AC-1/AC-2 delete the application",
+            "DELETE FROM job_applications WHERE id = :app",
+            ("app",) + APPROVALS,
+            EVENTS_NULLED,
+        ),
+        (
+            "AC-3 delete the candidate",
+            "DELETE FROM candidates WHERE id = :cand",
+            ("app", "cand", "cv", "match") + APPROVALS,
+            EVENTS_NULLED,
+        ),
+        (
+            "AC-4 delete the CV",
+            "DELETE FROM cv_documents WHERE id = :cv",
+            ("app", "cv", "match") + APPROVALS,
+            EVENTS_NULLED,
+        ),
+        (
+            "AC-6 delete the user",
+            "DELETE FROM users WHERE id = :user",
+            ("user",),
+            {
+                "appr_old": ("actor_user_id",),
+                "appr_cur": ("actor_user_id",),
+                "ev1": ("actor_user_id",),
+                "ev2": ("actor_user_id",),
+                "cand": ("user_id",),
+            },
+        ),
+    ],
+)
 def test_deletion_behaviour(pg_engine, world, scenario, statement, gone, nulled):
     with pg_engine.begin() as conn:
         before = snapshot(conn, world)
@@ -415,16 +461,21 @@ def test_deleting_a_job_with_applications_is_refused(pg_engine, world):
 def test_deleting_a_job_without_applications_deletes_its_matches(pg_engine, world):
     with pg_engine.begin() as conn:
         conn.execute(text("DELETE FROM job_descriptions WHERE id = :j"), {"j": world["spare_job"]})
-        matches = conn.execute(text(
-            "SELECT count(*) FROM candidate_job_matches WHERE job_description_id = :j"
-        ), {"j": world["spare_job"]}).scalar()
+        matches = conn.execute(
+            text("SELECT count(*) FROM candidate_job_matches WHERE job_description_id = :j"), {"j": world["spare_job"]}
+        ).scalar()
     assert matches == 0
 
 
 def test_deleting_a_user_who_requested_candidate_access_is_refused(pg_engine, world):
     with pg_engine.begin() as conn:
-        add(conn, "candidate_organization_access", organization_id=world["org"],
-            candidate_id=world["ctrl_cand"], requested_by_user_id=world["user"])
+        add(
+            conn,
+            "candidate_organization_access",
+            organization_id=world["org"],
+            candidate_id=world["ctrl_cand"],
+            requested_by_user_id=world["user"],
+        )
     with pg_engine.connect() as conn:
         before = snapshot(conn, world)
     error = attempt(pg_engine, "DELETE FROM users WHERE id = :user", user=world["user"])
@@ -434,6 +485,7 @@ def test_deleting_a_user_who_requested_candidate_access_is_refused(pg_engine, wo
 
 
 # --- AC-9 to AC-14: direct changes ---------------------------------------------------
+
 
 def other_values(table, column, world):
     kind = T[table].c[column].type
@@ -454,8 +506,9 @@ def other_values(table, column, world):
     return [None]
 
 
-@pytest.mark.parametrize("table, key, column", [(A, "appr_cur", c.name) for c in T[A].columns]
-                         + [(E, "ev1", c.name) for c in T[E].columns])
+@pytest.mark.parametrize(
+    "table, key, column", [(A, "appr_cur", c.name) for c in T[A].columns] + [(E, "ev1", c.name) for c in T[E].columns]
+)
 def test_update_of_each_column_is_refused(pg_engine, world, table, key, column):
     with pg_engine.connect() as conn:
         before = snapshot(conn, world)
@@ -467,22 +520,28 @@ def test_update_of_each_column_is_refused(pg_engine, world, table, key, column):
 
 
 def test_no_op_updates_are_refused(pg_engine, world):
-    assert_refused(pg_engine, "UPDATE job_application_approvals SET content_hash = content_hash WHERE id = :i",
-                   i=world["appr_cur"])
-    assert_refused(pg_engine, "UPDATE job_application_events SET event_type = event_type WHERE id = :i",
-                   i=world["ev1"])
+    assert_refused(
+        pg_engine, "UPDATE job_application_approvals SET content_hash = content_hash WHERE id = :i", i=world["appr_cur"]
+    )
+    assert_refused(pg_engine, "UPDATE job_application_events SET event_type = event_type WHERE id = :i", i=world["ev1"])
 
 
 def test_direct_deletes_are_refused(pg_engine, world):
     with pg_engine.begin() as conn:
-        orphan = add(conn, A, application_id=None, actor_user_id=world["user"],
-                     application_id_snapshot=999_999, actor_user_id_snapshot=world["user"])
+        orphan = add(
+            conn,
+            A,
+            application_id=None,
+            actor_user_id=world["user"],
+            application_id_snapshot=999_999,
+            actor_user_id_snapshot=world["user"],
+        )
     with pg_engine.connect() as conn:
         before = snapshot(conn, world)
         orphan_before = get_row(conn, A, orphan)
 
     assert_refused(pg_engine, "DELETE FROM job_application_approvals WHERE id = :i", i=world["appr_cur"])
-    assert_refused(pg_engine, "DELETE FROM job_application_approvals WHERE id = :i", i=orphan)   # AC-11
+    assert_refused(pg_engine, "DELETE FROM job_application_approvals WHERE id = :i", i=orphan)  # AC-11
     assert_refused(pg_engine, "DELETE FROM job_application_events WHERE id = :i", i=world["ev1"])  # AC-12
     assert_refused(pg_engine, "DELETE FROM job_application_events")
     assert_refused(pg_engine, "DELETE FROM job_application_approvals")
@@ -496,10 +555,14 @@ def test_nulling_references_is_permitted_only_once_the_row_is_deleted(pg_engine,
     # AC-13 (D2): refused while the application / user exists...
     assert_refused(pg_engine, "UPDATE job_application_events SET application_id = NULL WHERE id = :i", i=world["ev1"])
     assert_refused(pg_engine, "UPDATE job_application_events SET actor_user_id = NULL WHERE id = :i", i=world["ev1"])
-    assert_refused(pg_engine, "UPDATE job_application_approvals SET actor_user_id = NULL WHERE id = :i",
-                   i=world["appr_cur"])
-    assert_refused(pg_engine, "UPDATE job_application_approvals SET application_id = NULL WHERE application_id = :a",
-                   a=world["app"])
+    assert_refused(
+        pg_engine, "UPDATE job_application_approvals SET actor_user_id = NULL WHERE id = :i", i=world["appr_cur"]
+    )
+    assert_refused(
+        pg_engine,
+        "UPDATE job_application_approvals SET application_id = NULL WHERE application_id = :a",
+        a=world["app"],
+    )
 
     # ...and done by the foreign keys once the row is deleted.
     with pg_engine.begin() as conn:
@@ -517,14 +580,18 @@ def test_bypass_attempts_are_refused(pg_engine, world):
     # A delete issued from inside another table's trigger (pg_trigger_depth() = 2, like a cascade).
     with pg_engine.begin() as conn:
         conn.execute(text("CREATE TABLE nested_delete_demo (approval_id integer)"))
-        conn.execute(text(
-            "CREATE FUNCTION nested_delete() RETURNS trigger LANGUAGE plpgsql AS $f$ "
-            "BEGIN DELETE FROM job_application_approvals WHERE id = NEW.approval_id; RETURN NULL; END $f$"
-        ))
-        conn.execute(text(
-            "CREATE TRIGGER nested_delete AFTER INSERT ON nested_delete_demo "
-            "FOR EACH ROW EXECUTE FUNCTION nested_delete()"
-        ))
+        conn.execute(
+            text(
+                "CREATE FUNCTION nested_delete() RETURNS trigger LANGUAGE plpgsql AS $f$ "
+                "BEGIN DELETE FROM job_application_approvals WHERE id = NEW.approval_id; RETURN NULL; END $f$"
+            )
+        )
+        conn.execute(
+            text(
+                "CREATE TRIGGER nested_delete AFTER INSERT ON nested_delete_demo "
+                "FOR EACH ROW EXECUTE FUNCTION nested_delete()"
+            )
+        )
     assert_refused(pg_engine, "INSERT INTO nested_delete_demo VALUES (:i)", i=world["appr_cur"])
 
     # A writable CTE that deletes the application and also alters its events.
@@ -536,12 +603,18 @@ def test_bypass_attempts_are_refused(pg_engine, world):
         a=world["app"],
     )
     # Changes after a deletion in the same transaction.
-    assert_refused(pg_engine, "DELETE FROM job_applications WHERE id = :a",
-                   "UPDATE job_application_events SET event_type = 'tampered' WHERE application_id_snapshot = :a",
-                   a=world["app"])
-    assert_refused(pg_engine, "DELETE FROM users WHERE id = :u",
-                   "UPDATE job_application_approvals SET content_hash = 'tampered' WHERE actor_user_id_snapshot = :u",
-                   u=world["user"])
+    assert_refused(
+        pg_engine,
+        "DELETE FROM job_applications WHERE id = :a",
+        "UPDATE job_application_events SET event_type = 'tampered' WHERE application_id_snapshot = :a",
+        a=world["app"],
+    )
+    assert_refused(
+        pg_engine,
+        "DELETE FROM users WHERE id = :u",
+        "UPDATE job_application_approvals SET content_hash = 'tampered' WHERE actor_user_id_snapshot = :u",
+        u=world["user"],
+    )
 
     with pg_engine.connect() as conn:
         assert_after(before, snapshot(conn, world))
@@ -549,13 +622,17 @@ def test_bypass_attempts_are_refused(pg_engine, world):
 
 # --- AC-16: TRUNCATE ------------------------------------------------------------------
 
-@pytest.mark.parametrize("statement", [
-    "TRUNCATE job_application_events",
-    "TRUNCATE job_application_approvals",
-    "TRUNCATE job_application_approvals CASCADE",
-    "TRUNCATE job_applications CASCADE",
-    "TRUNCATE users CASCADE",
-])
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "TRUNCATE job_application_events",
+        "TRUNCATE job_application_approvals",
+        "TRUNCATE job_application_approvals CASCADE",
+        "TRUNCATE job_applications CASCADE",
+        "TRUNCATE users CASCADE",
+    ],
+)
 def test_truncate_is_refused(pg_engine, world, statement):
     with pg_engine.connect() as conn:
         before = snapshot(conn, world)
@@ -577,43 +654,62 @@ def test_truncate_guard_names_the_table(pg_engine, world):
 
 # --- AC-18 / AC-34: the clean-up leaves the guards enabled and working --------------------
 
+
 def test_guards_are_enabled_and_fire_after_every_rebuild(pg_engine):
     for _ in range(3):
         rebuild_test_schema(pg_engine)
         with pg_engine.connect() as conn:
-            states = dict(conn.execute(text(
-                "SELECT t.tgname, t.tgenabled::text FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid "
-                "WHERE c.relnamespace = 'public'::regnamespace AND NOT t.tgisinternal"
-            )).all())
+            states = dict(
+                conn.execute(
+                    text(
+                        "SELECT t.tgname, t.tgenabled::text FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid "
+                        "WHERE c.relnamespace = 'public'::regnamespace AND NOT t.tgisinternal"
+                    )
+                ).all()
+            )
             replication_role = conn.execute(text("SHOW session_replication_role")).scalar()
         assert {name for name, _table in pg_cleanup.GUARD_TRIGGERS} <= set(states)
         assert all(states[name] == "O" for name, _table in pg_cleanup.GUARD_TRIGGERS)
         assert replication_role == "origin"
         with pg_engine.begin() as conn:
             ids = build(conn)
-        assert_refused(pg_engine, "UPDATE job_application_approvals SET content_version = 9 WHERE id = :i",
-                       i=ids["appr_cur"])
+        assert_refused(
+            pg_engine, "UPDATE job_application_approvals SET content_version = 9 WHERE id = :i", i=ids["appr_cur"]
+        )
 
 
 # --- migration: helpers ------------------------------------------------------------------
 
+
 def foreign_key_rules(conn):
-    rows = conn.execute(text(
-        "SELECT conname, confdeltype::text FROM pg_constraint WHERE conname IN "
-        "('job_application_approvals_application_id_fkey', 'job_applications_job_description_id_fkey')"
-    )).all()
+    rows = conn.execute(
+        text(
+            "SELECT conname, confdeltype::text FROM pg_constraint WHERE conname IN "
+            "('job_application_approvals_application_id_fkey', 'job_applications_job_description_id_fkey')"
+        )
+    ).all()
     return dict(rows)
 
 
 def guard_objects(conn):
-    functions = {r[0] for r in conn.execute(text(
-        "SELECT proname FROM pg_proc WHERE pronamespace = 'public'::regnamespace "
-        "AND proname IN ('guard_job_application_approvals', 'guard_job_application_events', 'refuse_audit_truncate')"
-    ))}
-    triggers = {r[0] for r in conn.execute(text(
-        "SELECT t.tgname FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid "
-        "WHERE c.relnamespace = 'public'::regnamespace AND NOT t.tgisinternal"
-    ))}
+    functions = {
+        r[0]
+        for r in conn.execute(
+            text(
+                "SELECT proname FROM pg_proc WHERE pronamespace = 'public'::regnamespace "
+                "AND proname IN ('guard_job_application_approvals', 'guard_job_application_events', 'refuse_audit_truncate')"
+            )
+        )
+    }
+    triggers = {
+        r[0]
+        for r in conn.execute(
+            text(
+                "SELECT t.tgname FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid "
+                "WHERE c.relnamespace = 'public'::regnamespace AND NOT t.tgisinternal"
+            )
+        )
+    }
     return functions, triggers
 
 
@@ -624,11 +720,17 @@ def revision_of(engine):
 
 def all_approvals(conn):
     """Every approval, with approved_content as stored text (compared in memory, never printed)."""
-    rows = conn.execute(text(
-        "SELECT id, application_id, actor_user_id, application_id_snapshot, actor_user_id_snapshot, "
-        "content_version, approved_content::text AS approved_content, content_hash, approved_at "
-        "FROM job_application_approvals ORDER BY id"
-    )).mappings().all()
+    rows = (
+        conn.execute(
+            text(
+                "SELECT id, application_id, actor_user_id, application_id_snapshot, actor_user_id_snapshot, "
+                "content_version, approved_content::text AS approved_content, content_hash, approved_at "
+                "FROM job_application_approvals ORDER BY id"
+            )
+        )
+        .mappings()
+        .all()
+    )
     return [dict(r) for r in rows]
 
 
@@ -657,8 +759,18 @@ def pre_audit_schema(pg, pg_engine):
             cv = add(conn, "cv_documents", candidate_id=c)
             j = add(conn, "job_descriptions", organization_id=ids["org"])
             a = add(conn, "job_applications", candidate_id=c, cv_document_id=cv, job_description_id=j)
-            orphan_ids.append(add(conn, A, application_id=a, actor_user_id=u, application_id_snapshot=a,
-                                  actor_user_id_snapshot=u, approved_content=content, content_hash="c" * 64))
+            orphan_ids.append(
+                add(
+                    conn,
+                    A,
+                    application_id=a,
+                    actor_user_id=u,
+                    application_id_snapshot=a,
+                    actor_user_id_snapshot=u,
+                    approved_content=content,
+                    content_hash="c" * 64,
+                )
+            )
             orphan_users.append(u)
             # The old way: deleting the application under ON DELETE SET NULL.
             conn.execute(text("DELETE FROM job_applications WHERE id = :a"), {"a": a})
@@ -710,6 +822,7 @@ def upgrade_with_hook(engine, hook):
 
 
 # --- AC-19 / AC-20 / AC-32: legacy orphans preserved and immutable --------------------------
+
 
 def test_upgrade_preserves_legacy_orphans_exactly(pg_engine, pre_audit_schema, caplog):
     caplog.set_level(logging.INFO, logger="alembic.audit_integrity")
@@ -767,8 +880,13 @@ def test_legacy_orphans_are_immutable_after_upgrade(pg_engine, pre_audit_schema)
         before = get_row(conn, A, orphan)
 
     assert_refused(pg_engine, "DELETE FROM job_application_approvals WHERE id = :i", i=orphan)
-    for column, value in (("content_version", 9), ("content_hash", "d" * 64), ("approved_content", {"x": 1}),
-                          ("application_id", pre_audit_schema["ctrl_app"]), ("approved_at", NOW)):
+    for column, value in (
+        ("content_version", 9),
+        ("content_hash", "d" * 64),
+        ("approved_content", {"x": 1}),
+        ("application_id", pre_audit_schema["ctrl_app"]),
+        ("approved_at", NOW),
+    ):
         assert_refused(pg_engine, update(T[A]).where(T[A].c.id == orphan).values({column: value}))
     assert_refused(pg_engine, "UPDATE job_application_approvals SET actor_user_id = NULL WHERE id = :i", i=orphan)
 
@@ -779,23 +897,28 @@ def test_legacy_orphans_are_immutable_after_upgrade(pg_engine, pre_audit_schema)
     with pg_engine.connect() as conn:
         after = get_row(conn, A, orphan)
     assert after["actor_user_id"] is None
-    assert {k: v for k, v in after.items() if k != "actor_user_id"} == \
-        {k: v for k, v in before.items() if k != "actor_user_id"}
+    assert {k: v for k, v in after.items() if k != "actor_user_id"} == {
+        k: v for k, v in before.items() if k != "actor_user_id"
+    }
 
 
 # --- AC-21 / AC-32: forced failures roll back completely --------------------------------------
 
 FORCED_CHANGES = {
     # (a) a new orphan appears between the baseline and the post-check
-    "count": ("INSERT INTO job_application_approvals (application_id, actor_user_id, application_id_snapshot, "
-              "actor_user_id_snapshot, content_version, approved_content, content_hash) "
-              "VALUES (NULL, NULL, 5, 5, 1, '{}'::jsonb, repeat('e', 64))"),
+    "count": (
+        "INSERT INTO job_application_approvals (application_id, actor_user_id, application_id_snapshot, "
+        "actor_user_id_snapshot, content_version, approved_content, content_hash) "
+        "VALUES (NULL, NULL, 5, 5, 1, '{}'::jsonb, repeat('e', 64))"
+    ),
     # (b) only approved_content changes
-    "approved_content": ("UPDATE job_application_approvals SET approved_content = "
-                         "jsonb_set(approved_content, '{n}', '2') WHERE id = :i"),
+    "approved_content": (
+        "UPDATE job_application_approvals SET approved_content = jsonb_set(approved_content, '{n}', '2') WHERE id = :i"
+    ),
     # (c) only approved_at changes
-    "approved_at": ("UPDATE job_application_approvals SET approved_at = approved_at + interval '1 microsecond' "
-                    "WHERE id = :i"),
+    "approved_at": (
+        "UPDATE job_application_approvals SET approved_at = approved_at + interval '1 microsecond' WHERE id = :i"
+    ),
 }
 
 
@@ -820,7 +943,9 @@ def test_a_changed_orphan_makes_the_migration_roll_back(pg_engine, pre_audit_sch
     assert "append-only" not in message
     assert re.fullmatch(
         r"orphaned approval check failed: count before=\d+ after=\d+; "
-        r"checksum before=[0-9a-f]{64} after=[0-9a-f]{64}", message)
+        r"checksum before=[0-9a-f]{64} after=[0-9a-f]{64}",
+        message,
+    )
     assert MARKER not in message and MARKER not in caplog.text
 
     # Complete rollback: still at e7a99196dc73, every approval exactly as before.
@@ -832,6 +957,7 @@ def test_a_changed_orphan_makes_the_migration_roll_back(pg_engine, pre_audit_sch
 
 
 # --- AC-31: the checksum definition --------------------------------------------------------
+
 
 def test_checksum_columns_are_the_model_columns():
     assert list(MIGRATION.CHECKSUM_COLUMNS) == [c.name for c in T[A].columns]
@@ -848,17 +974,21 @@ def test_checksum_detects_every_kind_of_change(pg_engine, pre_audit_schema):
         "id": "UPDATE job_application_approvals SET id = id + 100000 WHERE id = :i",
         "application_id": "UPDATE job_application_approvals SET application_id = :app WHERE id = :i",
         "actor_user_id (to NULL)": "UPDATE job_application_approvals SET actor_user_id = NULL WHERE id = :i",
-        "application_id_snapshot": ("UPDATE job_application_approvals "
-                                    "SET application_id_snapshot = application_id_snapshot + 1 WHERE id = :i"),
-        "actor_user_id_snapshot": ("UPDATE job_application_approvals "
-                                   "SET actor_user_id_snapshot = actor_user_id_snapshot + 1 WHERE id = :i"),
+        "application_id_snapshot": (
+            "UPDATE job_application_approvals SET application_id_snapshot = application_id_snapshot + 1 WHERE id = :i"
+        ),
+        "actor_user_id_snapshot": (
+            "UPDATE job_application_approvals SET actor_user_id_snapshot = actor_user_id_snapshot + 1 WHERE id = :i"
+        ),
         "content_version": "UPDATE job_application_approvals SET content_version = content_version + 1 WHERE id = :i",
         "approved_content (one character)": (
             "UPDATE job_application_approvals SET approved_content = jsonb_set(approved_content, "
-            "'{cover_letter}', to_jsonb((approved_content->>'cover_letter') || '.')) WHERE id = :i"),
+            "'{cover_letter}', to_jsonb((approved_content->>'cover_letter') || '.')) WHERE id = :i"
+        ),
         "content_hash": "UPDATE job_application_approvals SET content_hash = repeat('f', 64) WHERE id = :i",
-        "approved_at": ("UPDATE job_application_approvals "
-                        "SET approved_at = approved_at + interval '1 microsecond' WHERE id = :i"),
+        "approved_at": (
+            "UPDATE job_application_approvals SET approved_at = approved_at + interval '1 microsecond' WHERE id = :i"
+        ),
         "a row added": FORCED_CHANGES["count"],
         "a row removed": "DELETE FROM job_application_approvals WHERE id = :i",
     }
@@ -873,18 +1003,32 @@ def test_checksum_detects_every_kind_of_change(pg_engine, pre_audit_schema):
     with pg_engine.connect() as conn:
         transaction = conn.begin()
         # Characters moved between two adjacent fields (approved_content, then content_hash).
-        conn.execute(text("UPDATE job_application_approvals SET approved_content = '\"ab\"'::jsonb, "
-                          "content_hash = 'c' WHERE id = :i"), {"i": orphan})
+        conn.execute(
+            text(
+                "UPDATE job_application_approvals SET approved_content = '\"ab\"'::jsonb, "
+                "content_hash = 'c' WHERE id = :i"
+            ),
+            {"i": orphan},
+        )
         first = MIGRATION.orphan_snapshot(conn, "public")
-        conn.execute(text("UPDATE job_application_approvals SET approved_content = '\"a\"'::jsonb, "
-                          "content_hash = 'bc' WHERE id = :i"), {"i": orphan})
+        conn.execute(
+            text(
+                "UPDATE job_application_approvals SET approved_content = '\"a\"'::jsonb, "
+                "content_hash = 'bc' WHERE id = :i"
+            ),
+            {"i": orphan},
+        )
         moved = MIGRATION.orphan_snapshot(conn, "public")
         # The same JSON value with its keys in another order is the same stored JSONB value.
-        conn.execute(text("UPDATE job_application_approvals SET approved_content = "
-                          "'{\"b\": 2, \"a\": 1}'::jsonb WHERE id = :i"), {"i": second})
+        conn.execute(
+            text('UPDATE job_application_approvals SET approved_content = \'{"b": 2, "a": 1}\'::jsonb WHERE id = :i'),
+            {"i": second},
+        )
         one_order = MIGRATION.orphan_snapshot(conn, "public")
-        conn.execute(text("UPDATE job_application_approvals SET approved_content = "
-                          "'{\"a\": 1, \"b\": 2}'::jsonb WHERE id = :i"), {"i": second})
+        conn.execute(
+            text('UPDATE job_application_approvals SET approved_content = \'{"a": 1, "b": 2}\'::jsonb WHERE id = :i'),
+            {"i": second},
+        )
         other_order = MIGRATION.orphan_snapshot(conn, "public")
         transaction.rollback()
     assert first != moved
@@ -928,18 +1072,21 @@ def test_upgrade_downgrade_upgrade_on_a_populated_schema(pg_engine, world):
 
 def test_guard_functions_pin_their_search_path(pg, pg_engine):
     with pg_engine.connect() as conn:
-        configs = dict(conn.execute(text(
-            "SELECT proname, proconfig::text FROM pg_proc WHERE pronamespace = 'public'::regnamespace "
-            "AND proname IN ('guard_job_application_approvals', 'guard_job_application_events', "
-            "'refuse_audit_truncate')"
-        )).all())
+        configs = dict(
+            conn.execute(
+                text(
+                    "SELECT proname, proconfig::text FROM pg_proc WHERE pronamespace = 'public'::regnamespace "
+                    "AND proname IN ('guard_job_application_approvals', 'guard_job_application_events', "
+                    "'refuse_audit_truncate')"
+                )
+            ).all()
+        )
     assert configs == {name: '{"search_path=public, pg_temp"}' for name in MIGRATION.FUNCTIONS}
 
 
 def test_models_match_the_migrated_schema(pg, pg_engine):
     with pg_engine.connect() as conn:
-        differences = compare_metadata(
-            MigrationContext.configure(conn, opts={"compare_type": True}), Base.metadata)
+        differences = compare_metadata(MigrationContext.configure(conn, opts={"compare_type": True}), Base.metadata)
     assert differences == []
 
 
@@ -957,9 +1104,10 @@ def test_migration_refuses_other_dialects():
 
 def test_migration_refuses_unless_the_foreign_key_exists_exactly_once(pg, pg_engine):
     with pg_engine.connect() as conn:
-        assert MIGRATION.lookup_foreign_key(
-            conn, "public", "job_applications", "job_description_id", "job_descriptions"
-        ) == "job_applications_job_description_id_fkey"
+        assert (
+            MIGRATION.lookup_foreign_key(conn, "public", "job_applications", "job_description_id", "job_descriptions")
+            == "job_applications_job_description_id_fkey"
+        )
         with pytest.raises(RuntimeError, match="exactly one foreign key"):
             MIGRATION.lookup_foreign_key(conn, "public", "job_applications", "job_description_id", "users")
         with pytest.raises(RuntimeError, match="exactly one foreign key"):
@@ -983,9 +1131,11 @@ def test_locks_are_held_from_the_baseline_to_the_post_check(pg_engine, pre_audit
     seen = {}
     hook = MigrationHook()
     hook.callbacks["before"] = lambda: seen.__setitem__(
-        "before", {r[0] for r in hook.connection.execute(text(LOCKS_HELD))})
+        "before", {r[0] for r in hook.connection.execute(text(LOCKS_HELD))}
+    )
     hook.callbacks["after"] = lambda: seen.__setitem__(
-        "after", {r[0] for r in hook.connection.execute(text(LOCKS_HELD))})
+        "after", {r[0] for r in hook.connection.execute(text(LOCKS_HELD))}
+    )
 
     upgrade_with_hook(pg_engine, hook)
 
@@ -1003,8 +1153,10 @@ def test_the_baseline_is_stable_while_the_migration_runs(pg_engine, pre_audit_sc
     attempts = {
         "delete an application": ("DELETE FROM job_applications WHERE id = :a", {"a": app_id}),
         "insert an approval": (FORCED_CHANGES["count"], {}),
-        "update an approval": ("UPDATE job_application_approvals SET content_version = 9 WHERE id = :i",
-                               {"i": approval_id}),
+        "update an approval": (
+            "UPDATE job_application_approvals SET content_version = 9 WHERE id = :i",
+            {"i": approval_id},
+        ),
         "read job_applications": ("SELECT count(*) FROM job_applications", {}),
     }
 

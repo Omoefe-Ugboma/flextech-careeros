@@ -98,9 +98,7 @@ def _rollback(db: Session) -> None:
         pass
 
 
-def _database_failure(
-    db: Session, exc: SQLAlchemyError, message: str, detail: str, **context
-) -> HTTPException:
+def _database_failure(db: Session, exc: SQLAlchemyError, message: str, detail: str, **context) -> HTTPException:
     """
     Roll back and log a database error safely; return the fixed 500
     to raise.
@@ -135,18 +133,14 @@ def _lock_live_job(db: Session, job_description_id: int) -> JobDescription | Non
     )
 
 
-def _is_current_approval(
-    db: Session, application: JobApplication, content_version: int, content_hash: str
-) -> bool:
+def _is_current_approval(db: Session, application: JobApplication, content_version: int, content_hash: str) -> bool:
     if application.status != service.STATUS_APPROVED or application.current_approval_id is None:
         return False
 
     approval = db.get(JobApplicationApproval, application.current_approval_id)
 
     return (
-        approval is not None
-        and approval.content_version == content_version
-        and approval.content_hash == content_hash
+        approval is not None and approval.content_version == content_version and approval.content_hash == content_hash
     )
 
 
@@ -162,12 +156,13 @@ def approve_application(
     try:
         # A lock wait that ends in a deadlock or a lock timeout is
         # raised here as a database error.
-        application = service.get_owned_application(
-            db, user_id=user_id, application_id=application_id, for_update=True
-        )
+        application = service.get_owned_application(db, user_id=user_id, application_id=application_id, for_update=True)
     except SQLAlchemyError as exc:
         raise _database_failure(
-            db, exc, "Could not approve application", APPROVAL_FAILED,
+            db,
+            exc,
+            "Could not approve application",
+            APPROVAL_FAILED,
             application_id=application_id,
         ) from None
 
@@ -179,15 +174,12 @@ def approve_application(
 
         if application.processing_status == service.PROCESSING_PENDING:
             raise _conflict(
-                "Content is being generated for this application. "
-                "Try again when generation has finished.",
+                "Content is being generated for this application. Try again when generation has finished.",
                 "generation_in_progress",
             )
 
         if application.content is None:
-            raise _conflict(
-                "There is no content to approve yet. Generate it first.", "no_content"
-            )
+            raise _conflict("There is no content to approve yet. Generate it first.", "no_content")
 
         if application.content_version != expected_content_version:
             raise _conflict(
@@ -201,8 +193,7 @@ def approve_application(
 
         if content_hash != expected_content_hash:
             raise _conflict(
-                "The content you reviewed is not the current content. "
-                "Reload it and review it again.",
+                "The content you reviewed is not the current content. Reload it and review it again.",
                 "content_hash_mismatch",
             )
 
@@ -211,17 +202,14 @@ def approve_application(
             db.rollback()
             return application
 
-        problem = stored_content_problem(
-            application.content, application.cv_snapshot, application.job_snapshot
-        )
+        problem = stored_content_problem(application.content, application.cv_snapshot, application.job_snapshot)
         if problem is not None:
             logger.warning(
                 "Saved application content failed re-validation",
                 extra={**context, "problem": problem},
             )
             raise _conflict(
-                "This application's content can no longer be verified against your CV "
-                "and the job. Generate it again.",
+                "This application's content can no longer be verified against your CV and the job. Generate it again.",
                 "content_invalid",
             )
 
@@ -244,9 +232,7 @@ def approve_application(
     except SQLAlchemyError as exc:
         # For example a deadlock or lock timeout while locking the job,
         # or a lost connection: nothing has been written.
-        raise _database_failure(
-            db, exc, "Could not approve application", APPROVAL_FAILED, **context
-        ) from None
+        raise _database_failure(db, exc, "Could not approve application", APPROVAL_FAILED, **context) from None
 
     except Exception:
         _rollback(db)  # releases the locks
@@ -311,7 +297,9 @@ def approve_application(
         # The approval has been committed; only reloading it failed.
         # A retry of the same request returns it (idempotent).
         raise _database_failure(
-            db, exc, "Could not reload approved application",
+            db,
+            exc,
+            "Could not reload approved application",
             "The application was approved but could not be loaded. Reload it.",
             **context,
         ) from None

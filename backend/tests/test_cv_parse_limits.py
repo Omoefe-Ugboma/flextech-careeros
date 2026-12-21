@@ -53,14 +53,18 @@ def text_pdf(path, lines):
     writer = PdfWriter()
     for line in lines:
         page = writer.add_blank_page(600, 200)
-        font = DictionaryObject({
-            NameObject("/Type"): NameObject("/Font"),
-            NameObject("/Subtype"): NameObject("/Type1"),
-            NameObject("/BaseFont"): NameObject("/Helvetica"),
-        })
-        page[NameObject("/Resources")] = DictionaryObject({
-            NameObject("/Font"): DictionaryObject({NameObject("/F1"): writer._add_object(font)}),
-        })
+        font = DictionaryObject(
+            {
+                NameObject("/Type"): NameObject("/Font"),
+                NameObject("/Subtype"): NameObject("/Type1"),
+                NameObject("/BaseFont"): NameObject("/Helvetica"),
+            }
+        )
+        page[NameObject("/Resources")] = DictionaryObject(
+            {
+                NameObject("/Font"): DictionaryObject({NameObject("/F1"): writer._add_object(font)}),
+            }
+        )
         stream = DecodedStreamObject()
         stream.set_data(f"BT /F1 12 Tf 10 100 Td ({line}) Tj ET".encode("latin-1"))
         page[NameObject("/Contents")] = writer._add_object(stream)
@@ -79,6 +83,7 @@ def docx(path, paragraphs):
 # ---------------------------------------------------------------------
 # In-process checks (fast)
 # ---------------------------------------------------------------------
+
 
 def test_page_limit_is_checked_before_any_page_text_is_read(tmp_path, monkeypatch):
     path = pdf(tmp_path / "pages.pdf", 21)
@@ -140,11 +145,14 @@ def make_zip(path, entries):
     return path
 
 
-@pytest.mark.parametrize("name, entries", [
-    ("too_many", [(f"word/f{i}.xml", b"x") for i in range(ARCHIVE_MAX_ENTRIES + 1)]),
-    ("high_ratio", [("word/document.xml", b"\0" * (5 * 1024 * 1024))]),
-    ("too_large", [(f"word/f{i}.bin", bytes(range(256)) * 4096 * 5) for i in range(11)]),
-])
+@pytest.mark.parametrize(
+    "name, entries",
+    [
+        ("too_many", [(f"word/f{i}.xml", b"x") for i in range(ARCHIVE_MAX_ENTRIES + 1)]),
+        ("high_ratio", [("word/document.xml", b"\0" * (5 * 1024 * 1024))]),
+        ("too_large", [(f"word/f{i}.bin", bytes(range(256)) * 4096 * 5) for i in range(11)]),
+    ],
+)
 def test_docx_archive_limits(tmp_path, name, entries):
     path = make_zip(tmp_path / f"{name}.docx", entries)
     with pytest.raises(DocumentParseError) as raised:
@@ -163,6 +171,7 @@ def test_not_a_zip_is_unreadable(tmp_path):
 # ---------------------------------------------------------------------
 # The child process (real)
 # ---------------------------------------------------------------------
+
 
 def test_extract_cv_text_runs_in_a_child_process_with_settings(tmp_path, monkeypatch):
     path = text_pdf(tmp_path / "text.pdf", ["Synthetic Candidate"])

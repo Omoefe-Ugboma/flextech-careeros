@@ -123,14 +123,18 @@ def upgrade() -> None:
     if connection.dialect.name == "postgresql":
         schema = _current_schema(connection)
         connection.execute(sa.text(_refuse_change_function(schema)))
-        connection.execute(sa.text(
-            "CREATE TRIGGER guard_audit_events BEFORE UPDATE OR DELETE ON audit_events "
-            "FOR EACH ROW EXECUTE FUNCTION refuse_audit_change()"
-        ))
-        connection.execute(sa.text(
-            "CREATE TRIGGER guard_truncate_audit_events BEFORE TRUNCATE ON audit_events "
-            "FOR EACH STATEMENT EXECUTE FUNCTION refuse_audit_truncate()"
-        ))
+        connection.execute(
+            sa.text(
+                "CREATE TRIGGER guard_audit_events BEFORE UPDATE OR DELETE ON audit_events "
+                "FOR EACH ROW EXECUTE FUNCTION refuse_audit_change()"
+            )
+        )
+        connection.execute(
+            sa.text(
+                "CREATE TRIGGER guard_truncate_audit_events BEFORE TRUNCATE ON audit_events "
+                "FOR EACH STATEMENT EXECUTE FUNCTION refuse_audit_truncate()"
+            )
+        )
 
 
 def downgrade() -> None:

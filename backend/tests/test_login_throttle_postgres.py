@@ -106,7 +106,9 @@ def test_simultaneous_guesses_never_exceed_the_account_limit(pg):
 def test_a_locked_account_does_not_block_others(pg):
     make_user(pg, "pg-victim@example.com")
     make_user(pg, "pg-bystander@example.com")
-    attack = [("pg-victim@example.com", f"wrong-guess-{n:04d}-x") for n in range(settings.LOGIN_MAX_ACCOUNT_FAILURES + 3)]
+    attack = [
+        ("pg-victim@example.com", f"wrong-guess-{n:04d}-x") for n in range(settings.LOGIN_MAX_ACCOUNT_FAILURES + 3)
+    ]
 
     codes = race(pg, attack + [("pg-bystander@example.com", PASSWORD)])
 

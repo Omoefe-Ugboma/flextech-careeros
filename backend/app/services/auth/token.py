@@ -1,4 +1,3 @@
-
 from datetime import datetime, timedelta, timezone
 
 import jwt
@@ -17,9 +16,7 @@ def create_access_token(user_id: int) -> str:
 
     now = datetime.now(timezone.utc)
 
-    expires_at = now + timedelta(
-        minutes=settings.JWT_ACCESS_TOKEN_EXPIRE_MINUTES
-    )
+    expires_at = now + timedelta(minutes=settings.JWT_ACCESS_TOKEN_EXPIRE_MINUTES)
 
     payload = {
         "sub": str(user_id),

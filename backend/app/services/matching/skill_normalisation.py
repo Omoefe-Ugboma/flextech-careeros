@@ -129,7 +129,7 @@ def _strip_qualifiers(text: str) -> tuple[str, str | None]:
     while changed:
         changed = False
         for qualifier in QUALIFIERS:
-            rest = text[len(qualifier):]
+            rest = text[len(qualifier) :]
             if text.startswith(qualifier) and rest[:1] in (" ", ","):
                 found = found or qualifier
                 text = rest.lstrip(" ,")

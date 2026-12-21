@@ -16,6 +16,7 @@ from app.services.auth.password_reset import (
     validate_password_reset_token,
 )
 
+
 def create_test_user(test_db):
     user = User(
         email="password-reset-test@example.com",
@@ -51,15 +52,11 @@ def test_password_reset_token_is_stored_as_hash(test_db):
         user.id,
     )
 
-    token_record = test_db.query(
-        PasswordResetToken
-    ).filter_by(user_id=user.id).first()
+    token_record = test_db.query(PasswordResetToken).filter_by(user_id=user.id).first()
 
     assert token_record is not None
     assert token_record.token_hash != raw_token
-    assert token_record.token_hash == hash_password_reset_token(
-        raw_token
-    )
+    assert token_record.token_hash == hash_password_reset_token(raw_token)
 
 
 def test_password_reset_token_hash_is_deterministic():
@@ -69,7 +66,6 @@ def test_password_reset_token_hash_is_deterministic():
     second_hash = hash_password_reset_token(token)
 
     assert first_hash == second_hash
-
 
 
 def test_valid_password_reset_token_is_accepted(test_db):
@@ -107,13 +103,9 @@ def test_expired_password_reset_token_is_rejected(test_db):
         user.id,
     )
 
-    token_record = test_db.query(
-        PasswordResetToken
-    ).filter_by(user_id=user.id).first()
+    token_record = test_db.query(PasswordResetToken).filter_by(user_id=user.id).first()
 
-    token_record.expires_at = (
-        datetime.now(timezone.utc) - timedelta(minutes=1)
-    )
+    token_record.expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
     test_db.commit()
 
     with pytest.raises(InvalidPasswordResetTokenError):
@@ -131,9 +123,7 @@ def test_previously_used_password_reset_token_is_rejected(test_db):
         user.id,
     )
 
-    token_record = test_db.query(
-        PasswordResetToken
-    ).filter_by(user_id=user.id).first()
+    token_record = test_db.query(PasswordResetToken).filter_by(user_id=user.id).first()
 
     token_record.used_at = datetime.now(timezone.utc)
     test_db.commit()
@@ -165,14 +155,20 @@ def test_password_reset_updates_user_password(test_db):
     test_db.refresh(user)
 
     assert user.hashed_password != old_password_hash
-    assert verify_password(
-        new_password,
-        user.hashed_password,
-    ) is True
-    assert verify_password(
-        "TestPassword123",
-        user.hashed_password,
-    ) is False
+    assert (
+        verify_password(
+            new_password,
+            user.hashed_password,
+        )
+        is True
+    )
+    assert (
+        verify_password(
+            "TestPassword123",
+            user.hashed_password,
+        )
+        is False
+    )
 
 
 def _new_family(db, user_id):
@@ -206,10 +202,12 @@ def test_password_reset_revokes_all_active_refresh_tokens(test_db):
         is_revoked=False,
     )
 
-    test_db.add_all([
-        active_token_one,
-        active_token_two,
-    ])
+    test_db.add_all(
+        [
+            active_token_one,
+            active_token_two,
+        ]
+    )
     test_db.commit()
 
     raw_token = create_password_reset_token(
@@ -228,6 +226,7 @@ def test_password_reset_revokes_all_active_refresh_tokens(test_db):
 
     assert active_token_one.is_revoked is True
     assert active_token_two.is_revoked is True
+
 
 def test_password_reset_invalidates_other_outstanding_tokens(test_db):
     user = create_test_user(test_db)
@@ -248,11 +247,7 @@ def test_password_reset_invalidates_other_outstanding_tokens(test_db):
         "NewSecurePassword456",
     )
 
-    tokens = test_db.query(
-        PasswordResetToken
-    ).filter_by(
-        user_id=user.id
-    ).all()
+    tokens = test_db.query(PasswordResetToken).filter_by(user_id=user.id).all()
 
     assert len(tokens) == 2
 
@@ -264,7 +259,7 @@ def test_password_reset_invalidates_other_outstanding_tokens(test_db):
             test_db,
             second_token,
         )
-        
+
 
 def test_inactive_user_cannot_reset_password(test_db):
     user = create_test_user(test_db)
@@ -277,16 +272,18 @@ def test_inactive_user_cannot_reset_password(test_db):
         test_db,
         user.id,
     )
-    
+
     test_db.commit()
 
     token_hash = hash_password_reset_token(reset_token)
 
-    token_record = test_db.query(
-        PasswordResetToken
-    ).filter_by(
-        token_hash=token_hash,
-    ).first()
+    token_record = (
+        test_db.query(PasswordResetToken)
+        .filter_by(
+            token_hash=token_hash,
+        )
+        .first()
+    )
 
     assert token_record is not None
 
@@ -304,7 +301,6 @@ def test_inactive_user_cannot_reset_password(test_db):
     assert token_record.used_at is None
 
 
-
 # ---------------------------------------------------------------------
 # A reset token used by another request while this one waited
 # ---------------------------------------------------------------------
@@ -312,6 +308,7 @@ def test_inactive_user_cannot_reset_password(test_db):
 # second session at the point where this request would wait for the
 # user lock. The real concurrent version is in
 # test_refresh_families_postgres.py.
+
 
 def test_reset_rejects_a_token_used_while_it_waited(test_db, monkeypatch):
     import app.services.auth.password_reset as password_reset_service
@@ -332,9 +329,7 @@ def test_reset_rejects_a_token_used_while_it_waited(test_db, monkeypatch):
                 reset_user_password(other, raw_token, "FirstNewPassword789")
         return real_hash_password(password)
 
-    monkeypatch.setattr(
-        password_reset_service, "hash_password", hash_then_let_the_other_request_finish
-    )
+    monkeypatch.setattr(password_reset_service, "hash_password", hash_then_let_the_other_request_finish)
 
     with Session(bind=test_db.get_bind()) as waiting:
         with pytest.raises(InvalidPasswordResetTokenError):
@@ -356,9 +351,7 @@ def test_validation_rereads_a_token_already_loaded_in_the_session(test_db):
     with Session(bind=test_db.get_bind()) as waiting:
         # The waiting request already holds the token object, unused.
         loaded = waiting.scalar(
-            select(PasswordResetToken).where(
-                PasswordResetToken.token_hash == hash_password_reset_token(raw_token)
-            )
+            select(PasswordResetToken).where(PasswordResetToken.token_hash == hash_password_reset_token(raw_token))
         )
         assert loaded.used_at is None
 

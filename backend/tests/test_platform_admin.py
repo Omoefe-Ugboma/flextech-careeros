@@ -29,9 +29,13 @@ CONFIRM = {"confirm": True, "reason": "Repeated policy violations reported."}
 
 # --- helpers -----------------------------------------------------------------------------
 
+
 def make_user(db, email, *, roles=(), active=True, verified=True, name=None, password=None):
     user = User(
-        email=email, full_name=name, is_active=active, is_verified=verified,
+        email=email,
+        full_name=name,
+        is_active=active,
+        is_verified=verified,
         hashed_password=hash_password(password) if password else "x",
     )
     db.add(user)
@@ -43,7 +47,9 @@ def make_user(db, email, *, roles=(), active=True, verified=True, name=None, pas
 
 
 def make_org(db, name="Acme", *, active=True, verified=True):
-    org = Organization(name=name, company_email=f"hiring@{name.lower()}.example.com", is_active=active, is_verified=verified)
+    org = Organization(
+        name=name, company_email=f"hiring@{name.lower()}.example.com", is_active=active, is_verified=verified
+    )
     db.add(org)
     db.commit()
     return org
@@ -105,6 +111,7 @@ def test_unverified_platform_admin_is_refused(client, test_db, authenticated_cli
 
 # --- organisations ----------------------------------------------------------------------------
 
+
 def test_organizations_are_listed_by_status(client, test_db, admin):
     _, headers = admin
     make_org(test_db, "Pending", verified=False)
@@ -125,7 +132,9 @@ def test_organizations_are_listed_by_status(client, test_db, admin):
     assert names("rejected") == {("Rejected", "rejected")}
     assert len(names("all")) == 4
     [listed] = client.get(f"{ADMIN}/organizations", headers=headers, params={"status": "approved"}).json()
-    assert [(a["email"], a["membership_status"]) for a in listed["administrators"]] == [("owner@approved.example.com", "active")]
+    assert [(a["email"], a["membership_status"]) for a in listed["administrators"]] == [
+        ("owner@approved.example.com", "active")
+    ]
     assert client.get(f"{ADMIN}/organizations", headers=headers, params={"status": "bogus"}).status_code == 422
 
 
@@ -144,9 +153,16 @@ def test_suspending_an_organization_needs_confirmation_and_a_reason(client, test
     _, headers = admin
     org = make_org(test_db)
     path = f"{ADMIN}/organizations/{org.id}/suspend"
-    for body in (None, {}, {"confirm": False, "reason": "Long enough reason"}, {"confirm": True},
-                 {"confirm": True, "reason": "   "}, {"confirm": True, "reason": "abc"},
-                 {"confirm": True, "reason": "Bad\u202ereason here"}, {**CONFIRM, "extra": 1}):
+    for body in (
+        None,
+        {},
+        {"confirm": False, "reason": "Long enough reason"},
+        {"confirm": True},
+        {"confirm": True, "reason": "   "},
+        {"confirm": True, "reason": "abc"},
+        {"confirm": True, "reason": "Bad\u202ereason here"},
+        {**CONFIRM, "extra": 1},
+    ):
         assert client.post(path, headers=headers, json=body).status_code == 422, body
     test_db.refresh(org)
     assert org.is_active is True
@@ -161,8 +177,11 @@ def test_suspending_an_organization_stops_its_members_until_reactivated(client, 
     members = f"/api/v1/organizations/{org.id}/members"
     assert client.get(members, headers=company_headers).status_code == 200
 
-    response = client.post(f"{ADMIN}/organizations/{org.id}/suspend", headers=headers,
-                           json={"confirm": True, "reason": "  Fraud   investigation\topen "})
+    response = client.post(
+        f"{ADMIN}/organizations/{org.id}/suspend",
+        headers=headers,
+        json={"confirm": True, "reason": "  Fraud   investigation\topen "},
+    )
     assert response.status_code == 200
     assert response.json()["status"] == "suspended"
     assert client.get(members, headers=company_headers).status_code == 403
@@ -172,14 +191,27 @@ def test_suspending_an_organization_stops_its_members_until_reactivated(client, 
     # Suspending again, or rejecting / approving a suspended organisation, is refused.
     assert client.post(f"{ADMIN}/organizations/{org.id}/suspend", headers=headers, json=CONFIRM).status_code == 409
     assert client.post(f"{ADMIN}/organizations/{org.id}/approve", headers=headers).status_code == 409
-    assert client.post(f"{ADMIN}/organizations/{org.id}/reject", headers=headers, json={"confirm": True}).status_code == 409
+    assert (
+        client.post(f"{ADMIN}/organizations/{org.id}/reject", headers=headers, json={"confirm": True}).status_code
+        == 409
+    )
 
-    assert client.post(f"{ADMIN}/organizations/{org.id}/reactivate", headers=headers, json={"confirm": True}).status_code == 200
+    assert (
+        client.post(f"{ADMIN}/organizations/{org.id}/reactivate", headers=headers, json={"confirm": True}).status_code
+        == 200
+    )
     assert client.get(members, headers=company_headers).status_code == 200
-    assert client.post(f"{ADMIN}/organizations/{org.id}/reactivate", headers=headers, json={"confirm": True}).status_code == 409
+    assert (
+        client.post(f"{ADMIN}/organizations/{org.id}/reactivate", headers=headers, json={"confirm": True}).status_code
+        == 409
+    )
 
     suspended, reactivated = events(test_db)
-    assert (suspended.action, suspended.actor_user_id, suspended.organization_id) == ("organization.suspended", actor.id, org.id)
+    assert (suspended.action, suspended.actor_user_id, suspended.organization_id) == (
+        "organization.suspended",
+        actor.id,
+        org.id,
+    )
     assert suspended.details == {"reason": "Fraud investigation open"}
     assert (reactivated.action, reactivated.details) == ("organization.reactivated", {"reason": None})
 
@@ -189,17 +221,23 @@ def test_only_approved_organizations_can_be_suspended(client, test_db, admin, ac
     _, headers = admin
     org = make_org(test_db, active=active, verified=verified)
     assert client.post(f"{ADMIN}/organizations/{org.id}/suspend", headers=headers, json=CONFIRM).status_code == 409
-    assert client.post(f"{ADMIN}/organizations/{org.id}/reactivate", headers=headers, json={"confirm": True}).status_code == 409
+    assert (
+        client.post(f"{ADMIN}/organizations/{org.id}/reactivate", headers=headers, json={"confirm": True}).status_code
+        == 409
+    )
     assert events(test_db) == []
 
 
 def test_unknown_organization_is_404(client, admin):
     _, headers = admin
     assert client.post(f"{ADMIN}/organizations/999/suspend", headers=headers, json=CONFIRM).status_code == 404
-    assert client.post(f"{ADMIN}/organizations/999/reactivate", headers=headers, json={"confirm": True}).status_code == 404
+    assert (
+        client.post(f"{ADMIN}/organizations/999/reactivate", headers=headers, json={"confirm": True}).status_code == 404
+    )
 
 
 # --- users --------------------------------------------------------------------------------------
+
 
 def test_users_are_searched_and_filtered(client, test_db, admin):
     _, headers = admin
@@ -231,7 +269,9 @@ def test_users_are_searched_and_filtered(client, test_db, admin):
     assert client.get(f"{ADMIN}/users", headers=headers, params={"limit": 101}).status_code == 422
 
     detail = client.get(f"{ADMIN}/users/{rita.id}", headers=headers).json()
-    assert detail["memberships"] == [{"organization_id": org.id, "organization_name": "Acme", "role": "recruiter", "status": "active"}]
+    assert detail["memberships"] == [
+        {"organization_id": org.id, "organization_name": "Acme", "role": "recruiter", "status": "active"}
+    ]
     assert "hashed_password" not in detail
     assert client.get(f"{ADMIN}/users/{ada.id}", headers=headers).json()["platform_roles"] == ["job_seeker"]
     assert client.get(f"{ADMIN}/users/999", headers=headers).status_code == 404
@@ -263,16 +303,25 @@ def test_suspending_a_user_ends_every_session(client, test_db, admin):
     assert event.details == {"reason": CONFIRM["reason"], "sessions_ended": 2}
 
     assert client.post(f"{ADMIN}/users/{user.id}/suspend", headers=headers, json=CONFIRM).status_code == 409
-    assert client.post(f"{ADMIN}/users/{user.id}/reactivate", headers=headers, json={"confirm": True}).status_code == 200
+    assert (
+        client.post(f"{ADMIN}/users/{user.id}/reactivate", headers=headers, json={"confirm": True}).status_code == 200
+    )
     assert client.post("/api/v1/auth/login", json={"email": user.email, "password": PASSWORD}).status_code == 200
-    assert client.post(f"{ADMIN}/users/{user.id}/reactivate", headers=headers, json={"confirm": True}).status_code == 409
+    assert (
+        client.post(f"{ADMIN}/users/{user.id}/reactivate", headers=headers, json={"confirm": True}).status_code == 409
+    )
     assert [e.action for e in events(test_db)] == ["user.suspended", "user.reactivated"]
 
 
 def test_user_suspension_needs_confirmation_and_a_reason(client, test_db, admin):
     _, headers = admin
     user = make_user(test_db, "member@example.com")
-    for body in (None, {"confirm": True}, {"reason": CONFIRM["reason"]}, {"confirm": "yes", "reason": CONFIRM["reason"]}):
+    for body in (
+        None,
+        {"confirm": True},
+        {"reason": CONFIRM["reason"]},
+        {"confirm": "yes", "reason": CONFIRM["reason"]},
+    ):
         assert client.post(f"{ADMIN}/users/{user.id}/suspend", headers=headers, json=body).status_code == 422
     test_db.refresh(user)
     assert user.is_active is True
@@ -296,6 +345,7 @@ def test_there_is_no_api_route_that_grants_roles(client):
 
 # --- audit log and metrics -------------------------------------------------------------------------
 
+
 def test_audit_log_lists_newest_first_with_filters_and_paging(client, test_db, admin):
     actor, headers = admin
     first, second = make_org(test_db, "One"), make_org(test_db, "Two")
@@ -307,7 +357,10 @@ def test_audit_log_lists_newest_first_with_filters_and_paging(client, test_db, a
 
     log = client.get(f"{ADMIN}/audit-events", headers=headers).json()
     assert [(e["action"], e["organization_name"]) for e in log["events"]] == [
-        ("organization.reactivated", "One"), ("organization.suspended", "Two"), ("organization.suspended", "One")]
+        ("organization.reactivated", "One"),
+        ("organization.suspended", "Two"),
+        ("organization.suspended", "One"),
+    ]
     assert log["events"][0]["actor_email"] == actor.email
     assert log["next_before_id"] is None
 
@@ -318,7 +371,9 @@ def test_audit_log_lists_newest_first_with_filters_and_paging(client, test_db, a
 
     only = client.get(f"{ADMIN}/audit-events", headers=headers, params={"organization_id": second.id}).json()["events"]
     assert [e["action"] for e in only] == ["organization.suspended"]
-    by_action = client.get(f"{ADMIN}/audit-events", headers=headers, params={"action": "organization.reactivated"}).json()
+    by_action = client.get(
+        f"{ADMIN}/audit-events", headers=headers, params={"action": "organization.reactivated"}
+    ).json()
     assert len(by_action["events"]) == 1
 
 
@@ -336,14 +391,32 @@ def test_metrics_count_real_rows(client, test_db, admin):
     make_user(test_db, "seeker@example.com", roles=["job_seeker"])
     make_user(test_db, "new@example.com", roles=["job_seeker"], verified=False)
     make_user(test_db, "banned@example.com", active=False)
-    for expires, accepted in ((now + timedelta(hours=1), None), (now - timedelta(hours=1), None), (now + timedelta(hours=1), now)):
-        test_db.add(OrganizationInvitation(
-            organization_id=approved.id, email=f"x{expires.timestamp()}{accepted}@example.com", role="recruiter",
-            token_hash=str(hash((expires, accepted))).ljust(64, "0")[:64], expires_at=expires, accepted_at=accepted))
+    for expires, accepted in (
+        (now + timedelta(hours=1), None),
+        (now - timedelta(hours=1), None),
+        (now + timedelta(hours=1), now),
+    ):
+        test_db.add(
+            OrganizationInvitation(
+                organization_id=approved.id,
+                email=f"x{expires.timestamp()}{accepted}@example.com",
+                role="recruiter",
+                token_hash=str(hash((expires, accepted))).ljust(64, "0")[:64],
+                expires_at=expires,
+                accepted_at=accepted,
+            )
+        )
     test_db.commit()
 
     body = client.get(f"{ADMIN}/metrics", headers=headers).json()
-    assert body["users"] == {"total": 7, "active": 5, "unverified": 1, "suspended": 1, "job_seekers": 2, "platform_admins": 1}
+    assert body["users"] == {
+        "total": 7,
+        "active": 5,
+        "unverified": 1,
+        "suspended": 1,
+        "job_seekers": 2,
+        "platform_admins": 1,
+    }
     assert body["organizations"] == {"pending": 1, "approved": 1, "suspended": 1, "rejected": 0}
     assert body["active_memberships"] == {"company_admin": 1, "recruiter": 1}
     assert body["pending_invitations"] == 1
@@ -351,6 +424,7 @@ def test_metrics_count_real_rows(client, test_db, admin):
 
 
 # --- provisioning (scripts only) --------------------------------------------------------------------
+
 
 @pytest.fixture
 def factory(test_db):
@@ -371,16 +445,23 @@ def test_grant_is_audited(test_db, factory, capsys):
     assert test_db.query(UserRole).filter_by(user_id=user.id, role="platform_admin").count() == 1
     [event] = events(test_db)
     assert (event.action, event.actor_user_id, event.subject_user_id) == ("platform_admin.granted", None, user.id)
-    assert event.details == {"reason": "On-call operations, ticket OPS-1", "operator": "Test Operator", "via": "provisioning_script"}
+    assert event.details == {
+        "reason": "On-call operations, ticket OPS-1",
+        "operator": "Test Operator",
+        "via": "provisioning_script",
+    }
     assert "Platform administrators now: 1" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("kwargs, message", [
-    ({}, "No account exists"),
-    ({"active": False}, "suspended or inactive"),
-    ({"verified": False}, "must be verified"),
-    ({"roles": ["platform_admin"]}, "already a platform administrator"),
-])
+@pytest.mark.parametrize(
+    "kwargs, message",
+    [
+        ({}, "No account exists"),
+        ({"active": False}, "suspended or inactive"),
+        ({"verified": False}, "must be verified"),
+        ({"roles": ["platform_admin"]}, "already a platform administrator"),
+    ],
+)
 def test_grant_refusals_change_nothing(test_db, factory, capsys, kwargs, message):
     if kwargs:
         make_user(test_db, "lead@example.com", **kwargs)
@@ -391,11 +472,14 @@ def test_grant_refusals_change_nothing(test_db, factory, capsys, kwargs, message
     assert events(test_db) == []
 
 
-@pytest.mark.parametrize("args", [
-    ["--reason", "short", "--operator", "Test Operator"],
-    ["--reason", "On-call operations, ticket OPS-1", "--operator", "X"],
-    ["--reason", "On-call\x1b[2J operations", "--operator", "Test Operator"],
-])
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["--reason", "short", "--operator", "Test Operator"],
+        ["--reason", "On-call operations, ticket OPS-1", "--operator", "X"],
+        ["--reason", "On-call\x1b[2J operations", "--operator", "Test Operator"],
+    ],
+)
 def test_grant_needs_a_real_reason_and_operator(test_db, factory, args):
     make_user(test_db, "lead@example.com")
     assert run(factory, provisioning.grant, "lead@example.com", *args) == 1

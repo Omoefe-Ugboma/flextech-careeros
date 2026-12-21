@@ -115,12 +115,12 @@ def family_of(db, raw) -> RefreshTokenFamily:
 def snapshot(db):
     """Every token's (id, state, is_revoked) and every family's revocation."""
     tokens = db.execute(
-        select(RefreshToken.id, RefreshToken.state, RefreshToken.is_revoked)
-        .order_by(RefreshToken.id)
+        select(RefreshToken.id, RefreshToken.state, RefreshToken.is_revoked).order_by(RefreshToken.id)
     ).all()
     families = db.execute(
-        select(RefreshTokenFamily.id, RefreshTokenFamily.revoked_at, RefreshTokenFamily.revoked_reason)
-        .order_by(RefreshTokenFamily.id)
+        select(RefreshTokenFamily.id, RefreshTokenFamily.revoked_at, RefreshTokenFamily.revoked_reason).order_by(
+            RefreshTokenFamily.id
+        )
     ).all()
     return [tuple(t) for t in tokens], [tuple(f) for f in families]
 
@@ -128,9 +128,9 @@ def snapshot(db):
 def assert_invariant(db) -> None:
     """is_revoked is false iff the token is active or pending in a live family."""
     rows = db.execute(
-        select(RefreshToken.family_id, RefreshToken.state, RefreshToken.is_revoked,
-               RefreshTokenFamily.revoked_at)
-        .join(RefreshTokenFamily, RefreshToken.family_id == RefreshTokenFamily.id)
+        select(RefreshToken.family_id, RefreshToken.state, RefreshToken.is_revoked, RefreshTokenFamily.revoked_at).join(
+            RefreshTokenFamily, RefreshToken.family_id == RefreshTokenFamily.id
+        )
     ).all()
     active = {}
     for family_id, state, is_revoked, family_revoked_at in rows:
@@ -273,7 +273,7 @@ def test_lost_response_within_window_then_stale_parent_revokes(test_db, clock):
     user = make_user(test_db)
     parent = sign_in(test_db, user)
 
-    first = refresh_session(test_db, parent).new_refresh_token   # "lost"
+    first = refresh_session(test_db, parent).new_refresh_token  # "lost"
     clock.advance(60)
     second = refresh_session(test_db, parent).new_refresh_token  # retry within W
     assert second not in (None, first)
@@ -333,9 +333,7 @@ def test_idle_expiry_refuses_without_revoking(test_db, clock):
 def test_absolute_expiry_refuses(test_db, clock):
     user = make_user(test_db)
     raw = sign_in(test_db, user)
-    test_db.execute(
-        update(RefreshTokenFamily).values(absolute_expires_at=clock.now - timedelta(seconds=1))
-    )
+    test_db.execute(update(RefreshTokenFamily).values(absolute_expires_at=clock.now - timedelta(seconds=1)))
     test_db.commit()
 
     assert reject_reason(test_db, raw) == "family_ended"
@@ -717,17 +715,28 @@ def test_password_reset_across_families_is_all_or_nothing(test_db, clock, monkey
     assert snapshot(test_db) == before
     test_db.refresh(user)
     assert verify_password(PASSWORD, user.hashed_password)
-    assert test_db.scalar(
-        select(func.count()).select_from(PasswordResetToken).where(PasswordResetToken.used_at.is_not(None))
-    ) == 0
+    assert (
+        test_db.scalar(
+            select(func.count()).select_from(PasswordResetToken).where(PasswordResetToken.used_at.is_not(None))
+        )
+        == 0
+    )
     assert other_reset  # untouched, still unused (counted above)
 
     reset_user_password(test_db, reset, "NewStrongPassword456")
     assert all(family_of(test_db, raw).revoked_reason == "password_reset" for raw in sessions)
 
 
-HELPERS = {"_confirm", "_revoke", "_revoke_family_rows", "_issue_child", "_insert_token",
-           "_create_family", "revoke_user_sessions", "_decide"}
+HELPERS = {
+    "_confirm",
+    "_revoke",
+    "_revoke_family_rows",
+    "_issue_child",
+    "_insert_token",
+    "_create_family",
+    "revoke_user_sessions",
+    "_decide",
+}
 
 
 def test_helpers_never_commit_and_operations_commit_once(test_db, clock, monkeypatch):

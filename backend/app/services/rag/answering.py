@@ -89,12 +89,15 @@ def _generate(question: str, sources: list[dict]) -> GroundedAnswerOutput:
 
 def _provider_error(exc: Exception, **context) -> AppError:
     reason = log_ai_failure(logger, "document_question", exc, **context)
-    code, message = AI_FAILURES.get(reason, (status.HTTP_502_BAD_GATEWAY, "AI could not answer this question. Please try again."))
+    code, message = AI_FAILURES.get(
+        reason, (status.HTTP_502_BAD_GATEWAY, "AI could not answer this question. Please try again.")
+    )
     return AppError(message, status_code=code, code=reason)
 
 
-def ask(db: Session, candidate: Candidate, cv: CVDocument, question: str, *, user_id: int,
-        job: JobDescription | None = None) -> AskResponse:
+def ask(
+    db: Session, candidate: Candidate, cv: CVDocument, question: str, *, user_id: int, job: JobDescription | None = None
+) -> AskResponse:
     question = _clip(question, settings.RAG_MAX_QUESTION_CHARS)
     if len(question) < 3:
         raise HTTPException(status_code=422, detail="Ask a question of at least 3 characters.")
@@ -145,9 +148,14 @@ def ask(db: Session, candidate: Candidate, cv: CVDocument, question: str, *, use
         answer=answer,
         grounded=True,
         sources=[
-            Source(id=sid, kind=sources[sid].source_type, label=label_for(sources[sid].item_ref),
-                   reference=sources[sid].item_ref, text=sources[sid].content,
-                   similarity=round(sources[sid].similarity, 3))
+            Source(
+                id=sid,
+                kind=sources[sid].source_type,
+                label=label_for(sources[sid].item_ref),
+                reference=sources[sid].item_ref,
+                text=sources[sid].content,
+                similarity=round(sources[sid].similarity, 3),
+            )
             for sid in cited
         ],
     )

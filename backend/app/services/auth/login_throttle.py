@@ -124,7 +124,9 @@ def account_locked(db: Session, key: str, now: datetime | None = None) -> bool:
     if last_success is not None:
         since = max(since, _as_utc(last_success))
     failures = db.scalar(
-        select(func.count()).select_from(LoginAttempt).where(
+        select(func.count())
+        .select_from(LoginAttempt)
+        .where(
             LoginAttempt.account_key == key,
             LoginAttempt.outcome == "failure",
             LoginAttempt.created_at > since,

@@ -73,6 +73,7 @@ JOB_V2 = "Version two: Go developer wanted for platform work."
 # Safety and schema
 # ---------------------------------------------------------------------
 
+
 def assert_safe_test_database(url: str) -> str:
     target = make_url(url)
     development = make_url(settings.DATABASE_URL)
@@ -244,9 +245,7 @@ def uploaded_document(pg, tmp_path):
     user_id, _ = make_user(pg, "candidate@example.com")
 
     with pg() as db:
-        candidate = Candidate(
-            user_id=user_id, full_name="Test Candidate", email="candidate@example.com"
-        )
+        candidate = Candidate(user_id=user_id, full_name="Test Candidate", email="candidate@example.com")
         db.add(candidate)
         db.flush()
         document = CVDocument(
@@ -264,14 +263,13 @@ def uploaded_document(pg, tmp_path):
 
 
 def extraction_for(description):
-    return JobDescriptionExtraction(
-        required_skills=["Python" if "Python" in description else "Go"]
-    )
+    return JobDescriptionExtraction(required_skills=["Python" if "Python" in description else "Go"])
 
 
 # ---------------------------------------------------------------------
 # Migration
 # ---------------------------------------------------------------------
+
 
 def test_migration_downgrade_and_upgrade(pg_engine):
     for table in ("cv_documents", "job_descriptions"):
@@ -290,15 +288,14 @@ def test_migration_downgrade_and_upgrade(pg_engine):
 
 def test_migrated_schema_matches_the_models(pg_engine):
     with pg_engine.connect() as connection:
-        context = MigrationContext.configure(
-            connection, opts={"compare_type": True}
-        )
+        context = MigrationContext.configure(connection, opts={"compare_type": True})
         assert compare_metadata(context, Base.metadata) == []
 
 
 # ---------------------------------------------------------------------
 # Claims under real concurrency (one session per thread)
 # ---------------------------------------------------------------------
+
 
 def test_concurrent_claims_have_exactly_one_winner(pg, uploaded_document):
     for _ in range(20):
@@ -312,11 +309,7 @@ def test_concurrent_claims_have_exactly_one_winner(pg, uploaded_document):
         def contender():
             with pg() as db:  # separate session and connection
                 barrier.wait()
-                results.append(
-                    claims.claim(
-                        db, CVDocument, uploaded_document, expected_status="uploaded"
-                    )
-                )
+                results.append(claims.claim(db, CVDocument, uploaded_document, expected_status="uploaded"))
 
         threads = [threading.Thread(target=contender) for _ in range(2)]
         for thread in threads:
@@ -363,9 +356,8 @@ def test_concurrent_processing_calls_ai_once(pg, uploaded_document, monkeypatch)
 # Locks and connections during the AI call
 # ---------------------------------------------------------------------
 
-def test_job_edit_holds_no_lock_or_connection_during_ai(
-    pg, pg_engine, company, monkeypatch
-):
+
+def test_job_edit_holds_no_lock_or_connection_during_ai(pg, pg_engine, company, monkeypatch):
     organization_id, headers = company
     monkeypatch.setattr(job_processing, "extract_job_requirements", extraction_for)
 
@@ -386,9 +378,7 @@ def test_job_edit_holds_no_lock_or_connection_during_ai(
             # NOWAIT raises at once if anyone still holds the lock.
             with pg() as other:
                 other.execute(
-                    select(JobDescription.id)
-                    .where(JobDescription.id == job_id)
-                    .with_for_update(nowait=True)
+                    select(JobDescription.id).where(JobDescription.id == job_id).with_for_update(nowait=True)
                 ).one()
                 seen["locked_by_other_session"] = True
                 other.rollback()
@@ -410,15 +400,11 @@ def test_job_edit_holds_no_lock_or_connection_during_ai(
     assert seen["locked_by_other_session"] is True
 
 
-def test_cv_upload_holds_no_connection_during_ai(
-    pg, pg_engine, pg_client, monkeypatch, tmp_path
-):
+def test_cv_upload_holds_no_connection_during_ai(pg, pg_engine, pg_client, monkeypatch, tmp_path):
     user_id, headers = make_user(pg, "uploader@example.com")
 
     with pg() as db:
-        candidate = Candidate(
-            user_id=user_id, full_name="Test Candidate", email="uploader@example.com"
-        )
+        candidate = Candidate(user_id=user_id, full_name="Test Candidate", email="uploader@example.com")
         db.add(candidate)
         db.commit()
         candidate_id = candidate.id
@@ -462,9 +448,8 @@ def test_cv_upload_holds_no_connection_during_ai(
 # Two real concurrent edits: the newer description wins
 # ---------------------------------------------------------------------
 
-def test_concurrent_edits_newer_description_wins(
-    pg, company, monkeypatch, log_capture
-):
+
+def test_concurrent_edits_newer_description_wins(pg, company, monkeypatch, log_capture):
     organization_id, headers = company
     monkeypatch.setattr(job_processing, "extract_job_requirements", extraction_for)
 

@@ -1,4 +1,3 @@
-
 import re
 
 
@@ -68,9 +67,7 @@ def extract_academic_field(
 
     patterns = [
         r"\bdegree\s+in\s+([a-z][a-z\s&/-]*?)(?=\s+(?:or|and|with|plus)\b|[,;.]|$)",
-
         r"\b(?:b\.?\s*sc\.?|b\.?\s*a\.?|m\.?\s*sc\.?|m\.?\s*a\.?|ph\.?\s*d\.?)\s+in\s+([a-z][a-z\s&/-]*?)(?=\s+(?:or|and|with|plus)\b|[,;.]|$)",
-
         r"\bdiploma\s+in\s+([a-z][a-z\s&/-]*?)(?=\s+(?:or|and|with|plus)\b|[,;.]|$)",
     ]
 

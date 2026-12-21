@@ -51,9 +51,7 @@ CONTENDERS = 6
 
 def abandon(pg, application_id, *, count=2, token=None, expired=True):
     token = token or new_token()
-    started = utc_now() - timedelta(
-        seconds=settings.PROCESSING_RECOVERY_TIMEOUT_SECONDS + 60 if expired else 0
-    )
+    started = utc_now() - timedelta(seconds=settings.PROCESSING_RECOVERY_TIMEOUT_SECONDS + 60 if expired else 0)
     with pg() as db:
         db.execute(
             update(JobApplication)
@@ -77,12 +75,14 @@ def stored(pg, application_id):
 
 def interrupted_events(pg, application_id):
     with pg() as db:
-        return list(db.scalars(
-            select(JobApplicationEvent).where(
-                JobApplicationEvent.application_id == application_id,
-                JobApplicationEvent.event_type == "generation_interrupted",
+        return list(
+            db.scalars(
+                select(JobApplicationEvent).where(
+                    JobApplicationEvent.application_id == application_id,
+                    JobApplicationEvent.event_type == "generation_interrupted",
+                )
             )
-        ))
+        )
 
 
 def run_together(*targets):
@@ -111,10 +111,13 @@ def finalise_with(pg, application_id, token, reason="save_failed"):
     def call():
         with pg() as db:
             return generation.finalize_interrupted(
-                db, application_id, reason=reason,
+                db,
+                application_id,
+                reason=reason,
                 guard=[JobApplication.processing_token == token],
                 actor_user_id=None,
             )
+
     return call
 
 
@@ -174,8 +177,12 @@ def test_completion_and_finalisation_race_has_one_coherent_winner(pg, pg_client,
     def save():
         with pg() as db:
             return generation._save_success(
-                db, application_id, token, content,
-                actor_user_id=_requester(pg, application_id), generation_number=1,
+                db,
+                application_id,
+                token,
+                content,
+                actor_user_id=_requester(pg, application_id),
+                generation_number=1,
             )
 
     saved, finalised = run_together(save, finalise_with(pg, application_id, token))
@@ -196,6 +203,7 @@ def test_completion_and_finalisation_race_has_one_coherent_winner(pg, pg_client,
 def _requester(pg, application_id):
     with pg() as db:
         from app.models import Candidate
+
         return db.scalar(
             select(Candidate.user_id)
             .join(JobApplication, JobApplication.candidate_id == Candidate.id)
@@ -216,8 +224,10 @@ def test_late_original_worker_cannot_overwrite_an_interruption(pg, pg_client, pg
             db.execute(
                 update(JobApplication)
                 .where(JobApplication.id == application_id)
-                .values(processing_started_at=utc_now() - timedelta(
-                    seconds=settings.PROCESSING_RECOVERY_TIMEOUT_SECONDS + 60))
+                .values(
+                    processing_started_at=utc_now()
+                    - timedelta(seconds=settings.PROCESSING_RECOVERY_TIMEOUT_SECONDS + 60)
+                )
             )
             db.commit()
         assert run_recovery_pass(session_factory=pg).finalized == 1
@@ -225,9 +235,7 @@ def test_late_original_worker_cannot_overwrite_an_interruption(pg, pg_client, pg
     pg_ai.hook = recovery_during_ai_call
 
     with TestClient(app) as client:
-        response = client.post(
-            f"{ENDPOINT}/{application_id}/generate", headers=headers, json={"content_version": 0}
-        )
+        response = client.post(f"{ENDPOINT}/{application_id}/generate", headers=headers, json={"content_version": 0})
 
     assert response.status_code == 200
     assert response.json()["processing_status"] == "generation_interrupted"

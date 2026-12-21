@@ -1,4 +1,3 @@
-
 from app.models import Candidate, CVDocument, JobDescription
 from app.models.user import User
 
@@ -46,18 +45,13 @@ def create_matching_data(db, user_id):
         job_title="Python Backend Developer",
         company_name="Test Company",
         location="Mauritius",
-        original_description=(
-            "We require a Python developer with FastAPI "
-            "and PostgreSQL experience."
-        ),
-    processing_status="processed",
-    visibility_status="published",
-    extracted_data={
+        original_description=("We require a Python developer with FastAPI and PostgreSQL experience."),
+        processing_status="processed",
+        visibility_status="published",
+        extracted_data={
             "required_skills": ["Python", "FastAPI", "PostgreSQL"],
             "preferred_skills": ["React"],
-            "qualifications": [
-                "Bachelor's degree in Computer Science"
-            ],
+            "qualifications": ["Bachelor's degree in Computer Science"],
         },
     )
 
@@ -210,6 +204,4 @@ def test_matching_endpoint_rejects_draft_job(
     )
 
     assert response.status_code == 409
-    assert response.json()["detail"] == (
-        "Only published job descriptions can be matched."
-    )
+    assert response.json()["detail"] == ("Only published job descriptions can be matched.")

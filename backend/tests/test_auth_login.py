@@ -1,4 +1,3 @@
-
 import pytest
 
 from app.models.user import User
@@ -93,6 +92,7 @@ def test_login_rejects_inactive_account(test_db):
 
     with pytest.raises(InactiveAccountError):
         authenticate_user(test_db, login_data)
+
 
 def test_login_rejects_unverified_email(test_db):
     create_user(

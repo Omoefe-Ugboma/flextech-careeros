@@ -81,23 +81,25 @@ def row(db, application_id):
 
 def events(db, application_id, event_type):
     db.expire_all()
-    found = db.execute(
-        select(JobApplicationEvent)
-        .where(
-            JobApplicationEvent.application_id == application_id,
-            JobApplicationEvent.event_type == event_type,
+    found = (
+        db.execute(
+            select(JobApplicationEvent)
+            .where(
+                JobApplicationEvent.application_id == application_id,
+                JobApplicationEvent.event_type == event_type,
+            )
+            .order_by(JobApplicationEvent.id)
         )
-        .order_by(JobApplicationEvent.id)
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     db.commit()
     return found
 
 
 def test_stage_definition():
     stage = APPLICATION_PENDING
-    assert (stage.final_status, stage.operation) == (
-        "generation_interrupted", "application_generation"
-    )
+    assert (stage.final_status, stage.operation) == ("generation_interrupted", "application_generation")
     # Nothing to resume: the stage is finalised, never re-run.
     assert stage.resume is None
     assert stage.inputs == ()
@@ -209,13 +211,19 @@ def test_request_path_and_recovery_refund_once(test_db, generated, fake_ai):
 
     with other_session(test_db) as s:
         assert generation.finalize_interrupted(
-            s, application_id, reason="save_failed",
-            guard=[JobApplication.processing_token == token], actor_user_id=user.id,
+            s,
+            application_id,
+            reason="save_failed",
+            guard=[JobApplication.processing_token == token],
+            actor_user_id=user.id,
         )
     with other_session(test_db) as s:
         assert not generation.finalize_interrupted(
-            s, application_id, reason="save_failed",
-            guard=[JobApplication.processing_token == token], actor_user_id=user.id,
+            s,
+            application_id,
+            reason="save_failed",
+            guard=[JobApplication.processing_token == token],
+            actor_user_id=user.id,
         )
     assert run_pass(test_db).scanned == 0
 
@@ -233,8 +241,11 @@ def test_a_changed_count_is_not_finalised(test_db, generated, fake_ai):
 
     with other_session(test_db) as s:
         assert not generation.finalize_interrupted(
-            s, application_id, reason="abandoned",
-            guard=[JobApplication.processing_token == "not-the-owner"], actor_user_id=user.id,
+            s,
+            application_id,
+            reason="abandoned",
+            guard=[JobApplication.processing_token == "not-the-owner"],
+            actor_user_id=user.id,
         )
 
     stored = row(test_db, application_id)
@@ -251,8 +262,14 @@ def test_fresh_claims_and_finished_applications_are_not_touched(test_db, generat
         assert find_abandoned(s, APPLICATION_PENDING, ago(TIMEOUT), 10) == []
 
     for status in ("not_started", "generated", "generation_failed", "generation_interrupted"):
-        set_columns(test_db, JobApplication, application_id, processing_status=status,
-                    processing_token=None, processing_started_at=ago(TIMEOUT + 60))
+        set_columns(
+            test_db,
+            JobApplication,
+            application_id,
+            processing_status=status,
+            processing_token=None,
+            processing_started_at=ago(TIMEOUT + 60),
+        )
         assert run_pass(test_db).scanned == 0
 
     assert fake_ai.calls == []
@@ -270,11 +287,17 @@ def test_old_owner_result_after_interruption_is_discarded(test_db, generated, fa
 
     # The slow original request finishes late with the old token.
     from app.schemas.application_generation import ApplicationGenerationOutput
+
     fake_ai.output = ApplicationGenerationOutput(cover_letter="Stale letter.", fit_points=[])
     with other_session(test_db) as s:
         generation.run_application_generation(
-            s, application_id, old_token, interrupted.cv_snapshot, interrupted.job_snapshot,
-            actor_user_id=user.id, generation_number=2,
+            s,
+            application_id,
+            old_token,
+            interrupted.cv_snapshot,
+            interrupted.job_snapshot,
+            actor_user_id=user.id,
+            generation_number=2,
         )
 
     stored = row(test_db, application_id)

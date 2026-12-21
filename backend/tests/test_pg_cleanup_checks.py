@@ -112,6 +112,7 @@ def assert_refused_before_anything_destructive(data, *expected):
 
 # --- control: a clean inventory is accepted ---------------------------------
 
+
 def test_clean_inventory_is_accepted_and_rebuilt_in_order():
     connection, upgrades, error = run(inventory())
 
@@ -147,6 +148,7 @@ def test_temporary_schemas_and_global_default_privileges_are_allowed():
 
 # --- AC-35: extensions -------------------------------------------------------
 
+
 def test_refuses_an_extension_installed_in_public():
     data = inventory(extensions=[("plpgsql", "1.0", "pg_catalog"), ("vector", "1.0.0", "public")])
     assert_refused_before_anything_destructive(data, "extension 'vector' is installed in schema public")
@@ -164,6 +166,7 @@ def test_refuses_when_plpgsql_is_missing():
 
 # --- AC-39: default privileges tied to public --------------------------------
 
+
 def test_refuses_default_privileges_tied_to_public():
     data = inventory(default_privileges=[("careeros_rebuild", "public", "r", "{app=r/careeros_rebuild}")])
     message = assert_refused_before_anything_destructive(
@@ -174,6 +177,7 @@ def test_refuses_default_privileges_tied_to_public():
 
 # --- AC-40: unexpected schemas -----------------------------------------------
 
+
 @pytest.mark.parametrize("schema", ["reporting", "original_shape", "pg_temp", "temp_3"])
 def test_refuses_an_unexpected_schema(schema):
     data = inventory(schemas=CLEAN["schemas"] + [(schema,)])
@@ -182,13 +186,14 @@ def test_refuses_an_unexpected_schema(schema):
 
 # --- AC-41: external dependencies --------------------------------------------
 
+
 @pytest.mark.parametrize(
     "dependency",
     [
-        ("view", "pg_temp_3.saved_users", "n"),                                        # temporary view
-        ("table constraint", "users_fk on reporting.audit_copy", "n"),                 # foreign key from elsewhere
-        ("publication relation", "public.users in publication audit_feed", "a"),       # publication
-        ("cast", "(public.some_type AS text)", "n"),                                   # unrecognised kind
+        ("view", "pg_temp_3.saved_users", "n"),  # temporary view
+        ("table constraint", "users_fk on reporting.audit_copy", "n"),  # foreign key from elsewhere
+        ("publication relation", "public.users in publication audit_feed", "a"),  # publication
+        ("cast", "(public.some_type AS text)", "n"),  # unrecognised kind
     ],
 )
 def test_refuses_an_object_outside_public_that_depends_on_it(dependency):
@@ -205,8 +210,13 @@ def test_every_reason_is_reported_together():
         external_dependencies=[("view", "reporting.v", "n")],
     )
     message = assert_refused_before_anything_destructive(data)
-    for fragment in ("installed in schema public", "plpgsql", "tied to schema public",
-                     "unexpected schema 'reporting'", "view 'reporting.v'"):
+    for fragment in (
+        "installed in schema public",
+        "plpgsql",
+        "tied to schema public",
+        "unexpected schema 'reporting'",
+        "view 'reporting.v'",
+    ):
         assert fragment in message
 
 
@@ -216,6 +226,7 @@ def test_refuses_the_wrong_database_before_anything_destructive():
 
 
 # --- AC-33: verification after the rebuild ------------------------------------
+
 
 def test_a_rebuild_that_loses_an_extension_fails_verification():
     class LosesPlpgsql(RecordingConnection):
@@ -227,8 +238,11 @@ def test_a_rebuild_that_loses_an_extension_fails_verification():
     connection = LosesPlpgsql(inventory())
     with pytest.raises(pg_cleanup.CleanupVerificationFailed, match="installed extensions changed"):
         pg_cleanup.rebuild_public(
-            connection, expected_database=DATABASE, baseline=baseline(),
-            upgrade=lambda c: None, head="head",
+            connection,
+            expected_database=DATABASE,
+            baseline=baseline(),
+            upgrade=lambda c: None,
+            head="head",
         )
 
 
@@ -243,24 +257,30 @@ def test_a_rebuild_without_the_guard_objects_fails_verification():
 
     with pytest.raises(pg_cleanup.CleanupVerificationFailed, match="guard functions missing"):
         pg_cleanup.rebuild_public(
-            NoGuards(inventory()), expected_database=DATABASE, baseline=baseline(),
-            upgrade=lambda c: None, head="head",
+            NoGuards(inventory()),
+            expected_database=DATABASE,
+            baseline=baseline(),
+            upgrade=lambda c: None,
+            head="head",
         )
 
 
 # --- restoring the owner and privileges of public ------------------------------
 
+
 def test_restore_statements_for_default_privileges():
-    assert pg_cleanup.restore_statements(baseline()) == [
-        'ALTER SCHEMA public OWNER TO "careeros_rebuild"'
-    ]
+    assert pg_cleanup.restore_statements(baseline()) == ['ALTER SCHEMA public OWNER TO "careeros_rebuild"']
 
 
 def test_restore_statements_for_explicit_privileges_quote_role_names():
-    explicit = pg_cleanup.read_inventory(RecordingConnection(inventory(
-        public_schema=[('owner"x', '{owner"x=UC/owner"x,=U/owner"x}')],
-        public_acl=[("PUBLIC", "USAGE", False), ('owner"x', "CREATE", False), ('owner"x', "USAGE", True)],
-    )))
+    explicit = pg_cleanup.read_inventory(
+        RecordingConnection(
+            inventory(
+                public_schema=[('owner"x', '{owner"x=UC/owner"x,=U/owner"x}')],
+                public_acl=[("PUBLIC", "USAGE", False), ('owner"x', "CREATE", False), ('owner"x', "USAGE", True)],
+            )
+        )
+    )
     assert pg_cleanup.restore_statements(explicit) == [
         'ALTER SCHEMA public OWNER TO "owner""x"',
         "REVOKE ALL ON SCHEMA public FROM PUBLIC",

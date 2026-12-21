@@ -165,8 +165,15 @@ def organization_insights(
         .order_by(AuditEvent.id.desc())
         .limit(ACTIVITY_LIMIT)
     ):
-        activity.append(ActivityItem(kind="team", label=AUDIT_LABELS[event.action], actor=name_of(event.actor_user_id),
-                                     candidate_name=None, occurred_at=event.created_at))
+        activity.append(
+            ActivityItem(
+                kind="team",
+                label=AUDIT_LABELS[event.action],
+                actor=name_of(event.actor_user_id),
+                candidate_name=None,
+                occurred_at=event.created_at,
+            )
+        )
     for event in db.scalars(
         select(CandidateAccessAuditEvent)
         .where(CandidateAccessAuditEvent.organization_id_snapshot == organization_id)
@@ -178,13 +185,15 @@ def organization_insights(
             candidate = db.get(Candidate, event.candidate_id_snapshot)
             candidate_name = candidate.full_name if candidate else None
         is_candidate_action = event.event_type in {"granted", "rejected", "revoked"}
-        activity.append(ActivityItem(
-            kind="candidate_access",
-            label=ACCESS_LABELS.get(event.event_type, event.event_type),
-            actor=None if is_candidate_action else name_of(event.actor_user_id_snapshot),
-            candidate_name=candidate_name,
-            occurred_at=event.occurred_at,
-        ))
+        activity.append(
+            ActivityItem(
+                kind="candidate_access",
+                label=ACCESS_LABELS.get(event.event_type, event.event_type),
+                actor=None if is_candidate_action else name_of(event.actor_user_id_snapshot),
+                candidate_name=candidate_name,
+                occurred_at=event.occurred_at,
+            )
+        )
 
     def when(item):
         # SQLite returns naive UTC values; PostgreSQL aware ones.

@@ -1,4 +1,3 @@
-
 from datetime import datetime
 from typing import Literal
 
@@ -25,6 +24,7 @@ class CandidateAccessRequestRead(BaseModel):
     revoked_at: datetime | None
 
     model_config = ConfigDict(from_attributes=True)
+
 
 class CandidateAccessDecision(BaseModel):
     decision: Literal[
@@ -65,8 +65,7 @@ class CandidateAccessRequestSent(BaseModel):
 
     status: Literal["sent"] = "sent"
     message: str = (
-        "If a CareerOS candidate uses this address, they have been asked to "
-        "share their profile with your organisation."
+        "If a CareerOS candidate uses this address, they have been asked to share their profile with your organisation."
     )
 
 

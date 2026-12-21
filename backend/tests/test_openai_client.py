@@ -23,8 +23,7 @@ from app.services.job_description.ai_extractor import extract_job_requirements
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 
 JOB_TEXT = (
-    "We are hiring a Python developer to build FastAPI services. "
-    "Required skills: Python, FastAPI and PostgreSQL."
+    "We are hiring a Python developer to build FastAPI services. Required skills: Python, FastAPI and PostgreSQL."
 )
 
 
@@ -90,11 +89,7 @@ print("OPENAI_CLIENTS_CREATED=%d" % len(created))
 
 
 def run_startup_script():
-    env = {
-        key: value
-        for key, value in os.environ.items()
-        if not key.startswith("OPENAI_")
-    }
+    env = {key: value for key, value in os.environ.items() if not key.startswith("OPENAI_")}
 
     # Real environment variables take priority over backend/.env, so
     # this guarantees the key is blank whatever .env contains. The
@@ -133,6 +128,7 @@ def test_openai_client_is_not_created_during_import():
 # ---------------------------------------------------------------------
 # Missing key: clear configuration error at the point of use.
 # ---------------------------------------------------------------------
+
 
 def test_get_openai_client_without_key_raises_configuration_error(
     no_openai_key,
@@ -238,6 +234,7 @@ def test_job_description_api_without_key_keeps_existing_failure_response(
 # ---------------------------------------------------------------------
 # With a mocked client, extraction behaves exactly as before.
 # ---------------------------------------------------------------------
+
 
 def test_cv_extraction_with_mocked_client(monkeypatch):
     expected = CVExtraction(full_name="Jane Doe", skills=["Python"])
