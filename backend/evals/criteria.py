@@ -18,3 +18,15 @@ EXTRACTION_SKILL_F1_MIN = 0.85
 EXTRACTION_IDENTITY_EXACT_MIN = 0.95  # name and email exact match
 EXTRACTION_INVENTED_EMPLOYERS_MAX = 0  # employers not present in the text
 EXTRACTION_P95_LATENCY_SECONDS_MAX = 20.0
+
+# Job-description extraction (live, billable, opt-in; fixed 2026-12-22
+# before any run).
+JD_REQUIRED_SKILL_F1_MIN = 0.85
+JD_PREFERRED_SKILL_F1_MIN = 0.75
+JD_EXPERIENCE_KEPT_MIN = 1.0  # the stated experience wording is preserved
+
+# Pipeline guards (offline, mocked provider; evals/pipeline.py). These are
+# design requirements, not tuned values: an unsupported answer or an
+# invented quote must never be presented as grounded.
+UNSUPPORTED_ANSWERS_SHOWN_MAX = 0
+FABRICATED_EVIDENCE_ACCEPTED_MAX = 0
