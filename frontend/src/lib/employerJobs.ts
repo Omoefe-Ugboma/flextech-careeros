@@ -89,7 +89,38 @@ export async function archiveJob(organizationId: number, jobId: number): Promise
   return response.data;
 }
 
+// Sends only the fields that changed. A changed description makes the
+// server extract requirements again before replying (long timeout).
+// Every edit returns the job to draft: it must be published again.
+export async function updateJob(organizationId: number, job: Job, draft: JobDraft): Promise<Job> {
+  const changes = changedFields(job, draft);
+  const response = await api.patch<Job>(`${JOBS}/${job.id}`, changes, {
+    params: { organization_id: organizationId },
+    timeout: "original_description" in changes ? CREATE_TIMEOUT_MS : REQUEST_TIMEOUT_MS,
+  });
+  return response.data;
+}
+
 // ---- Pure helpers ----
+
+export function draftFromJob(job: Job): JobDraft {
+  return { job_title: job.job_title, location: job.location ?? "", original_description: job.original_description };
+}
+
+/** The PATCH body: only what differs from the saved job (trimmed). */
+export function changedFields(job: Job, draft: JobDraft): Partial<ReturnType<typeof toCreateBody>> {
+  const body = toCreateBody(draft);
+  const changes: Partial<ReturnType<typeof toCreateBody>> = {};
+  if (body.job_title !== job.job_title) changes.job_title = body.job_title;
+  if ((body.location ?? null) !== (job.location ?? null)) changes.location = body.location;
+  if (body.original_description !== job.original_description) changes.original_description = body.original_description;
+  return changes;
+}
+
+/** Archived jobs are closed for good; everything else can be edited. */
+export function canEdit(job: Job): boolean {
+  return job.visibility_status !== "archived";
+}
 
 export function toCreateBody(draft: JobDraft) {
   const location = draft.location.trim();
@@ -158,7 +189,7 @@ export function statusLabel(job: Job): string {
       return "Draft: extracting requirements";
     case "extraction_failed":
     case "failed":
-      return "Draft: requirements could not be extracted. Post it again to retry";
+      return "Draft: requirements could not be extracted";
     default:
       return "Draft";
   }

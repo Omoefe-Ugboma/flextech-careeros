@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import {
   availableActions,
+  canEdit,
+  changedFields,
+  draftFromJob,
   employerErrorMessage,
   isEmployer,
   isJobSeeker,
@@ -136,5 +139,36 @@ describe("employerErrorMessage", () => {
 
   it("warns that a timed-out create may have been saved", () => {
     expect(employerErrorMessage({ kind: "timeout" }, "x")).toContain("may have been saved");
+  });
+});
+
+describe("job editing helpers", () => {
+  it("round-trips a saved job into a draft with no changes", () => {
+    const saved = job({ location: "Leeds" });
+    expect(changedFields(saved, draftFromJob(saved))).toEqual({});
+    expect(changedFields(job(), draftFromJob(job()))).toEqual({});
+  });
+
+  it("sends only changed, trimmed fields", () => {
+    const saved = job({ location: "Leeds" });
+    expect(changedFields(saved, { ...draftFromJob(saved), job_title: "  Senior Data Analyst " })).toEqual({
+      job_title: "Senior Data Analyst",
+    });
+    expect(changedFields(saved, { ...draftFromJob(saved), location: "   " })).toEqual({ location: null });
+    const description = "y".repeat(60);
+    expect(changedFields(saved, { ...draftFromJob(saved), original_description: description })).toEqual({
+      original_description: description,
+    });
+  });
+
+  it("whitespace-only differences in the description are not changes", () => {
+    const saved = job();
+    expect(changedFields(saved, { ...draftFromJob(saved), original_description: `  ${saved.original_description}\n` })).toEqual({});
+  });
+
+  it("archived jobs cannot be edited; drafts and published jobs can", () => {
+    expect(canEdit(job({ visibility_status: "archived" }))).toBe(false);
+    expect(canEdit(job({ visibility_status: "draft" }))).toBe(true);
+    expect(canEdit(job({ visibility_status: "published" }))).toBe(true);
   });
 });
