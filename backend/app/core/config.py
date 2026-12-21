@@ -195,6 +195,15 @@ class Settings(BaseSettings):
     # APP_ENV=test, until the product owner approves the policy.
     ACCOUNT_DELETION_GRACE_DAYS: int = Field(default=30, ge=1, le=365)
     ACCOUNT_PURGE_ENABLED: bool = False
+
+    # Data mode (app/core/release_controls.py). "demo" shows the
+    # synthetic-data banner and requires a synthetic-data acknowledgement
+    # on every CV upload. "live" (real candidate data) is refused outside
+    # APP_ENV=test until the release is approved in code, and always needs
+    # the owner's privacy notice address and version.
+    DATA_MODE: Literal["demo", "live"] = "demo"
+    PRIVACY_NOTICE_URL: str | None = None
+    PRIVACY_NOTICE_VERSION: str | None = Field(default=None, max_length=40)
     PROCESSING_RECOVERY_SHUTDOWN_GRACE_SECONDS: float = Field(default=5.0, ge=0)
 
     # Authentication.
@@ -390,6 +399,20 @@ class Settings(BaseSettings):
                 )
             if not self.COOKIE_SECURE:
                 raise ValueError("COOKIE_SECURE must be true in production.")
+        return self
+
+    @model_validator(mode="after")
+    def check_data_mode(self):
+        from app.core.release_controls import live_mode_problem
+
+        problem = live_mode_problem(
+            data_mode=self.DATA_MODE,
+            app_env=self.APP_ENV,
+            notice_url=self.PRIVACY_NOTICE_URL,
+            notice_version=self.PRIVACY_NOTICE_VERSION,
+        )
+        if problem:
+            raise ValueError(problem)
         return self
 
     @model_validator(mode="after")

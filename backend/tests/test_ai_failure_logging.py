@@ -202,6 +202,7 @@ def cv_upload(client, authenticated_client, monkeypatch, tmp_path):
     def upload():
         return client.post(
             f"/api/v1/candidates/{candidate_id}/cv",
+            data={"data_acknowledgement": "synthetic_data"},
             files={"file": ("cv.pdf", b"%PDF-1.4", "application/pdf")},
             headers={**headers, "X-Request-ID": "trace-cv-upload"},
         )

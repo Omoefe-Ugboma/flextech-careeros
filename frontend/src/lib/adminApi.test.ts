@@ -72,7 +72,7 @@ describe("audit presentation", () => {
       "user.data_exported", "organization.profile_updated", "organization.profile_change_requested",
       "organization.profile_change_withdrawn", "organization.profile_change_reviewed",
       "user.deletion_requested", "user.deletion_cancelled", "user.deletion_completed",
-      "user.sessions_revoked", "user.legal_hold_placed", "user.legal_hold_released", "job.created", "job.updated", "job.published", "job.archived",
+      "user.sessions_revoked", "cv.upload_acknowledged", "user.legal_hold_placed", "user.legal_hold_released", "job.created", "job.updated", "job.published", "job.archived",
     ];
     expect(Object.keys(AUDIT_ACTIONS).sort()).toEqual([...backend].sort());
     expect(auditActionLabel("something.new")).toBe("something.new");

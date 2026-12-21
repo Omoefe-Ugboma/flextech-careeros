@@ -251,6 +251,7 @@ def cv_upload(client, test_db, authenticated_client, monkeypatch, tmp_path):
     def upload():
         return client.post(
             f"/api/v1/candidates/{candidate.id}/cv",
+            data={"data_acknowledgement": "synthetic_data"},
             files={"file": ("synthetic.pdf", b"%PDF-1.4", "application/pdf")},
             headers=headers,
         )

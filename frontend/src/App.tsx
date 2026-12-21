@@ -5,6 +5,7 @@ import AppShell from "./components/layout/AppShell";
 import RoleGate from "./components/layout/RoleGate";
 import { PageSkeleton } from "./components/ui/primitives";
 import { useAuth } from "./context/useAuth";
+import { showDemoBanner, usePublicConfig } from "./lib/publicConfig";
 import { loginPathFor } from "./lib/redirect";
 import { canManageTeam, isEmployerUser } from "./lib/roles";
 import DashboardPage from "./pages/DashboardPage";
@@ -68,17 +69,30 @@ function ProtectedLayout() {
   );
 }
 
-// Shown on every page of a demo build (VITE_DEMO_MODE=true, set in the
-// Dockerfile): P-0 allows synthetic data only until it is signed off.
+// The synthetic-data banner (Phase 3 release controls). Shown unless the
+// BACKEND reports data_mode === "live" (GET /api/v1/config): while that is
+// loading, if it fails, and whenever the build sets VITE_DEMO_MODE=true.
+// In live mode the owner's privacy notice is linked instead.
 function DemoBanner() {
-  if (import.meta.env.VITE_DEMO_MODE !== "true") {
-    return null;
+  const config = usePublicConfig();
+  if (showDemoBanner(config, import.meta.env.VITE_DEMO_MODE)) {
+    return (
+      <div className="demo-banner" role="note">
+        Demo: synthetic data only. Do not upload a real CV or personal information.
+      </div>
+    );
   }
-  return (
-    <div className="demo-banner" role="note">
-      Demo: synthetic data only. Do not upload a real CV or personal information.
+  // Here data_mode === "live" (showDemoBanner is false only then).
+  const notice = config.status === "loaded" ? config.config.privacy_notice : null;
+  return notice ? (
+    <div className="privacy-banner" role="note">
+      CareerOS processes the personal data you provide as described in our{" "}
+      <a href={notice.url} target="_blank" rel="noreferrer">
+        privacy notice
+      </a>{" "}
+      (version {notice.version}).
     </div>
-  );
+  ) : null;
 }
 
 export default function App() {

@@ -283,6 +283,7 @@ def test_candidate_owner_can_upload_cv(
 
     response = client.post(
         f"/api/v1/candidates/{candidate_id}/cv",
+        data={"data_acknowledgement": "synthetic_data"},
         files={
             "file": (
                 "test_cv.pdf",
@@ -300,6 +301,7 @@ def test_candidate_owner_can_upload_cv(
 def test_unauthenticated_user_cannot_upload_cv(client):
     response = client.post(
         "/api/v1/candidates/1/cv",
+        data={"data_acknowledgement": "synthetic_data"},
         files={
             "file": (
                 "test_cv.pdf",
@@ -333,6 +335,7 @@ def test_user_cannot_upload_cv_to_another_users_candidate(
 
     response = client.post(
         f"/api/v1/candidates/{candidate_id}/cv",
+        data={"data_acknowledgement": "synthetic_data"},
         files={
             "file": (
                 "test_cv.pdf",
@@ -397,6 +400,7 @@ def create_candidate_with_cv(
 
     upload_response = client.post(
         f"/api/v1/candidates/{candidate_id}/cv",
+        data={"data_acknowledgement": "synthetic_data"},
         files={
             "file": (
                 "test_retrieval_cv.pdf",

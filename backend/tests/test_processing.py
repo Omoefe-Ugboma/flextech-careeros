@@ -104,7 +104,7 @@ def upload(client, candidate_headers, monkeypatch, tmp_path):
     url = f"/api/v1/candidates/{candidate_id}/cv"
 
     def do_upload():
-        return client.post(url, files=UPLOAD_FILES, headers=headers)
+        return client.post(url, data={"data_acknowledgement": "synthetic_data"}, files=UPLOAD_FILES, headers=headers)
 
     do_upload.url = url
     do_upload.headers = headers
@@ -204,7 +204,9 @@ async def test_upload_does_not_block_other_requests(upload, monkeypatch):
     async with httpx.AsyncClient(transport=transport, base_url="http://t") as ac:
 
         async def run_upload():
-            events["upload"] = await ac.post(upload.url, files=UPLOAD_FILES, headers=upload.headers)
+            events["upload"] = await ac.post(
+                upload.url, data={"data_acknowledgement": "synthetic_data"}, files=UPLOAD_FILES, headers=upload.headers
+            )
 
         async with anyio.create_task_group() as tg:
             tg.start_soon(run_upload)

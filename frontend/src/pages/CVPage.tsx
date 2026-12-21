@@ -10,6 +10,7 @@ import api from "../lib/api";
 import { deleteCV, downloadCV, errorMessage, getCandidateOrNull, listMyCVs } from "../lib/careerApi";
 import { formatDate } from "../lib/format";
 import { cvRetryStatus, retryCV } from "../lib/extractionRetry";
+import { isLiveMode, usePublicConfig } from "../lib/publicConfig";
 import { useAsync } from "../lib/useAsync";
 import type { CVDocument } from "../types/cv";
 
@@ -82,6 +83,12 @@ export default function CVPage() {
   const [confirmDelete, setConfirmDelete] = useState<CVDocument | null>(null);
   const [deleting, setDeleting] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  // Release controls: the backend's data mode decides what the uploader
+  // must confirm, and the API refuses an upload without it.
+  const dataConfig = usePublicConfig();
+  const live = isLiveMode(dataConfig);
+  const [acknowledged, setAcknowledged] = useState(false);
+  const canUpload = dataConfig.status === "loaded" && acknowledged && !isUploading;
 
   const loadDocuments = state.reload;
   const selected =
@@ -90,6 +97,10 @@ export default function CVPage() {
   async function upload(file: File) {
     if (!candidate) return;
     setError("");
+    if (dataConfig.status !== "loaded") return setError("Upload settings could not be loaded. Refresh the page and try again.");
+    if (!acknowledged) {
+      return setError(live ? "Confirm that you have read the privacy notice before uploading." : "Confirm that this CV contains synthetic data only.");
+    }
     const extension = file.name.substring(file.name.lastIndexOf(".")).toLowerCase();
     if (!ALLOWED_EXTENSIONS.includes(extension)) return setError("Only PDF and DOCX files are supported.");
     if (file.size === 0) return setError("The selected file is empty.");
@@ -97,6 +108,7 @@ export default function CVPage() {
 
     const formData = new FormData();
     formData.append("file", file);
+    formData.append("data_acknowledgement", dataConfig.config.cv_upload_acknowledgement);
     setIsUploading(true);
     try {
       const response = await api.post<CVDocument>(`/api/v1/candidates/${candidate.id}/cv`, formData, {
@@ -124,7 +136,7 @@ export default function CVPage() {
     event.preventDefault();
     setDragging(false);
     const file = event.dataTransfer.files?.[0];
-    if (file && !isUploading) void upload(file);
+    if (file && canUpload) void upload(file);
   }
 
   function handleDocumentApproved(updated: CVDocument) {
@@ -201,7 +213,7 @@ export default function CVPage() {
         title="CV documents"
         description="Upload a CV, review what AI extracted, correct anything that is wrong, then approve and activate it for matching."
         actions={
-          <Button icon="upload" loading={isUploading} onClick={() => inputRef.current?.click()}>
+          <Button icon="upload" loading={isUploading} disabled={!canUpload} onClick={() => inputRef.current?.click()}>
             {isUploading ? "Uploading & extracting…" : "Upload CV"}
           </Button>
         }
@@ -229,10 +241,35 @@ export default function CVPage() {
           <span className="stat-icon"><Icon name={isUploading ? "refresh" : "upload"} size={20} /></span>
           <div style={{ flex: 1 }}>
             <div className="text-strong">{isUploading ? "Uploading and extracting your CV…" : "Drag and drop a CV here, or choose a file"}</div>
-            <div className="text-sm text-muted">PDF or DOCX, up to 5 MB. Text is extracted, then AI structures it for your review. Use synthetic data in demo environments.</div>
+            <div className="text-sm text-muted">PDF or DOCX, up to 5 MB. Text is extracted, then AI structures it for your review.</div>
           </div>
-          <Button variant="secondary" disabled={isUploading} onClick={() => inputRef.current?.click()}>Choose file</Button>
+          <Button variant="secondary" disabled={!canUpload} onClick={() => inputRef.current?.click()}>Choose file</Button>
         </div>
+        {dataConfig.status === "error" ? (
+          <div style={{ padding: "0 22px 16px" }}>
+            <Alert tone="error">Upload settings could not be loaded, so uploads are paused. Refresh the page and try again.</Alert>
+          </div>
+        ) : (
+          <label className="row text-sm" style={{ padding: "0 22px 16px", gap: 8, alignItems: "flex-start" }}>
+            <input
+              type="checkbox"
+              checked={acknowledged}
+              disabled={dataConfig.status !== "loaded"}
+              onChange={(event) => setAcknowledged(event.target.checked)}
+            />
+            <span>
+              {live && dataConfig.status === "loaded" && dataConfig.config.privacy_notice ? (
+                <>
+                  I have read the{" "}
+                  <a href={dataConfig.config.privacy_notice.url} target="_blank" rel="noreferrer">privacy notice</a>{" "}
+                  (version {dataConfig.config.privacy_notice.version}), which explains how my CV is processed.
+                </>
+              ) : (
+                "I confirm this CV contains synthetic test data only: not a real person's CV or personal information."
+              )}
+            </span>
+          </label>
+        )}
       </div>
 
       {error && <div style={{ marginBottom: 16 }}><Alert tone="error">{error}</Alert></div>}

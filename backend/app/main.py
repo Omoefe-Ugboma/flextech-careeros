@@ -19,6 +19,7 @@ from app.core.security_headers import SecurityHeadersMiddleware
 configure_logging(settings.LOG_LEVEL, settings.LOG_FORMAT)
 
 from app.api.candidates import router as candidates_router
+from app.api.public_config import router as public_config_router
 from app.api.job_descriptions import router as job_descriptions_router
 from app.api.candidate_job_matches import (
     router as candidate_job_matches_router,
@@ -108,6 +109,7 @@ app.add_middleware(SecurityHeadersMiddleware, https=settings.COOKIE_SECURE)
 
 # Register existing API routers.
 app.include_router(candidates_router)
+app.include_router(public_config_router)
 app.include_router(job_descriptions_router)
 app.include_router(candidate_job_matches_router)
 app.include_router(auth_router)

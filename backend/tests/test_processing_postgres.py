@@ -435,6 +435,7 @@ def test_cv_upload_holds_no_connection_during_ai(pg, pg_engine, pg_client, monke
     with TestClient(app) as client:
         response = client.post(
             f"/api/v1/candidates/{candidate_id}/cv",
+            data={"data_acknowledgement": "synthetic_data"},
             files={"file": ("synthetic.pdf", b"%PDF-1.4", "application/pdf")},
             headers=headers,
         )

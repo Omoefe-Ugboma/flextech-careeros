@@ -131,7 +131,8 @@ BODIES = {
     ("PATCH", "/api/v1/candidate-access/requests/{access_request_id}/decision"): {"json": {"decision": "rejected"}},
     ("POST", "/api/v1/candidate-access/requests/by-email"): {"json": {"email": "someone@example.com"}},
     ("POST", "/api/v1/candidates/{candidate_id}/cv"): {
-        "files": {"file": ("cv.pdf", b"%PDF-1.4 synthetic", "application/pdf")}
+        "files": {"file": ("cv.pdf", b"%PDF-1.4 synthetic", "application/pdf")},
+        "data": {"data_acknowledgement": "synthetic_data"},
     },
     ("PATCH", "/api/v1/organizations/{organization_id}/profile"): {"json": {"description": "Synthetic profile text."}},
     # A wrong password: the matrix must never actually schedule a deletion.
@@ -168,6 +169,7 @@ MATRIX = [
     route("GET", "/", EVERYONE),
     route("GET", "/health", EVERYONE),
     route("GET", "/health/ready", EVERYONE),
+    route("GET", "/config", EVERYONE),
     *[
         route("POST", "/auth/" + p, EVERYONE)
         for p in (

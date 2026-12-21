@@ -208,6 +208,7 @@ export const AUDIT_ACTIONS: Record<string, string> = {
   "user.deletion_cancelled": "Account deletion cancelled",
   "user.deletion_completed": "Account deleted",
   "user.sessions_revoked": "Signed out of other devices",
+  "cv.upload_acknowledged": "CV upload data acknowledgement",
   "user.legal_hold_placed": "Legal hold placed",
   "user.legal_hold_released": "Legal hold released",
   "job.created": "Job posting created",

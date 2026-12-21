@@ -18,6 +18,8 @@ test("a failed CV extraction shows its reason and succeeds on retry", async ({ p
     "Skills: Kotlin, Terraform, Synthetic Retry Skill",
     `Summary: Synthetic CV for the retry test ${marker}. [[fail-ai:2]]`,
   ]);
+  // Release controls: a demo deployment requires the synthetic-data confirmation.
+  await page.getByRole("checkbox", { name: /synthetic test data only/ }).check();
   await page.locator('input[type="file"]').setInputFiles({ name: `dana-retry-${marker}.pdf`, mimeType: "application/pdf", buffer: pdf });
 
   await expect(page.getByText(/processing did not complete/)).toBeVisible({ timeout: 30_000 });

@@ -6,6 +6,7 @@ from fastapi import (
     APIRouter,
     Depends,
     File,
+    Form,
     HTTPException,
     UploadFile,
     status,
@@ -15,6 +16,8 @@ from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core import release_controls
+from app.core.config import settings
 from app.core.database import get_db
 from app.models import Candidate, CVDocument, DocumentChunk
 from app.schemas.candidate import (
@@ -37,7 +40,7 @@ from app.services.career.profile import (
 )
 from fastapi.responses import FileResponse
 from app.services.cv.processing import run_cv_processing
-from app.services import ai_usage
+from app.services import ai_usage, audit
 from app.services.ai_usage import AIUsageLimitReached
 from app.services.processing.claims import new_claim_values
 
@@ -199,6 +202,7 @@ def update_candidate(
 def upload_candidate_cv(
     candidate_id: int,
     file: UploadFile = File(...),
+    data_acknowledgement: str | None = Form(default=None, max_length=80),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -218,6 +222,19 @@ def upload_candidate_cv(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Candidate not found.",
+        )
+
+    # Release controls (app/core/release_controls.py): checked by the API,
+    # so a direct request cannot skip what the upload page asks for.
+    expected = release_controls.required_acknowledgement(settings.DATA_MODE, settings.PRIVACY_NOTICE_VERSION)
+    if data_acknowledgement != expected:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "Confirm that this CV contains synthetic data only. This environment does not accept real CVs."
+                if settings.DATA_MODE == release_controls.DEMO
+                else "Accept the current privacy notice before uploading a CV."
+            ),
         )
 
     file_details = save_cv_file(file)
@@ -252,6 +269,14 @@ def upload_candidate_cv(
         # reading it would open a new transaction (and hold a database
         # connection) during processing.
         document_id = cv_document.id
+        # Evidence of what the uploader confirmed, in the same transaction.
+        audit.record(
+            db,
+            "cv.upload_acknowledged",
+            actor_user_id=current_user.id,
+            subject_user_id=current_user.id,
+            details={"cv_document_id": document_id, "data_mode": settings.DATA_MODE, "acknowledgement": expected},
+        )
         db.commit()
 
     except Exception:

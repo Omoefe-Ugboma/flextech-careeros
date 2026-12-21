@@ -249,6 +249,7 @@ def test_cv_upload_limit_removes_the_saved_file(
 
     upload = lambda: client.post(  # noqa: E731
         f"/api/v1/candidates/{candidate_id}/cv",
+        data={"data_acknowledgement": "synthetic_data"},
         files={"file": ("cv.pdf", b"synthetic", "application/pdf")},
         headers=headers,
     )

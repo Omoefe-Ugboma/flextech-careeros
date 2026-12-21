@@ -37,6 +37,9 @@ AUDIT_ACTIONS = frozenset(
         "user.deletion_completed",
         # A user ending their own signed-in sessions.
         "user.sessions_revoked",
+        # A CV upload's data acknowledgement (synthetic data, or the
+        # privacy notice version accepted): app/core/release_controls.py.
+        "cv.upload_acknowledged",
         # Legal holds (platform administrators): the purge skips held accounts.
         "user.legal_hold_placed",
         "user.legal_hold_released",
