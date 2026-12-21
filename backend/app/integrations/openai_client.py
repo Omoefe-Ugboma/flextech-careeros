@@ -236,6 +236,13 @@ def get_openai_client() -> OpenAI:
     if not api_key:
         raise AIConfigurationError(MISSING_KEY_MESSAGE)
 
+    if settings.AI_PROVIDER == "fake":
+        # Browser acceptance tests only (settings refuse it outside
+        # APP_ENV=test). Deterministic, offline, never billed.
+        from app.integrations.fake_ai import FakeOpenAI
+
+        return FakeOpenAI()  # type: ignore[return-value]
+
     # The SDK's own retries are disabled: call_with_deadline retries
     # instead, so every retry and wait fits inside one deadline. (The
     # SDK would otherwise honour a server Retry-After of up to 120 s.)

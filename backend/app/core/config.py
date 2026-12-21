@@ -13,6 +13,7 @@ from the ``backend`` directory or from the repository root.
 """
 
 import json
+import os
 import re
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -161,6 +162,14 @@ class Settings(BaseSettings):
     # development-only tools read it (scripts/dev_verification_link.py).
     APP_ENV: Literal["development", "test", "production"] = "production"
 
+    # Test-only switches for the browser acceptance suite (e2e/). Both
+    # are refused unless APP_ENV is "test" (see check_test_only_switches),
+    # so a production or development deployment can never use them.
+    # AI_PROVIDER=fake: deterministic local AI (app/integrations/fake_ai.py).
+    # EMAIL_SINK_DIR: write emails as JSON files there instead of sending.
+    AI_PROVIDER: Literal["openai", "fake"] = "openai"
+    EMAIL_SINK_DIR: str | None = None
+
     # Crash recovery for abandoned processing claims.
     # See app/services/processing/recovery.py.
     PROCESSING_RECOVERY_ENABLED: bool = True
@@ -237,7 +246,9 @@ class Settings(BaseSettings):
     LOG_FORMAT: Literal["json", "text"] = "json"
 
     model_config = SettingsConfigDict(
-        env_file=ENV_FILE,
+        # CAREEROS_IGNORE_ENV_FILE=1 (browser acceptance suite) keeps a
+        # developer's backend/.env, with its real keys, out of the run.
+        env_file=None if os.environ.get("CAREEROS_IGNORE_ENV_FILE") == "1" else ENV_FILE,
         env_file_encoding="utf-8",
         extra="ignore",
     )
@@ -344,6 +355,12 @@ class Settings(BaseSettings):
             raise ValueError("CORS_ORIGINS cannot contain '*'; list each origin explicitly.")
 
         return origins
+
+    @model_validator(mode="after")
+    def check_test_only_switches(self):
+        if self.APP_ENV != "test" and (self.AI_PROVIDER != "openai" or self.EMAIL_SINK_DIR):
+            raise ValueError("AI_PROVIDER=fake and EMAIL_SINK_DIR are allowed only when APP_ENV=test.")
+        return self
 
     @model_validator(mode="after")
     def check_refresh_family_lifetime(self):

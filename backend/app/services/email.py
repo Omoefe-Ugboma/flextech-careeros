@@ -124,11 +124,30 @@ def send_invitation_email(
     )
 
 
+def _write_to_sink(recipient: str, subject: str, html_content: str) -> None:
+    import json
+    import time
+    import uuid
+    from pathlib import Path
+
+    directory = Path(settings.EMAIL_SINK_DIR)
+    directory.mkdir(parents=True, exist_ok=True)
+    message = {"to": recipient, "subject": subject, "html": html_content, "sent_at": time.time()}
+    name = f"{time.time_ns()}-{uuid.uuid4().hex[:8]}.json"
+    (directory / name).write_text(json.dumps(message), encoding="utf-8")
+
+
 def send_email(
     recipient: str,
     subject: str,
     html_content: str,
 ) -> None:
+    if settings.EMAIL_SINK_DIR:
+        # Browser acceptance tests only (settings refuse it outside
+        # APP_ENV=test): the suite reads links from these files.
+        _write_to_sink(recipient, subject, html_content)
+        return
+
     if not settings.RESEND_API_KEY:
         raise EmailNotConfiguredError("Email delivery is not configured.")
 
