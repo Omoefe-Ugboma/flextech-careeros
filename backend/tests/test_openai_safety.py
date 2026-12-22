@@ -550,10 +550,10 @@ BASE = {"JWT_SECRET_KEY": "x" * 40, "DATABASE_URL": "sqlite://"}
 @pytest.mark.parametrize(
     "env, extraction, generation",
     [
-        ({}, "gpt-4.1-mini", "gpt-4.1-mini"),
+        ({}, "gpt-6-luna", "gpt-6-luna"),
         ({"OPENAI_MODEL": "base-1"}, "base-1", "base-1"),
         ({"OPENAI_MODEL": "base-1", "OPENAI_EXTRACTION_MODEL": "ext-2"}, "ext-2", "base-1"),
-        ({"OPENAI_GENERATION_MODEL": " gen-3 "}, "gpt-4.1-mini", "gen-3"),
+        ({"OPENAI_GENERATION_MODEL": " gen-3 "}, "gpt-6-luna", "gen-3"),
     ],
 )
 def test_model_precedence(monkeypatch, env, extraction, generation):

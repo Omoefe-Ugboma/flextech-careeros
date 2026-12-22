@@ -180,6 +180,7 @@ def test_character_limits_still_apply_first(monkeypatch):
 
 def test_input_is_never_cut(monkeypatch):
     monkeypatch.setattr(settings, "OPENAI_MAX_INPUT_TOKENS", 10**6)
+    monkeypatch.setattr(settings, "OPENAI_MAX_CV_CHARS", 60_000)
     responses = FakeResponses(default=ok_response(cv_output()))
     install(monkeypatch, responses)
     text = "y" * 59_000

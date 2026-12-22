@@ -94,17 +94,17 @@ class Settings(BaseSettings):
     # AI. Optional so the application can start without a key; AI
     # features raise ConfigurationError when they are used without it.
     OPENAI_API_KEY: str | None = Field(default=None, repr=False)
-    OPENAI_MODEL: str = "gpt-4.1-mini"
+    OPENAI_MODEL: str = "gpt-6-luna"
     # Phase 4.1: per-operation models. Unset: OPENAI_MODEL is used.
     OPENAI_EXTRACTION_MODEL: str | None = None
     OPENAI_GENERATION_MODEL: str | None = None
 
     # Phase 4.1 cost bounds (see app/integrations/openai_client.py).
     # Output cap per call; a response cut short is never saved.
-    OPENAI_EXTRACTION_MAX_OUTPUT_TOKENS: int = Field(default=4000, ge=256, le=16000)
-    OPENAI_GENERATION_MAX_OUTPUT_TOKENS: int = Field(default=3000, ge=256, le=16000)
+    OPENAI_EXTRACTION_MAX_OUTPUT_TOKENS: int = Field(default=6000, ge=256, le=16000)
+    OPENAI_GENERATION_MAX_OUTPUT_TOKENS: int = Field(default=4000, ge=256, le=16000)
     # Input limits, checked before any call (text is never cut).
-    OPENAI_MAX_CV_CHARS: int = Field(default=60000, ge=1000, le=500000)
+    OPENAI_MAX_CV_CHARS: int = Field(default=32000, ge=1000, le=500000)
     OPENAI_MAX_JOB_CHARS: int = Field(default=30000, ge=1000, le=500000)
     # Upper bound on input tokens: the UTF-8 byte length of the whole
     # request (a token always covers at least one byte).
