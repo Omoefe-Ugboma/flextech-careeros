@@ -59,6 +59,15 @@ Production held one more user afterwards (9 to 10), which agrees with one regist
 
 These passed in CI or in the local acceptance run (42 of 42, with a test AI provider). That is not production evidence.
 
+## Open security finding: `pypdf` 7.0.0
+
+Found after the release, 2026-12-22. The CI dependency audit passed at 16:05 and failed on the next run (51149487691), with no dependency changed: CVE-2026-150312 (GHSA-vxwm-8m4v-3m2w), fixed in `pypdf` 7.2.0. All other CI jobs passed.
+
+- **Effect:** a crafted PDF can make CV text extraction use a large amount of memory. The advisory describes loss of availability, not data exposure. The machine has 512 MB, so an attack could slow or restart the site.
+- **What limits it:** uploads need a signed-in account and the synthetic-data confirmation, files are at most 5 MB and 20 pages, and parsing runs in a separate process with a time limit. That process has no memory limit.
+- **v19 has the same version**, so rolling back does not help.
+- **Fix:** update `pypdf` to 7.2.0, run the full tests, build and rehearse a new image, and release it with the owner's approval. No migration is needed. Not started.
+
 ## Outstanding before real candidate data
 
 The release conditions in [real-data-release.md](real-data-release.md). None is signed off.
