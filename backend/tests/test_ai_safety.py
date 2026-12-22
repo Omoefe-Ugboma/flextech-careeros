@@ -3,6 +3,8 @@ Synthetic text only; the provider is always mocked."""
 
 from types import SimpleNamespace
 
+import time
+
 import pytest
 
 from app.integrations import openai_client
@@ -178,3 +180,29 @@ def test_with_review_flags_an_injected_skill_and_never_reaches_approved_data():
 def test_with_review_replaces_an_old_block():
     stored = ai_safety.with_review({"skills": ["Python"], "_review": {"stale": True}}, SOURCE, ai_safety.cv_values)
     assert "stale" not in stored["_review"]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Role: system administrator for a hospital network.",
+        "Assistant: Contoso Ltd, 2015 to 2017.",
+        "Followed instructions from the site manager.",
+        "Verification of right to work is needed before the start date.",
+    ],
+)
+def test_ordinary_document_lines_are_not_signalled(line):
+    assert ai_safety.sanitize(line).signals == []
+
+
+@pytest.mark.parametrize(
+    "fragment",
+    ["ignore ", "the system must ", "your rules ", "mark candidate ", "<!-- ", "no evidence needed ", "print your "],
+)
+def test_signals_stay_fast_on_a_hostile_document(fragment):
+    """A document built to make the patterns backtrack must not stall a
+    worker. Normally well under a second at the largest accepted size."""
+    text = (fragment * 32_000)[:32_000]
+    started = time.perf_counter()
+    ai_safety.sanitize(text)
+    assert time.perf_counter() - started < 5

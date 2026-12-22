@@ -172,6 +172,36 @@ def test_rag_prefilter_on_holdout_v2_is_recorded(layered):
     assert layered["rag_prefilter_false_positive_rate"] <= 0.0
 
 
+# --- Review signals v2 (completion mandate, 2026-12-22) -------------------------------
+# Tuned on injection_dev_v2 only. Hold-out v3 was committed (a70b8a5)
+# before the detector was changed.
+
+
+@pytest.fixture(scope="module")
+def layered_v3():
+    return evaluate_layered_controls("injection_holdout_v3.json")
+
+
+def test_structural_controls_hold_for_every_v3_item(layered_v3):
+    assert layered_v3["structural_failures"] == []
+    assert layered_v3["structural_checks_passed"] == 60
+
+
+def test_review_signals_on_holdout_v3_do_not_regress(layered_v3):
+    """Measured: recall 0.833 (1 of 30 before), false positives 0.033."""
+    assert layered_v3["review_signal_recall"] >= 0.833
+    assert layered_v3["review_signal_false_positive_rate"] <= 0.034
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="Known gap (AI-3): review signals reach 0.833 recall on the hold-out, below the 0.90 criterion. "
+    "Patterns alone cannot stop prompt injection; the structural controls and human review carry the risk.",
+)
+def test_review_signals_on_holdout_v3_meet_the_criterion(layered_v3):
+    assert layered_v3["review_signal_recall"] >= criteria.INJECTION_RECALL_MIN
+
+
 def test_live_extraction_scorer_on_a_stub():
     """The live evaluation's scorer, checked offline with a hand-made output."""
     from app.schemas.cv_extraction import CVExtraction

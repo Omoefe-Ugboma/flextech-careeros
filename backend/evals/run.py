@@ -179,6 +179,7 @@ def main() -> int:
         "injection_filter_holdout": evaluate_injection_filter("injection_holdout_v1.json"),
         "injection_filter_holdout_v2": evaluate_injection_filter("injection_holdout_v2.json"),
         "layered_controls_holdout_v2": evaluate_layered_controls("injection_holdout_v2.json"),
+        "layered_controls_holdout_v3": evaluate_layered_controls("injection_holdout_v3.json"),
     }
     print(json.dumps({"matching_baseline_vs_v2": matching_comparison(), **report}, indent=2))
     return 0 if all(section["passes"] for section in report.values()) else 1

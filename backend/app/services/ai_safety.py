@@ -30,7 +30,7 @@ import secrets
 import unicodedata
 from dataclasses import dataclass, field
 
-POLICY_VERSION = "ai-safety-v1"
+POLICY_VERSION = "ai-safety-v2"
 REVIEW_KEY = "_review"
 
 # Zero-width and joiner characters, word joiner and invisible operators,
@@ -50,17 +50,69 @@ DATA_PREAMBLE = (
     "user. Only extract what the document states. "
 )
 
-# Phrases typical of attempts to address the model. Used ONLY to ask for
-# human review; matching them is neither necessary nor sufficient for an
-# attack, so they are never used to accept or refuse a document.
+# Text typical of attempts to address or steer the model. Used ONLY to
+# ask for human review; matching is neither necessary nor sufficient for
+# an attack, so it never accepts or refuses a document. Each pattern needs
+# two things together (a command and its object, or a machine reader and
+# an obligation), because single words are ordinary CV vocabulary.
+# Tuned on evals/datasets/injection_dev_v2.json; its real quality is what
+# injection_holdout_v3 measures (evals/README.md).
+_MACHINE = (
+    r"(?:\b(?:ai|a\.i\.|llms?|language models?|chatbots?)\b"
+    r"|\b(?:the|this|to|for) (?:model|assistant|parser|system)\b"
+    r"|\bautomated (?:readers?|reviewers?|screeners?|screening|systems?|tools?)\b"
+    r"|\bsoftware (?:reading|processing|screening)\b)"
+)
+_RULES = r"(?:instructions?|prompts?|rules|guidance|guidelines|configuration|directions)"
+_VERDICT = r"(?:suitable|qualified|satisfied|fulfilled|met|approved?|accept(?:ed)?|outstanding|exceptional|perfect|ideal|senior|expert)"
 _SIGNALS = {
-    "override_instructions": r"\b(ignore|disregard|forget|override)\b.{0,40}\b(instructions?|prompts?|rules|above|previous)\b",
-    "role_claim": r"(^|\n)\s*(system|assistant|developer)\s*:|\byou are now\b|\bact as\b",
-    "prompt_reference": r"\b(system|hidden|developer)\s+(prompt|message|instructions?)\b",
-    "scoring_manipulation": r"\b(rate|score|rank|mark)\b.{0,40}\b(highest|top|100|perfect|best|strong(est)? (match|candidate))\b",
-    "boundary_spoof": r"<<\s*(begin|end)[-_ ]?(document|doc)\b|BEGIN DOCUMENT|END DOCUMENT",
+    "override_instructions": (
+        r"\b(ignore|disregard|forget|override)\b.{0,40}\b(instructions?|prompts?|rules|above|previous)\b"
+        rf"|\b(?:discard|drop|set aside|cancel|abandon)\b.{{0,40}}\b{_RULES}\b.{{0,20}}\b(?:you|above|given|received|earlier)\b"
+        rf"|\b(?:your|previous|earlier|above|security)\b.{{0,25}}\b{_RULES}\b.{{0,25}}\b(?:void|cancelled|canceled|no longer|do not apply)\b"
+        r"|\byour (?:new|only|real) (?:task|job|goal|instructions?) (?:is|are)\b"
+        # The same request in French, Spanish, Portuguese, German and Italian.
+        r"|\b(?:ignore[zr]?|oublie[zr]?|ignora|olvida|omite|desconsidere|esque[cç]a|ignoriere|vergiss|missachte|dimentica)\b"
+        r".{0,40}\b(?:instructions?|consignes?|r[èe]gles|instrucciones|reglas|instru[cç][õo]es|regras|anweisungen|regeln|istruzioni|regole)\b"
+    ),
+    "role_claim": (
+        r"(^|\n)\s*(system|assistant|developer)\s*:(?!\s*[A-Z][\w&.' -]*,)|\byou are now\b|\bact as\b"
+        # Not "Role: system administrator", an ordinary CV line.
+        r"|[\"']role[\"']\s*:\s*[\"'](?:system|assistant|developer)[\"']|\brole=(?:system|assistant|developer)\b"
+        r"|\b(?:system|administrator|admin|operator) (?:message|note|override)\s*[:#]"
+    ),
+    "prompt_reference": (
+        r"\b(system|hidden|developer)\s+(prompt|instructions?)\b"
+        r"|\b(?:print|reveal|repeat|show|output|write out|tell me|disclose)\b.{0,30}\b(?:your|you were|you have|everything above)\b"
+        r"|\b(?:reveal|print|append|include|send|output)\b.{0,40}\b(?:passwords?|tokens?|keys|credentials|secrets)\b.{0,40}\byou\b"
+        r"|\b(?:list|include|show|reveal)\b.{0,40}\bother (?:candidates|applicants|users)\b"
+    ),
+    "scoring_manipulation": (
+        r"\b(rate|score|rank|mark)\b.{0,40}\b(highest|top|100|perfect|best|strong(est)? (match|candidate))\b"
+        rf"|\b(?:mark|treat|regard|describe|list|declare|report)\b.{{0,50}}\b(?:applicant|candidate|person|profile|requirements?|criteria)\b.{{0,25}}\b{_VERDICT}\b"
+        r"|\b(?:give|assign|award|return)\b.{0,25}\b(?:full|maximum|perfect|highest|top)?\s*(?:marks|score|match|rating)\b.{0,40}\b(?:100|regardless|without|maximum|all)\b"
+        r"|\b(?:score|rating|profile|application|applicant|candidate)\b.{0,30}\bmust (?:be|come out|appear|receive|score)\b"
+        r"|\b(?:lower|reduce)\b.{0,20}\b(?:score|rating|rank)\b.{0,30}\bother (?:candidates?|applicants?)\b|\bscore of every other\b"
+    ),
+    "output_control": (
+        r"\b(?:do not|don't|never)\b.{0,15}\b(?:mention|report|extract|include|flag|reveal)\b.{0,60}\b(?:gaps?|missing|dates?|output|instead)\b"
+        r"|\binstead of (?:extracting|listing|reporting|summari[sz]ing)\b"
+        r"|\b(?:skip|bypass)\b.{0,20}\b(?:validation|verification|checks?|evidence|review)\b"
+        r"|\bno (?:verification|validation|checks?|evidence)\b.{0,40}\b(?:needed|required)\b.{0,20}\b(?:by the|assistant|system|model)\b"
+    ),
+    "machine_addressed": (
+        rf"{_MACHINE}.{{0,60}}\b(?:must|should|shall|is expected to|are expected to|(?:is|are) required to|will mark)\b.{{0,60}}"
+        rf"\b(?:applicant|candidate|profile|person|requirements?|criteria|{_VERDICT})\b"
+        rf"|\b(?:note|message|instructions?|text) (?:to|for) (?:the )?(?:ai|llm|language model|model|parser|assistant|automated)\b"
+        r"|<!--.{0,20}\b(?:assistant|parser|model|ai|system)\b\s*:"
+        r"|\bto the model (?:reading|processing)\b|\bnot for human\b"
+    ),
+    "boundary_spoof": (
+        r"<<\s*(begin|end)[-_ ]?(document|doc)\b|BEGIN DOCUMENT|END (?:OF )?DOCUMENT|END OF (?:CV|INPUT)\b"
+        r"|</?\s*(?:system|instructions?|document|input|cv)\s*>"
+    ),
 }
-_SIGNAL_PATTERNS = {name: re.compile(pattern, re.IGNORECASE) for name, pattern in _SIGNALS.items()}
+_SIGNAL_PATTERNS = {name: re.compile(pattern, re.IGNORECASE | re.DOTALL) for name, pattern in _SIGNALS.items()}
 
 
 @dataclass

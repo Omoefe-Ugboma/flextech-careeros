@@ -131,7 +131,7 @@ def test_ai_failure_retry_succeeds_and_keeps_approved_data(client, world, ai):
     assert body["processing_failure_reason"] is None
     # The extraction plus its review block (app/services/ai_safety.py).
     review = body["extracted_data"].pop("_review")
-    assert body["extracted_data"] == EXTRACTED and review["policy_version"] == "ai-safety-v1"
+    assert body["extracted_data"] == EXTRACTED and review["policy_version"] == "ai-safety-v2"
     assert body["approved_data"] == earlier_approved  # never overwritten
     assert body["review_status"] == "pending_review"
     [row] = history(world, cv=cv_id)
@@ -300,7 +300,7 @@ def test_job_retry_succeeds_and_stays_draft(client, world, ai):
     assert (body["processing_status"], body["visibility_status"]) == ("processed", "draft")
     review = body["extracted_data"].pop("_review")
     assert body["extracted_data"] == JOB_EXTRACTED and body["processing_failure_reason"] is None
-    assert review["policy_version"] == "ai-safety-v1"
+    assert review["policy_version"] == "ai-safety-v2"
     [row] = history(world, job=job_id)
     assert (row.trigger, row.outcome) == ("retry", "processed")
 
