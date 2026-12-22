@@ -1,0 +1,53 @@
+# Operating costs
+
+Assessed 2026-12-22, in USD before tax. Prices come from the providers' own pages that day. **User numbers are modelled, not measured:** production has nine accounts and 17 recorded AI requests, all on 20 December 2026.
+
+## Monthly estimate
+
+| | Personal demonstration (up to 5 users) | Pilot (100 active) | Early commercial (1,000 active) |
+|---|---|---|---|
+| OpenAI, planned | 0.21 | 4.17 | 41.65 |
+| OpenAI, every request at its size limit | 1.17 | 23.45 | 234.45 |
+| Resend | 0 (Free) | 0 (Free) | 20 (Pro) |
+| Fly, with a card | 0 (inside $5) | 0 (inside $5) | 8 to 11 (1 GB machine, 20 GB data) |
+| Neon | 0 (Free) | 10 to 19 (Launch) | 19 to 77 (Launch) |
+| **Total, likely** | **Under 1** | **About 15** | **About 110** |
+| **Total, high** | **About 1** | **About 45** | **About 340** |
+
+500 active users: OpenAI 20.83 planned, 117.22 high. Not included: domain, tax, support, monitoring, legal or compliance work. A pilot or commercial use with real candidates needs separate release approval. One machine has not been load-tested for 1,000 users.
+
+## OpenAI assumptions
+
+`gpt-6-luna`: $0.10 per million input tokens, $0.50 per million output (reasoning included). `text-embedding-3-small`: $0.02 per million.
+
+| Per active user per month | Requests | Planned tokens in / out | Planned cost each | Cost each at the limit |
+|---|---|---|---|---|
+| CV extraction | 2 | 4,000 / 3,000 | 0.0019 | 0.0070 |
+| Job-description extraction | 10 | 2,000 / 2,000 | 0.0012 | 0.0070 |
+| Matching | Any | None: rule-based | 0 | 0 |
+| Application draft | 8 | 3,000 / 2,500 | 0.0016 | 0.0060 |
+| Interview preparation | 2 | 3,000 / 2,500 | 0.0016 | 0.0060 |
+| Document question | 15 | 2,500 / 800 | 0.0007 | 0.0048 |
+| Embeddings | 30 | 1,000 / 0 | 0.00002 | 0.0006 |
+
+## Controls
+
+| Service | In place | Missing |
+|---|---|---|
+| OpenAI | Daily limits per user (20 CVs, 50 job descriptions, 30 drafts, 10 interview preparations, 100 embeddings, 30 questions); token limits; two calls at a time | Any limit across all users. One user at every limit costs about $0.94 a day ($1.43 if every extraction is retried). OpenAI offers enforced hard limits |
+| Resend | Free plan stops at 100 a day and 3,000 a month; no payment method | Registration allows 300 an hour, so sign-ups can use up the day's emails |
+| Fly | One machine, no automatic scaling | A cap: Fly offers alerts only |
+| Neon | Free plan suspends rather than charges | None on Free. On Launch, set a spending limit |
+
+CareerOS checks for unfinished work every 60 seconds, so Neon stays awake while the Fly machine runs. The Free allowance (100 compute hours) covers about 400 hours at the smallest size: about 13 hours a day.
+
+## Recommended limits
+
+| | Demonstration | Pilot | Commercial |
+|---|---|---|---|
+| OpenAI project hard limit / alert | $5 / $3 | $25 / $15 | $100 / $60, then review |
+| Fly spend alert | $4 | $4 | $15 |
+| Resend | Free | Free | Pro, pay-as-you-go off |
+| Neon spending limit | Free | Launch, $25 | Launch, $80 |
+
+Add an application-wide daily AI limit before a pilot. When an OpenAI hard limit is reached, AI features fail until it is raised or the month ends; the rest of the application is unaffected.
