@@ -12,12 +12,14 @@
 
 - [ ] Fly logs show no new "Trial machine stopping" message
 - [ ] Production still v19, digest `sha256:28263378...`, database `c4e7a1b9d2f5`, 28 tables
-- [ ] Owner: Neon branch `before-b9e4a6d2f0c5` created from production
-- [ ] Owner: encrypted backup run, ends with `BACKUP VERIFIED`; file: ____________
+- [ ] **MANDATORY GATE.** Owner: Neon branch `before-b9e4a6d2f0c5` created from production
+- [ ] **MANDATORY GATE.** Owner: encrypted backup run, ends with `BACKUP VERIFIED`; file: ____________
 - [ ] Owner: `.gpg` and `.sha256` copied off this computer; passphrase in the password manager
 - [ ] CV volume snapshot created
 - [ ] `git rev-parse` of the release worktree is `0ca1e902efcd3f668d5cda53a1d4642c0bd0117a`
 - [ ] Image pushed; digest is `sha256:af196e5c...`
+
+**No deployment or migration unless both mandatory gates are ticked, even with approval.**
 
 ## 3. Release
 
@@ -47,4 +49,5 @@
 ## 6. Afterwards
 
 - [ ] Finish time and downtime recorded: ____________
+- [ ] The four older unencrypted backups are kept until the new encrypted backup is verified AND the owner explicitly approves deleting them
 - [ ] Real candidate data remains blocked: a separate approval is needed
