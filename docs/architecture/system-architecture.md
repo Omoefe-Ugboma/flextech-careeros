@@ -83,5 +83,5 @@ Both workers are threads in the web process. They are safe with several processe
 
 ## Limits
 
-- One process per machine: about 48–67 requests a second in local tests (P-1).
+- One process per machine: about 50–95 requests a second in local tests, varying by run (P-1).
 - CV files are on one volume, so more than one machine needs shared object storage first.
