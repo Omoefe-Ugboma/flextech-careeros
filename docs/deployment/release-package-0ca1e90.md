@@ -1,16 +1,16 @@
 # Release package: controlled demonstration release (`0ca1e90`)
 
-Prepared 2026-12-22. **Status: PENDING OWNER APPROVAL. Nothing here has been run in production.** Synthetic data only; `DATA_MODE` stays `demo`.
+Prepared 2026-12-22. Follow the [release-day checklist](release-day-checklist-0ca1e90.md) on the day. **Status: PENDING OWNER APPROVAL. Nothing here has been run in production.** Synthetic data only; `DATA_MODE` stays `demo`.
 
 | Item | Value |
 |---|---|
 | Commit to deploy | `0ca1e902efcd3f668d5cda53a1d4642c0bd0117a` on `rebuild-v2` (CI run 51004020101: seven of seven jobs passed) |
 | Now in production | v19, image `careeros-demo:rel-65fb297` (`sha256:2826337898fffd6cea29d77b09fb06aa626b7a80714a5bf9aa1b289ee2f07bd2`), database `c4e7a1b9d2f5` |
-| New image | The rehearsed image, pushed as `rel-0ca1e90`; local digest `sha256:af196e5c0662fa094cbf432596f8d82184cc61ffae9db86911be8389eee7eeb8` |
+| New image | The rehearsed image, pushed as `rel-0ca1e90`; pushed digest `sha256:af196e5c0662fa094cbf432596f8d82184cc61ffae9db86911be8389eee7eeb8`. Fly then reports the image inside it, `sha256:8d8cabcb2fa59cd0d0dff9980918e1a7bd890cfa26bc4bc19204b327bad0ffb8` |
 | Migrations | Nine, additive, `c4e7a1b9d2f5` to `b9e4a6d2f0c5` |
 | Verified backup | `careeros-backups/prod-20261222T145125Z.dump`, restored and matched: 28 tables, 306 rows, 6 triggers. A new one is taken just before release |
 | Configuration change | One: `MIGRATION_APPROVED_REVISION`. `fly.toml`, Dockerfile and requirements are the same as v19 |
-| Expected downtime | About 10 to 60 seconds (estimate). One machine is replaced; it takes about 6 seconds to start. Migrations took 4 seconds on a copy of production |
+| Expected downtime | About 10 to 60 seconds (estimate). Replacing the image on a Fly rehearsal machine left a gap of about 10 seconds; the whole deploy took 28 seconds |
 
 ## Rehearsal evidence (local, no internet access, restored production copy)
 
@@ -30,13 +30,17 @@ Prepared 2026-12-22. **Status: PENDING OWNER APPROVAL. Nothing here has been run
 
 ## Release-day backup
 
-From Git Bash, in the repository folder. Tested against production on 2026-12-22 (read-only, 74 seconds):
+The owner runs this in their own PowerShell terminal, in the repository folder, and types a passphrase of 16 or more characters:
 
-```bash
-bash deploy/backup-production.sh ../careeros-backups
+```powershell
+& "C:\Program Files\Git\bin\bash.exe" deploy/backup-production.sh ../careeros-backups
 ```
 
-It takes a read-only dump, writes a checksum, restores into a throwaway database and compares the revision, row counts, triggers and extensions with production. Any failure stops it. A sign-in during the dump can cause a count difference: run it again.
+- The dump is encrypted (AES-256) as it is read. Only the encrypted `.dump.gpg`, its checksum and a table-count file are written.
+- The script then decrypts that file into an in-memory database and compares it with production. Only `BACKUP VERIFIED` counts.
+- A sign-in during the dump can cause a count difference: run it again.
+- **Tested 2026-12-22 on a synthetic database:** no readable data in any file; a wrong password, mismatched or short passphrase all fail. The earlier, unencrypted version read production the same way. This version has not yet run against production.
+- **Limit:** decrypted data is briefly in memory. Swap is off for the container, but Windows can still page memory to disk.
 
 The CV volume is separate. Fly takes a daily snapshot, kept for 5 days. For one at release time:
 
@@ -44,16 +48,15 @@ The CV volume is separate. Fly takes a daily snapshot, kept for 5 days. For one 
 fly volumes snapshots create vol_rklzom1gdzgz1y2v --app careeros-demo
 ```
 
-**Secure storage.** The dumps hold real email addresses and password hashes, and Windows reports that the disk is not encrypted. The owner makes an encrypted copy, choosing the passphrase when asked:
+**Secure storage.** Keep the passphrase in a password manager: without it the backup is lost. Copy the `.gpg` and `.sha256` files away from this computer. Never put them in Git, chat or email. How long to keep them is the owner's decision.
 
-```powershell
-& "C:\Program Files\Git\usr\bin\gpg.exe" --symmetric --cipher-algo AES256 <dump file>
+To restore into a new, empty database, from Git Bash (gpg asks for the passphrase):
+
+```bash
+gpg --decrypt <file>.dump.gpg | docker run -i --rm -e DATABASE pgvector/pgvector:pg18 sh -c 'pg_restore --no-owner --exit-on-error -d "$DATABASE"'
 ```
 
-- Keep the passphrase in a password manager. Without it the copy cannot be opened.
-- Store the `.gpg` file and the `.sha256` file away from this computer. Never put a dump in Git, chat or email.
-- Test it: decrypt with `--output test.dump --decrypt <file>.gpg`, compare `Get-FileHash test.dump` with the `.sha256` file, then delete `test.dump`.
-- How long to keep dumps is the owner's decision; none has been made.
+**Older dumps.** Four dumps from 20 and 22 December in `careeros-backups` are not encrypted. Encrypting and deleting them needs the owner.
 
 ## Deploy
 
@@ -75,7 +78,7 @@ docker tag careeros-rel:0ca1e90 registry.fly.io/careeros-demo:rel-0ca1e90
 docker push registry.fly.io/careeros-demo:rel-0ca1e90
 ```
 
-Stop if the pushed digest differs from the one in the table. Then:
+Stop if the pushed digest differs from the first digest in the table. Then:
 
 ```powershell
 fly secrets set --stage --app careeros-demo MIGRATION_APPROVED_REVISION=b9e4a6d2f0c5
@@ -111,8 +114,7 @@ fly machine update d8d97e70f256d8 --app careeros-demo --image registry.fly.io/ca
 
 Then check that `fly image show --app careeros-demo` lists that digest, `/health` returns 200, and the smoke check passes. v19 has no `/health/ready` or `/api/v1/config`, so do not use those after a rollback.
 
-- **Tested 2026-12-22:** this exact image, pulled from Fly by digest, passed the smoke check 21 of 21 on the migrated database. Its files match commit `65fb297`, apart from line endings.
-- **Not tested:** the Fly command itself, which needs either production or a second Fly app.
+- **Rehearsed on Fly 2026-12-22**, in a separate app since deleted: the command ran twice, exit 0, in about 19 seconds with a gap of about 10 seconds. v19 passed the smoke check 21 of 21 on the migrated database. The configuration was identical apart from the image, and the stored CV file was unchanged.
 - Do not use `fly deploy` with v19: its release step refuses the migrated database.
 - Leave the migrated schema in place.
 
