@@ -167,12 +167,16 @@ Prices from docs.fly.io, read 2026-12-22, in USD before any tax. London machine 
 |---|---|
 | Machine, shared-cpu-1x, 512 MB | $4.19 |
 | Volume, 1 GB | $0.15 |
-| Outbound data | $0.02 per GB |
+| Outbound data, visitors in Europe or North America | $0.02 per GB |
+| Outbound data, visitors in Africa or India | Up to $0.17 per GB ($0.12 to the visitor plus $0.05 between regions) |
 | Shared IPv4, IPv6, one certificate, snapshots under 10 GB | $0 |
 | **Total** | **About $4.35 plus data** |
 
 - With a card, the Free plan covers $5 of usage a month. The machine stops when idle, so normal use should cost less than the table.
-- Past $5, the organisation moves to the Developer plan and the whole month is billed, not only the excess. Developer has no spending cap; set a spend alert.
+- Past $5, the organisation moves to the Developer plan and the whole month is billed, not only the excess. **There is no spending cap on Free or Developer.** A spend alert only emails, at 90% and 100% of a chosen amount, and can arrive late.
+- Organisations created since 9 December 2026 can also be charged during the month when unpaid usage reaches a threshold. It is the same money, charged earlier.
+- Prepaid credit without a card (Fly's Agent Plan) stops machines before the credit runs out, so it limits spending, but gives no monthly $5.
+- One machine and no automatic scaling, so outbound data is the only Fly cost that can grow without a configuration change.
 - Without a card there is a one-time $1 credit that expires after 7 days.
 - OpenAI, Resend, Neon and the domain are billed separately.
 
