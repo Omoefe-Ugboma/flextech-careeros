@@ -1,3 +1,4 @@
+from collections.abc import Callable
 import hashlib
 import secrets
 
@@ -55,10 +56,12 @@ def create_verification_token(
 def verify_email(
     db: Session,
     raw_token: str,
+    before_commit: Callable[[User], None] | None = None,
 ) -> User:
     """
     Validate an email verification token and verify the user.
-    Consume the token within a database transaction.
+    Consume the token within a database transaction; ``before_commit``
+    can add to that transaction (organisation notices).
     """
 
     try:
@@ -87,6 +90,9 @@ def verify_email(
 
         user.is_verified = True
         token_record.used_at = now
+
+        if before_commit is not None:
+            before_commit(user)
 
         db.commit()
         db.refresh(user)

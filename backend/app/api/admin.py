@@ -12,6 +12,7 @@ from app.models.user import User
 from app.schemas.platform_admin import Confirmation, ConfirmationWithReason
 from app.schemas.consent_history import PlatformConsentHistory
 from app.schemas.organization_profile import AdminProfileChange
+from app.services import email_outbox
 from app.services.organizations import notifications as organization_notices
 from app.services.organizations import profile as profile_service
 from app.services import consent_history
@@ -123,6 +124,7 @@ def approve_organization(
             membership.membership_status = "active"
 
         service.record_approval(db, current_user, organization, len(memberships))
+        notices = organization_notices.enqueue(db, organization.id, "approved")
         db.commit()
         db.refresh(organization)
 
@@ -130,7 +132,7 @@ def approve_organization(
         db.rollback()
         raise
 
-    organization_notices.schedule(background, db, organization.id, "approved")
+    background.add_task(email_outbox.deliver, db, notices)
 
     return {
         "message": "Organization approved successfully.",
@@ -180,13 +182,14 @@ def reject_organization(
             membership.membership_status = "rejected"
 
         service.record_rejection(db, current_user, organization, len(memberships), body.reason)
+        notices = organization_notices.enqueue(db, organization.id, "rejected")
         db.commit()
 
     except Exception:
         db.rollback()
         raise
 
-    organization_notices.schedule(background, db, organization.id, "rejected")
+    background.add_task(email_outbox.deliver, db, notices)
 
     return {
         "message": "Organization rejected successfully.",
@@ -237,8 +240,13 @@ def suspend_organization(
 ):
     """Suspend an approved organisation (confirmation and reason
     required). Its members lose access at their next request."""
-    organization = _run(db, lambda: service.suspend_organization(db, organization_id, current_user, body.reason))
-    organization_notices.schedule(background, db, organization.id, "suspended")
+
+    def change():
+        organization = service.suspend_organization(db, organization_id, current_user, body.reason)
+        return organization, organization_notices.enqueue(db, organization.id, "suspended")
+
+    organization, notices = _run(db, change)
+    background.add_task(email_outbox.deliver, db, notices)
     return _organization_body(organization)
 
 
@@ -250,8 +258,12 @@ def reactivate_organization(
     current_user: User = Depends(require_platform_admin),
     db: Session = Depends(get_db),
 ):
-    organization = _run(db, lambda: service.reactivate_organization(db, organization_id, current_user, body.reason))
-    organization_notices.schedule(background, db, organization.id, "reactivated")
+    def change():
+        organization = service.reactivate_organization(db, organization_id, current_user, body.reason)
+        return organization, organization_notices.enqueue(db, organization.id, "reactivated")
+
+    organization, notices = _run(db, change)
+    background.add_task(email_outbox.deliver, db, notices)
     return _organization_body(organization)
 
 

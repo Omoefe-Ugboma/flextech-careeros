@@ -145,6 +145,7 @@ def send_email(
     recipient: str,
     subject: str,
     html_content: str,
+    idempotency_key: str | None = None,
 ) -> None:
     if settings.EMAIL_SINK_DIR:
         # Browser acceptance tests only (settings refuse it outside
@@ -159,7 +160,7 @@ def send_email(
     _ensure_http_client()
     # One key for every attempt: the provider sends the message at most
     # once, so a retry after a lost response cannot duplicate it.
-    options = {"idempotency_key": f"careeros-{uuid.uuid4()}"}
+    options = {"idempotency_key": idempotency_key or f"careeros-{uuid.uuid4()}"}
     params = {
         "from": settings.EMAIL_FROM,
         "to": [recipient],

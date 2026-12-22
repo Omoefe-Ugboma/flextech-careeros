@@ -17,7 +17,7 @@ from app.models.user import User
 from app.models.user_role import UserRole
 from app.services.auth.token import create_access_token
 from app.services.email import EmailNotConfiguredError
-from app.services.organizations import notifications
+from app.services import email_outbox
 
 PASSWORD = "Blue-kettle-orbit-71"
 COMPANY = {
@@ -37,10 +37,10 @@ def outbox(monkeypatch):
     """Every organisation email, as the provider would receive it."""
     sent = []
 
-    def capture(recipient, subject, html_content):
+    def capture(recipient, subject, html_content, idempotency_key):
         sent.append({"to": recipient, "subject": subject, "html": html_content})
 
-    monkeypatch.setattr(notifications, "send_email", capture)
+    monkeypatch.setattr(email_outbox, "send_email", capture)
     return sent
 
 
@@ -166,13 +166,13 @@ def test_delivery_failure_keeps_the_change_and_logs_no_address(
     client, test_db, verification_tokens, platform_admin, monkeypatch, caplog
 ):
     tokens_outbox = []
-    monkeypatch.setattr(notifications, "send_email", lambda **kw: tokens_outbox.append(kw))
+    monkeypatch.setattr(email_outbox, "send_email", lambda **kw: tokens_outbox.append(kw))
     organization = register_and_verify(client, test_db, verification_tokens)
 
     def failing(**kwargs):
         raise EmailNotConfiguredError("Email delivery is not configured.")
 
-    monkeypatch.setattr(notifications, "send_email", failing)
+    monkeypatch.setattr(email_outbox, "send_email", failing)
     with caplog.at_level(logging.INFO):
         response = client.post(f"/api/v1/admin/organizations/{organization.id}/approve", headers=platform_admin)
     assert response.status_code == 200
@@ -181,12 +181,16 @@ def test_delivery_failure_keeps_the_change_and_logs_no_address(
     assert "charles@engines.example.com" not in caplog.text
 
 
-def test_unexpected_send_errors_are_contained(monkeypatch, caplog):
+def test_unexpected_send_errors_are_contained(
+    client, test_db, outbox, verification_tokens, platform_admin, monkeypatch, caplog
+):
+    organization = register_and_verify(client, test_db, verification_tokens)
+
     def broken(**kwargs):
         raise RuntimeError("provider said charles@engines.example.com is bad")
 
-    monkeypatch.setattr(notifications, "send_email", broken)
-    notice = notifications.Notice("approved", 1, "Synthetic Org", ("charles@engines.example.com",))
+    monkeypatch.setattr(email_outbox, "send_email", broken)
     with caplog.at_level(logging.INFO):
-        assert notifications.deliver(notice) == 0
+        response = client.post(f"/api/v1/admin/organizations/{organization.id}/approve", headers=platform_admin)
+    assert response.status_code == 200
     assert "charles@engines.example.com" not in caplog.text

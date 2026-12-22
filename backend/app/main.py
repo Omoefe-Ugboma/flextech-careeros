@@ -39,6 +39,8 @@ from app.api.assistant import router as assistant_router
 from app.api.career import router as career_router
 from app.api.application_tracking import router as application_tracking_router
 from app.api.interview_preparations import router as interview_preparations_router
+from app.core import alerts
+from app.services.email_outbox import run_outbox_pass
 from app.services.processing.recovery import RecoveryWorker
 
 
@@ -48,14 +50,24 @@ async def lifespan(app: FastAPI):
     # thread (see app/services/processing/recovery.py). Startup does
     # not wait for it or need the database.
     worker = None
+    outbox_worker = None
 
     if settings.PROCESSING_RECOVERY_ENABLED:
         worker = RecoveryWorker(interval_seconds=settings.PROCESSING_RECOVERY_INTERVAL_SECONDS)
         worker.start()
+        # Undelivered organisation notices (services/email_outbox.py).
+        outbox_worker = RecoveryWorker(
+            interval_seconds=settings.PROCESSING_RECOVERY_INTERVAL_SECONDS,
+            run_pass=run_outbox_pass,
+            name="email-outbox",
+        )
+        outbox_worker.start()
 
     try:
         yield
     finally:
+        if outbox_worker is not None:
+            await asyncio.to_thread(outbox_worker.stop, settings.PROCESSING_RECOVERY_SHUTDOWN_GRACE_SECONDS)
         if worker is not None:
             # Waits at most the grace period, off the event loop.
             await asyncio.to_thread(
@@ -154,5 +166,6 @@ def readiness_check(db: Session = Depends(get_db)):
         db.execute(text("SELECT 1"))
     except Exception:
         logger.warning("Readiness check: database unreachable")
+        alerts.monitor.raise_alert("database_unreachable")
         return JSONResponse(status_code=503, content={"status": "unavailable"})
     return {"status": "ready"}

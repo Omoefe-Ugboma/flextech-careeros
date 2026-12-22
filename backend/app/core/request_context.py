@@ -28,6 +28,7 @@ from starlette.datastructures import Headers, MutableHeaders
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from app.core import alerts
 from app.core.errors import INTERNAL_ERROR_MESSAGE, build_error_body
 
 
@@ -120,6 +121,7 @@ class RequestContextMiddleware:
             await response(scope, receive, send)
 
         finally:
+            alerts.monitor.record_response(response_status or 500)
             logger.info(
                 "Request completed",
                 extra={

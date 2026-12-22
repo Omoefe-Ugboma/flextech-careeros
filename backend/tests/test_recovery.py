@@ -928,23 +928,29 @@ def test_app_starts_and_stops_worker_when_enabled(monkeypatch):
     monkeypatch.setattr(settings, "PROCESSING_RECOVERY_ENABLED", True)
     monkeypatch.setattr(
         "app.main.RecoveryWorker",
-        lambda interval_seconds: RecoveryWorker(interval_seconds=interval_seconds, run_pass=fake_pass),
+        # Both workers (processing recovery, email outbox) run the fake pass.
+        lambda interval_seconds, run_pass=None, name="processing-recovery": RecoveryWorker(
+            interval_seconds=interval_seconds, run_pass=fake_pass, name=name
+        ),
     )
 
     with TestClient(app) as client:
         assert client.get("/health").status_code == 200
         threads = [t for t in threading.enumerate() if t.name == "processing-recovery"]
         assert len(threads) == 1
+        threads += [t for t in threading.enumerate() if t.name == "email-outbox"]
+        assert len(threads) == 2
 
-    threads[0].join(1)
-    assert not threads[0].is_alive()
+    for thread in threads:
+        thread.join(1)
+        assert not thread.is_alive()
     assert len(passes) >= 1 and passes[0].is_set()
 
 
 def test_app_does_not_start_worker_when_disabled():
     with TestClient(app) as client:
         client.get("/health")
-        assert not [t for t in threading.enumerate() if t.name == "processing-recovery"]
+        assert not [t for t in threading.enumerate() if t.name in ("processing-recovery", "email-outbox")]
 
 
 REQUIRED = {"DATABASE_URL": "postgresql+psycopg://u:p@127.0.0.1:1/db", "JWT_SECRET_KEY": "x"}

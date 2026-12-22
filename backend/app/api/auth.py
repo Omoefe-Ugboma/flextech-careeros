@@ -26,6 +26,7 @@ from app.core.database import get_db
 from app.models.organization import Organization
 from app.models.organization_membership import OrganizationMembership
 from app.models.user import User
+from app.services import email_outbox
 from app.services.organizations import notifications as organization_notices
 from app.schemas.auth import (
     RegistrationAccepted,
@@ -293,34 +294,62 @@ def verify_user_email(
     background: BackgroundTasks,
     db: Session = Depends(get_db),
 ):
-    try:
-        user = verify_email(
-            db,
-            verification_data.token,
+    notices: list[int] = []
+
+    def enqueue_awaiting_review(user: User) -> None:
+        # A company administrator whose organisation awaits review is told so.
+        organization_id = db.scalar(
+            select(OrganizationMembership.organization_id)
+            .join(Organization, Organization.id == OrganizationMembership.organization_id)
+            .where(
+                OrganizationMembership.user_id == user.id,
+                OrganizationMembership.role == "company_admin",
+                OrganizationMembership.membership_status == "pending",
+                Organization.is_active.is_(True),
+                Organization.is_verified.is_(False),
+            )
+            .limit(1)
         )
+        if organization_id is not None:
+            notices.extend(organization_notices.enqueue(db, organization_id, "under_review", only_user_id=user.id))
+
+    try:
+        user = verify_email(db, verification_data.token, before_commit=enqueue_awaiting_review)
     except InvalidVerificationTokenError:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Verification link is invalid or expired.",
         )
 
-    # A company administrator whose organisation awaits review is told so.
-    pending_organization_id = db.scalar(
-        select(OrganizationMembership.organization_id)
-        .join(Organization, Organization.id == OrganizationMembership.organization_id)
-        .where(
-            OrganizationMembership.user_id == user.id,
-            OrganizationMembership.role == "company_admin",
-            OrganizationMembership.membership_status == "pending",
-            Organization.is_active.is_(True),
-            Organization.is_verified.is_(False),
-        )
-        .limit(1)
-    )
-    if pending_organization_id is not None:
-        organization_notices.schedule(background, db, pending_organization_id, "under_review", only_user_id=user.id)
+    if notices:
+        background.add_task(email_outbox.deliver, db, notices)
 
     return user
+
+
+# Resending a verification and asking for a password reset do all their
+# work after the response has been sent. The answer then takes the same
+# time whether or not the address has an account, so it reveals nothing.
+# (The request's session stays open until its background tasks end.)
+
+
+def _resend_verification(db: Session, email: str) -> None:
+    try:
+        verification_token = resend_verification_token(db, email)
+        if verification_token is None:
+            return
+        send_verification_email(
+            recipient=email.lower(),
+            recipient_name=email.split("@")[0],
+            verification_token=verification_token,
+        )
+    except VerificationResendCooldownError:
+        pass
+    except EmailDeliveryError as exc:
+        log_email_delivery_failure(logger, "resend_verification", exc)
+    except Exception as exc:  # noqa: BLE001 (the response has already been sent)
+        db.rollback()
+        logger.exception("Verification resend failed", extra={"error_type": type(exc).__name__})
 
 
 @router.post(
@@ -329,31 +358,10 @@ def verify_user_email(
 )
 def resend_user_verification(
     request_data: ResendVerificationRequest,
+    background: BackgroundTasks,
     db: Session = Depends(get_db),
 ):
-    try:
-        verification_token = resend_verification_token(
-            db,
-            request_data.email,
-        )
-
-        if verification_token is not None:
-            try:
-                send_verification_email(
-                    recipient=request_data.email.lower(),
-                    recipient_name=request_data.email.split("@")[0],
-                    verification_token=verification_token,
-                )
-            except EmailDeliveryError as exc:
-                log_email_delivery_failure(
-                    logger,
-                    "resend_verification",
-                    exc,
-                )
-
-    except VerificationResendCooldownError:
-        pass
-
+    background.add_task(_resend_verification, db, str(request_data.email))
     return {"message": ("If an eligible account exists, verification instructions will be sent.")}
 
 
@@ -364,53 +372,37 @@ FORGOT_PASSWORD_RESPONSE = {
 }
 
 
+def _send_password_reset(db: Session, email: str) -> None:
+    try:
+        user = db.scalar(select(User).where(User.email == email))
+        if user is None or not user.is_active:
+            return
+        user_id, recipient, name = user.id, user.email, display_name(user)
+        if not reset_request_allowed(db, user_id):
+            db.rollback()
+            logger.info("Password reset request throttled", extra={"user_id": user_id})
+            return
+        reset_token = create_password_reset_token(db, user_id)
+        db.commit()
+        try:
+            send_password_reset_email(recipient=recipient, recipient_name=name, reset_token=reset_token)
+        except EmailDeliveryError as exc:
+            log_email_delivery_failure(logger, "password_reset", exc, user_id=user_id)
+    except Exception as exc:  # noqa: BLE001 (the response has already been sent)
+        db.rollback()
+        logger.exception("Password reset request failed", extra={"error_type": type(exc).__name__})
+
+
 @router.post(
     "/forgot-password",
     status_code=status.HTTP_200_OK,
 )
 def forgot_password(
     request_data: ForgotPasswordRequest,
+    background: BackgroundTasks,
     db: Session = Depends(get_db),
 ):
-    email = str(request_data.email).lower()
-
-    user = db.scalar(select(User).where(User.email == email))
-
-    if user is not None and user.is_active:
-        try:
-            if not reset_request_allowed(db, user.id):
-                db.rollback()
-                logger.info("Password reset request throttled", extra={"user_id": user.id})
-                return dict(FORGOT_PASSWORD_RESPONSE)
-
-            reset_token = create_password_reset_token(
-                db,
-                user.id,
-            )
-
-            db.commit()
-
-            try:
-                send_password_reset_email(
-                    recipient=user.email,
-                    recipient_name=display_name(user),
-                    reset_token=reset_token,
-                )
-            except EmailDeliveryError as exc:
-                log_email_delivery_failure(
-                    logger,
-                    "password_reset",
-                    exc,
-                    user_id=user.id,
-                )
-
-        except Exception:
-            db.rollback()
-            logger.exception(
-                "Password reset request failed for user_id=%s",
-                user.id,
-            )
-
+    background.add_task(_send_password_reset, db, str(request_data.email).lower())
     return dict(FORGOT_PASSWORD_RESPONSE)
 
 

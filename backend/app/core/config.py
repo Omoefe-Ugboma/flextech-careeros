@@ -279,6 +279,9 @@ class Settings(BaseSettings):
     EMAIL_RETRY_BACKOFF_SECONDS: float = Field(default=0.5, ge=0, le=10)
     EMAIL_TIMEOUT_SECONDS: int = Field(default=10, ge=1, le=60)
     EMAIL_SEND_DEADLINE_SECONDS: int = Field(default=25, ge=1, le=120)
+    # Organisation notices wait in email_outbox and are retried with
+    # backoff until delivered or older than this (services/email_outbox.py).
+    EMAIL_OUTBOX_MAX_AGE_HOURS: int = Field(default=72, ge=1, le=720)
     EMAIL_FROM: str = "FlexTech CareerOS <onboarding@resend.dev>"
     FRONTEND_URL: str = "http://localhost:5173"
 
@@ -286,6 +289,13 @@ class Settings(BaseSettings):
     # Accepts a comma-separated list or a JSON list, for example:
     #   CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
     CORS_ORIGINS: Annotated[list[str], NoDecode] = Field(default_factory=lambda: list(DEFAULT_CORS_ORIGINS))
+
+    # Operational alerts (core/alerts.py). The webhook URL is a secret:
+    # whoever holds it can post to the channel. Unset: alerts are logged only.
+    ALERT_WEBHOOK_URL: str | None = Field(default=None, repr=False)
+    ALERT_5XX_THRESHOLD: int = Field(default=5, ge=1, le=1000)
+    ALERT_WINDOW_SECONDS: int = Field(default=300, ge=10, le=86400)
+    ALERT_COOLDOWN_SECONDS: int = Field(default=900, ge=10, le=86400)
 
     # Logging. "json" emits one JSON object per line (for log tools);
     # "text" is easier to read in a local terminal.
@@ -313,13 +323,20 @@ class Settings(BaseSettings):
                     return "postgresql+psycopg://" + value[len(prefix) :]
         return value
 
-    @field_validator("OPENAI_API_KEY", "RESEND_API_KEY", mode="before")
+    @field_validator("OPENAI_API_KEY", "RESEND_API_KEY", "ALERT_WEBHOOK_URL", mode="before")
     @classmethod
     def blank_secret_means_unset(cls, value):
         """Treat ``KEY=`` (blank) the same as the key being absent."""
         if isinstance(value, str) and not value.strip():
             return None
 
+        return value
+
+    @field_validator("ALERT_WEBHOOK_URL")
+    @classmethod
+    def alert_webhook_is_https(cls, value):
+        if value is not None and not value.startswith("https://"):
+            raise ValueError("ALERT_WEBHOOK_URL must be an https:// URL.")
         return value
 
     @field_validator(

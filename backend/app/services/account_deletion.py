@@ -41,6 +41,7 @@ from app.models import (
     User,
     UserRole,
 )
+from app.models.email_outbox import EmailOutbox
 from app.models.user_preference import UserPreference
 from app.services import audit, legal_hold
 from app.services.auth.password import hash_password, verify_password
@@ -285,6 +286,7 @@ def _purge_one(db: Session, request: AccountDeletionRequest, now: datetime) -> d
             EmailVerificationToken,
             PasswordResetToken,
             AIUsageEvent,
+            EmailOutbox,
         ):
             db.execute(delete(model).where(model.user_id == user.id))
         db.execute(delete(RefreshToken).where(RefreshToken.user_id == user.id))

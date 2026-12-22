@@ -521,8 +521,10 @@ class RecoveryWorker:
         self,
         *,
         interval_seconds: float,
-        run_pass: Callable[..., RecoveryResult] = run_recovery_pass,
+        run_pass: Callable[..., object] = run_recovery_pass,
+        name: str = "processing-recovery",
     ) -> None:
+        self._name = name
         self._interval = interval_seconds
         self._run_pass = run_pass
         self._stop = threading.Event()
@@ -533,11 +535,11 @@ class RecoveryWorker:
         return self._thread
 
     def start(self) -> None:
-        self._thread = threading.Thread(target=self._run, name="processing-recovery", daemon=True)
+        self._thread = threading.Thread(target=self._run, name=self._name, daemon=True)
         self._thread.start()
         logger.info(
             "Processing recovery started",
-            extra={"interval_seconds": self._interval},
+            extra={"interval_seconds": self._interval, "worker": self._name},
         )
 
     def _run(self) -> None:
@@ -549,7 +551,7 @@ class RecoveryWorker:
             except Exception as exc:  # e.g. the database is unavailable
                 logger.error(
                     "Processing recovery pass failed",
-                    extra={"error_type": type(exc).__name__},
+                    extra={"error_type": type(exc).__name__, "worker": self._name},
                 )
 
             if self._stop.wait(self._interval):

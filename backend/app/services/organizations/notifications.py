@@ -4,10 +4,11 @@ Events: under_review (an administrator verified their email and the
 organisation awaits platform review), approved, rejected, suspended and
 reactivated.
 
-Recipients are collected inside the request, after the change has
-committed; the emails are then sent by a background task holding only
-plain values (no database session). A delivery failure is logged with
-safe metadata and never undoes or fails the change it reports.
+A notice is a row in email_outbox, written in the same transaction as
+the change (``enqueue``). It is sent right after the response by a
+background task, and retried by the outbox worker if that fails or the
+process stops (services/email_outbox.py). A delivery failure never
+undoes or fails the change.
 
 Platform administrators' free-text reasons are NOT included: they are
 written for the audit trail and may be internal. Whether to share a
@@ -15,22 +16,18 @@ reason with the organisation is a product decision (see the readiness
 report); the emails point the organisation to support instead.
 """
 
-import logging
-from dataclasses import dataclass
+import uuid
+from datetime import datetime, timezone
 from typing import Literal
 
-from fastapi import BackgroundTasks
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.models.organization import Organization
+from app.models.email_outbox import EmailOutbox
 from app.models.organization_membership import OrganizationMembership
 from app.models.user import User
-from app.services.email import EmailDeliveryError, log_email_delivery_failure, send_email
 from app.services.email_templates import organization_status_email_template
-
-logger = logging.getLogger(__name__)
 
 Event = Literal["under_review", "approved", "rejected", "suspended", "reactivated"]
 
@@ -42,14 +39,6 @@ _MEMBERSHIP_STATUS: dict[str, str] = {
     "suspended": "active",
     "reactivated": "active",
 }
-
-
-@dataclass(frozen=True)
-class Notice:
-    event: str
-    organization_id: int
-    organization_name: str
-    recipients: tuple[str, ...]
 
 
 def _content(event: str) -> tuple[str, str, list[str], str | None, str | None]:
@@ -112,14 +101,11 @@ def _content(event: str) -> tuple[str, str, list[str], str | None, str | None]:
     raise ValueError(f"unknown organisation event: {event}")
 
 
-def collect(db: Session, organization_id: int, event: Event, only_user_id: int | None = None) -> Notice | None:
-    """The committed state's administrators for this event (active,
-    verified accounts only). None if there is no one to tell."""
-    organization = db.get(Organization, organization_id)
-    if organization is None:
-        return None
+def recipient_ids(db: Session, organization_id: int, event: Event, only_user_id: int | None = None) -> list[int]:
+    """The administrators to tell about this event (active, verified
+    accounts only), as the caller's transaction sees them."""
     query = (
-        select(User.email)
+        select(User.id)
         .join(OrganizationMembership, OrganizationMembership.user_id == User.id)
         .where(
             OrganizationMembership.organization_id == organization_id,
@@ -132,53 +118,35 @@ def collect(db: Session, organization_id: int, event: Event, only_user_id: int |
     )
     if only_user_id is not None:
         query = query.where(User.id == only_user_id)
-    recipients = tuple(db.scalars(query).all())
-    if not recipients:
-        return None
-    return Notice(event, organization.id, organization.name, recipients)
+    return list(db.scalars(query))
 
 
-def deliver(notice: Notice) -> int:
-    """Send the notice; returns how many emails the provider accepted.
-    Never raises: each failure is logged without the address."""
-    subject, heading, paragraphs, label, path = _content(notice.event)
+def render(event: str, organization_name: str) -> tuple[str, str]:
+    """(subject, html) of one notice."""
+    subject, heading, paragraphs, label, path = _content(event)
     url = f"{settings.FRONTEND_URL.rstrip('/')}{path}" if path else None
-    html = organization_status_email_template(notice.organization_name, heading, paragraphs, label, url)
-    sent = 0
-    for recipient in notice.recipients:
-        try:
-            send_email(recipient=recipient, subject=subject, html_content=html)
-            sent += 1
-        except EmailDeliveryError as exc:
-            log_email_delivery_failure(
-                logger,
-                f"organization_{notice.event}_email",
-                exc,
-                organization_id=notice.organization_id,
-            )
-        except Exception:  # noqa: BLE001 (a notice must never fail the request)
-            logger.error(
-                "Organisation email failed unexpectedly",
-                extra={"operation": f"organization_{notice.event}_email", "organization_id": notice.organization_id},
-            )
-    return sent
+    return subject, organization_status_email_template(organization_name, heading, paragraphs, label, url)
 
 
-def schedule(
-    background: BackgroundTasks,
-    db: Session,
-    organization_id: int,
-    event: Event,
-    only_user_id: int | None = None,
-) -> None:
-    """Collect recipients now (after commit) and send after the response."""
-    try:
-        notice = collect(db, organization_id, event, only_user_id)
-    except Exception:  # noqa: BLE001
-        logger.error(
-            "Could not prepare organisation email",
-            extra={"operation": f"organization_{event}_email", "organization_id": organization_id},
+def enqueue(db: Session, organization_id: int, event: Event, only_user_id: int | None = None) -> list[int]:
+    """Add one outbox row per administrator to the caller's transaction
+    and return their ids. Call before committing the change the notice
+    reports: both are then saved, or neither."""
+    db.flush()  # the change's own membership updates decide the recipients
+    now = datetime.now(timezone.utc)
+    rows = [
+        EmailOutbox(
+            event=event,
+            organization_id=organization_id,
+            user_id=user_id,
+            idempotency_key=f"careeros-outbox-{uuid.uuid4()}",
+            status="pending",
+            attempts=0,
+            created_at=now,
+            next_attempt_at=now,
         )
-        return
-    if notice is not None:
-        background.add_task(deliver, notice)
+        for user_id in recipient_ids(db, organization_id, event, only_user_id)
+    ]
+    db.add_all(rows)
+    db.flush()
+    return [row.id for row in rows]
