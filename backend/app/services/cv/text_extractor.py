@@ -4,6 +4,13 @@ CV text extraction with hard limits (Phase 4.1).
 The parser runs in a separate process that is terminated if it takes
 longer than CV_PARSE_TIMEOUT_SECONDS, so a crafted or broken document
 can neither hold a server thread indefinitely nor crash the server.
+On Linux (production and CI) the operating system also limits that
+process: PARSER_MEMORY_LIMIT_BYTES of address space and no child
+processes or threads. A document that needs more is refused. This is
+the protection against crafted files that exhaust memory, whatever the
+parser version (CVE-2026-150312, CVE-2026-156183;
+docs/security/security-assessment.md).
+
 Before any text is read the document must pass these checks:
 
 * PDF: not encrypted, at most CV_MAX_PDF_PAGES pages;
@@ -21,6 +28,7 @@ application, so the child does not load settings or the database.
 
 import multiprocessing
 import multiprocessing.connection
+import sys
 import threading
 import zipfile
 from pathlib import Path
@@ -33,6 +41,10 @@ from pypdf import PdfReader
 ARCHIVE_MAX_ENTRIES = 2000
 ARCHIVE_MAX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024
 ARCHIVE_MAX_RATIO = 100
+
+# Per parser process. Not a setting: it is sized for the 512 MB machine
+# with CV_PARSE_MAX_PROCESSES (at most 2) parsers next to the API.
+PARSER_MEMORY_LIMIT_BYTES = 128 * 1024 * 1024
 
 
 class DocumentParseError(ValueError):
@@ -138,10 +150,28 @@ def parse_document(file_path: str, max_pages: int, max_chars: int) -> str:
     raise ValueError("Unsupported CV document format.")
 
 
+def _limit_this_process() -> None:
+    """Limit the calling process for the rest of its life (Linux only).
+
+    Hard limits, so an unprivileged process cannot raise them again. No
+    new processes, because each would get a memory allowance of its own.
+    An error here refuses the document: it is never parsed unlimited.
+    """
+
+    if sys.platform != "linux":
+        return  # local development only; see the module docstring
+
+    import resource
+
+    resource.setrlimit(resource.RLIMIT_AS, (PARSER_MEMORY_LIMIT_BYTES, PARSER_MEMORY_LIMIT_BYTES))
+    resource.setrlimit(resource.RLIMIT_NPROC, (0, 0))
+
+
 def _child(target, args, connection) -> None:
     """Child-process entry point: send ("ok", text) or ("error", reason)."""
 
     try:
+        _limit_this_process()
         connection.send(("ok", target(*args)))
     except DocumentParseError as exc:
         connection.send(("error", exc.reason))
@@ -210,8 +240,9 @@ def run_in_child(target, args: tuple, *, timeout: float, max_processes: int):
                 raise DocumentParseError("unreadable_document") from None
 
         finally:
+            # kill, not terminate: SIGTERM can be ignored.
             if process.is_alive():
-                process.terminate()
+                process.kill()
             process.join(5)
             receiver.close()
 

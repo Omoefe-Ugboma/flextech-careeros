@@ -142,7 +142,8 @@ class Settings(BaseSettings):
     # Phase 4.1 document parsing limits (app/services/cv/text_extractor.py).
     CV_MAX_PDF_PAGES: int = Field(default=20, ge=1, le=200)
     CV_PARSE_TIMEOUT_SECONDS: float = Field(default=20.0, gt=0, le=120)
-    CV_PARSE_MAX_PROCESSES: int = Field(default=2, ge=1, le=8)
+    # At most 2: each parser may use 128 MB on the 512 MB machine.
+    CV_PARSE_MAX_PROCESSES: int = Field(default=2, ge=1, le=2)
 
     # OpenAI time limits. See app/integrations/openai_client.py.
     # Per network operation: waiting for a response / connecting.
