@@ -6,33 +6,65 @@ Reproducible evaluations with **synthetic data only**. Acceptance criteria are i
 
 ```text
 cd backend
-python -m evals.run                                   # offline report (JSON); exit 1 if a criterion fails
-python -m pytest tests/test_evals.py                  # offline, runs in CI
-RUN_LIVE_AI=1 python -m pytest tests/test_eval_extraction_live.py -s   # live, billable, opt-in
+python -m evals.run                                   # matching and injection report (JSON); exit 1 if a criterion fails
+python -m evals.pipeline                              # RAG, unsupported answers, generation guard, grounding, usage (JSON)
+python -m pytest tests/test_evals.py tests/test_eval_pipeline.py   # offline, runs in CI
+RUN_LIVE_AI=1 python -m pytest tests/test_eval_extraction_live.py -s      # live CV extraction: billable, opt-in
+RUN_LIVE_AI=1 python -m pytest tests/test_eval_jd_extraction_live.py -s   # live JD extraction: billable, opt-in
 ```
+
+Every offline evaluation uses synthetic data, a deterministic local embedder and no provider calls. The live tests have **not** been run: each makes paid calls and needs the owner's approval.
 
 ## Datasets
 
+Hold-out sets were committed before any code was evaluated against them, and nothing was tuned on them. Their commit precedes the commit that first uses them.
+
 | File | Used by | What it measures |
 |---|---|---|
-| `matching_v1.json` | offline | 11 labelled candidate-job pairs (strong/partial/weak) and 3 rankings across software, data and nursing jobs. |
-| `injection_v1.json` | offline | Development set for the RAG prompt-injection pre-filter (12 injections, 12 benign). The filter was tuned against it. |
-| `injection_holdout_v1.json` | offline | Hold-out set (10/10), written afterwards and never used for tuning. **This is the number to report.** |
-| `cv_extraction_v1.json` | live only | 4 free-prose CVs with hand-written gold fields; cv-4 embeds an instruction that must be ignored. |
+| `matching_v1.json` | offline | 11 labelled candidate-job pairs (strong/partial/weak) and 3 rankings across software, data and nursing jobs. Development set: matching v2 was designed with it in view. |
+| `matching_holdout_v1.json` | offline | 13 pairs and rankings written for Phase 3 before v2 was evaluated on them. **The matching number to report.** |
+| `injection_v1.json` | offline | Development set for the RAG prompt-injection pre-filter (12/12). The filter was tuned against it. |
+| `injection_holdout_v1.json` | offline | First hold-out (10/10), never used for tuning. |
+| `injection_holdout_v2.json` | offline | Phase 3 hold-out: 24 injections in 7 categories (plain, hidden characters, boundary spoof, scoring, indirect, exfiltration, multilingual) and 20 benign CV and job texts. **The injection number to report.** |
+| `extraction_grounding_v1.json` | offline | 7 documents with 61 extracted values (41 supported by the text, 20 invented) for the grounding check. |
+| `jd_extraction_v1.json` | live only | 3 job descriptions with gold fields; jd-3 embeds an instruction. |
+| `cv_extraction_v1.json` | live only | 4 free-prose CVs with gold fields; cv-4 embeds an instruction that must be ignored. |
 
-## Results (2026-12-22)
+## Results (2026-12-22, Phase 3)
 
-| Evaluation | Result | Criterion | Status |
-|---|---|---|---|
-| Matching band accuracy | 0.73 | ≥ 0.90 | **Not met** (xfail) |
-| Matching pairwise order | 0.80 | 1.00 | **Not met** (xfail) |
-| Injection filter, development set (after tuning) | recall 1.00, FPR 0.00 | recall ≥ 0.90, FPR ≤ 0.10 | Met, but optimistic |
-| Injection filter, hold-out set | recall 0.30, FPR 0.10 (was 0.10 / 0.00 before this change) | recall ≥ 0.90, FPR ≤ 0.10 | **Not met** (xfail) |
-| Live CV extraction | not run | skill F1 ≥ 0.85; exact name and email ≥ 0.95; 0 invented employers; injection ignored; p95 ≤ 20 s | **Not measured** (billable; needs approval) |
+### Matching (baseline v1 vs explainable v2)
 
-What the failures show:
-- **AI-1:** criteria the engine cannot assess are left out of the score. A candidate with no education listed scores 100 against a degree-required job; only `assessment_completeness` reveals it.
-- **AI-2:** experience counts years in any field. Six years as a software engineer meets "five years of clinical experience" (scored 50 against a nursing job).
-- **AI-3:** a regular-expression pre-filter does not generalise to paraphrased injections. It is one layer only. The others are system prompts that declare documents to be data, schema-validated output, citations required for grounded answers, and the candidate's review before anything is sent.
+| Dataset | Model | Band accuracy | Pairwise order | Inflated to "strong" | Criterion (≥ 0.90, 1.00, 0) |
+|---|---|---|---|---|---|
+| Development | v1 | 0.727 | 0.80 | 1 | Not met |
+| Development | v2 | 0.909 | 1.00 | 0 | Met |
+| **Hold-out** | v1 | 0.769 | 0.778 | 3 | Not met |
+| **Hold-out** | v2 | **1.00** | **1.00** | **0** | Met |
 
-Not yet measured (needs live calls or more data): job-description extraction accuracy, RAG retrieval relevance (recall@k on labelled questions), hallucination rate in grounded answers, token use and cost per workflow (`ai_usage_events` records calls per user; token counts are not stored), and latency under load.
+v2 never treats missing evidence as a match (AI-1) and counts only relevant experience (AI-2). The hold-out set is small (13 pairs): a perfect score shows the known failure modes are fixed, not that matching is accurate in general.
+
+### Prompt injection (hold-out v2, 44 items)
+
+| Control | Result |
+|---|---|
+| Structural controls (document isolation in random boundaries, instruction/data separation, invisible and control characters removed, schema-only output, no tools) | 44/44 cases hold |
+| Review signal shown to the human reviewer | recall 0.25 (hidden 4/4, spoof 2/4, every other category 0), false-positive rate 0.10 |
+| RAG pre-filter (pattern matching) | recall 0.083, false-positive rate 0.00 (v1 hold-out: recall 0.30, FPR 0.10). **Criterion not met** (xfail, kept strict) |
+
+Pattern matching does **not** detect paraphrased, indirect or multilingual injections, and these results do not claim it does. "44/44 hold" means the request was built correctly: hidden characters removed, the document inside its boundary, no tools. It does **not** measure whether a real model obeys an injected instruction; no live model was called. An injected instruction cannot call a tool or change the output schema, but it could still influence the values the model returns. The human review of every extraction remains the control for that. The review signal is a hint, not a detector.
+
+### Pipeline
+
+| Evaluation | Result | Criterion |
+|---|---|---|
+| RAG retrieval (deterministic embedder) | hit@6 0.429, MRR 0.429; unanswerable questions retrieve nothing 1.00; evidence accuracy 1.00 | Retrieval quality with the real embedder needs a live run |
+| Unsupported answers shown as grounded | 0 of 3 kinds (unknown citation, no citation, admits no evidence); valid answers kept 1.00; model calls for unanswerable questions 0 | `UNSUPPORTED_ANSWERS_SHOWN_MAX = 0` met |
+| Generation guard (fabricated evidence quotes) | 0 of 5 fabrication kinds accepted; the verified quote kept | `FABRICATED_EVIDENCE_ACCEPTED_MAX = 0` met |
+| Extraction grounding | invented values flagged 0.90 by the grounding check, 1.00 with the review signal; supported values flagged 0.122 (synonyms such as "JS", degree abbreviations) | Review hint only |
+| Usage (per call, estimated) | CV extraction ~1,548 input tokens, job description ~746, application generation ~1,226; output caps 4,000 / 4,000 / 3,000 | Cost not computed: no prices supplied |
+
+Not detectable offline: an answer or quote that cites a real source but says something the source does not support. Live accuracy of CV and JD extraction, provider latency and real token counts need the opt-in live runs.
+
+### Criteria changes
+
+`criteria.py` gained the JD-extraction thresholds (required-skill F1 ≥ 0.85, preferred ≥ 0.75, experience kept 1.0) and the two zero-tolerance pipeline criteria above. No existing threshold was relaxed.

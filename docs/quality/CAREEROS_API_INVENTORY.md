@@ -255,3 +255,20 @@ Changed behaviour on existing routes:
 - Job create, update, publish and archive write audit events (`job.created`, `job.updated`, `job.published`, `job.archived`).
 - Organisation approve, reject, suspend and reactivate, and a company admin's email verification while their organisation is pending, email the organisation's company admins (never the admin's reason).
 - `GET /admin/users` returns `legal_hold` on each user.
+
+## Routes added or changed by Phase 3 (2026-12-22, not deployed)
+
+**117 API routes** (1 added). `backend/tests/test_role_matrix.py` lists 120 entries (the API routes, `/`, `/health` and `/health/ready`).
+
+| Workstream | Method | Path | Handler | Access | Input | Frontend |
+|---|---|---|---|---|---|---|
+| Release controls | GET | `/api/v1/config` | `public_config` (public_config.py) | Public; no personal data | — | lib/publicConfig.ts (`usePublicConfig`: demo banner, privacy banner, CV upload notice) |
+
+The response gives `data_mode` (`demo` or `live`), `cv_upload_acknowledgement` (the exact value a CV upload must send) and `privacy_notice` (URL and version, when both are configured). A frontend setting alone can never enable live mode: the banner shows unless the backend reports `live`, and the backend refuses `live` at start-up until the release conditions in [real-data-release.md](../deployment/real-data-release.md) are met.
+
+Changed behaviour on existing routes:
+
+- `POST /api/v1/auth/register` and `POST /api/v1/auth/register/company` count every attempt and return **429** with `Retry-After` beyond `REGISTRATION_MAX_PER_CLIENT` per client address or `REGISTRATION_MAX_GLOBAL` in total per `REGISTRATION_WINDOW_MINUTES`. The client address comes from `CLIENT_IP_HEADER` only when it is configured, and must parse as one IP address.
+- `POST /api/v1/candidates/{candidate_id}/cv` requires the form field `data_acknowledgement` with the value `GET /api/v1/config` gives (`synthetic_data` in demo mode, `privacy_notice:<version>` in live mode). Without it: 422, nothing stored. Accepted uploads record `cv.upload_acknowledged`.
+- CV and job extractions store a `_review` block in `extracted_data` (review signals and values not found in the source text). It is shown as a caution to the reviewer and never reaches approved data (schemas ignore unknown keys; the frontend strips it before approving).
+- Matches return the explainable v2 scoring: criteria without evidence count as unmet, not as matched, and `assessment_completeness` and per-criterion outcomes are shown.

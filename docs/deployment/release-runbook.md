@@ -274,7 +274,11 @@ Follow guide sections 3 to 6, then run section 5 below.
 | CV files (volume `careeros_storage`) | Fly takes automatic daily volume snapshots (check retention under the volume in the Fly dashboard) | `fly volumes snapshots list <volume-id>`, then create a new volume from a snapshot |
 | Application | Every deploy is a Fly release | `fly releases --app careeros-demo`, then `fly deploy --image <previous image>`. If the schema changed, roll the database back only from the pre-migration backup, after approval. |
 
-Test a restore once, into a scratch Neon branch, before relying on it.
+Test a restore once, into a scratch Neon branch, before relying on it, and verify it with `backend/scripts/verify_restore.py`: record a read-only manifest of the source first, then compare the restored copy with it (revision, every table's row count, the append-only guard triggers, extensions). Commands: [enterprise-operations-checklist.md](enterprise-operations-checklist.md), section 9.4.
+
+**Recovery objectives (not yet agreed).** With the current setup the expected recovery point is the Neon point-in-time window (seconds of data loss, within that window) and the recovery time is how long it takes to restore a branch and switch `DATABASE_URL` (minutes, by hand). The owner should agree target values; none are promised here.
+
+**Background work after a restart.** CV and job extractions are leases in the database: the recovery worker started with the app takes over any claim older than `PROCESSING_RECOVERY_TIMEOUT_SECONDS`, so a crash or redeploy loses no queued work (it may repeat one AI call). Application generation is never repeated automatically.
 
 ## 7. Monitoring
 

@@ -1,6 +1,6 @@
 # Enterprise deployment and operations checklist
 
-For the release that carries the enterprise completion programme (features A–H) and Enterprise Readiness Phase 2 (sessions, job audit, organisation emails, legal hold, production guards, readiness check). **Nothing in this checklist has been done in production.** Production is still v19 (`rel-65fb297`, database at `c4e7a1b9d2f5`). Each step that changes production needs the product owner's explicit approval at that time.
+For the release that carries the enterprise completion programme (features A–H), Enterprise Readiness Phase 2 (sessions, job audit, organisation emails, legal hold, production guards, readiness check) and Phase 3 (explainable matching, data mode, consent-history guard, registration limit, least-privilege role, AI review signals, email retries, pool settings, restore check; section 9). **Nothing in this checklist has been done in production.** Production is still v19 (`rel-65fb297`, database at `c4e7a1b9d2f5`). Each step that changes production needs the product owner's explicit approval at that time.
 
 Use it together with [release-runbook.md](release-runbook.md), which explains the release migration gate, backups and secrets in detail.
 
@@ -27,7 +27,7 @@ Use it together with [release-runbook.md](release-runbook.md), which explains th
   - `backend-tests` (SQLite);
   - `backend-postgres` (pgvector service);
   - `frontend` (lint, `tsc`, Vitest, build);
-  - `e2e` (Playwright, 33 tests).
+  - `e2e` (Playwright, 35 tests).
 - [ ] CI uses synthetic credentials only. The `guard` job fails if the configuration names a production service: a Neon or Fly host, the production domain, or a key shaped like an OpenAI (`sk-`) or Resend (`re_`) key. The test databases are throwaway service containers; the e2e seed and server refuse any database whose name does not end in `_e2e`.
 - [ ] Review the merge to `main` through a pull request. No direct pushes.
 
@@ -52,7 +52,7 @@ No secret changes are needed for this release. If any are made, follow the runbo
 
 ## 3. Database migrations (approval gate)
 
-Five additive migrations go after the production head `c4e7a1b9d2f5`:
+Seven additive migrations go after the production head `c4e7a1b9d2f5`:
 
 | Revision | Feature | Change | Locks |
 |---|---|---|---|
@@ -61,17 +61,20 @@ Five additive migrations go after the production head `c4e7a1b9d2f5`:
 | `9d3b6f2a8c41` | H deletion | New table `account_deletion_requests` with a partial unique index | New table only |
 | `b3e8f1c6a2d9` | Sessions | Nullable `last_used_at`, `device_label` on `refresh_token_families`; the `revoked_reason` CHECK gains `user_revoked` | ADD COLUMN nullable; dropping and re-adding the CHECK scans the table once under an ACCESS EXCLUSIVE lock (small table). Its downgrade fails while `user_revoked` rows exist (tested) |
 | `d6a2c9e4f817` | Legal hold | New table `legal_holds` with a partial unique index | New table only |
+| `e2b7d4a9c3f1` | Phase 3: consent history append-only | Guard function and `BEFORE UPDATE OR DELETE` / `BEFORE TRUNCATE` triggers on `candidate_access_audit_events` (only the foreign-key `SET NULL` of a deleted row's reference is allowed) | `CREATE TRIGGER` takes a brief SHARE ROW EXCLUSIVE lock; no rows change |
+| `f4c1a8e6b2d7` | Phase 3: registration limit | New table `registration_attempts` (id, `client_key`, `created_at`) with an index | New table only |
 
 No existing row is changed. Each migration has a downgrade. Verified on PostgreSQL 16 + pgvector:
 - downgrade and re-upgrade round trips (`test_*_postgres.py`);
 - the schema-drift check `test_migrated_schema_matches_the_models`.
 
-The single head was checked with `alembic heads` (it shows `d6a2c9e4f817`).
+The single head was checked with `alembic heads` (it shows `f4c1a8e6b2d7`).
 
 - [ ] Confirm the Neon target (runbook section 3, step 1).
-- [ ] `alembic heads` shows exactly `d6a2c9e4f817`.
-- [ ] Neon branch backup and a verified `pg_dump` (runbook step 3; use the file name `careeros-before-d6a2c9e4f817.dump`).
-- [ ] **Owner approval**, then stage `MIGRATION_APPROVED_REVISION=d6a2c9e4f817` (runbook step 5). The gate applies all five migrations in one release only when that exact head is approved.
+- [ ] `alembic heads` shows exactly `f4c1a8e6b2d7`.
+- [ ] Record a manifest of production **before** the backup, read-only (section 9.4), so the backup can be verified against it.
+- [ ] Neon branch backup and a verified `pg_dump` (runbook step 3; use the file name `careeros-before-f4c1a8e6b2d7.dump`).
+- [ ] **Owner approval**, then stage `MIGRATION_APPROVED_REVISION=f4c1a8e6b2d7` (runbook step 5). The gate applies all seven migrations in one release only when that exact head is approved.
 
 ## 4. Deploy
 
@@ -119,3 +122,57 @@ The single head was checked with `alembic heads` (it shows `d6a2c9e4f817`).
 3. Dry run against production: counts only.
 4. Owner approves the first `--execute` run; then schedule it (for example, daily).
 5. Record each run (`user.deletion_completed` audit events hold ids and counts only).
+
+## 9. Phase 3 additions
+
+**Nothing here has been done in production.** Each item that changes production needs the owner's approval at that time.
+
+### 9.1 Decisions (Phase 3)
+
+| # | Decision | Default built |
+|---|---|---|
+| 10 | Registration limit values | 10 an hour per client address, 300 an hour in total (`REGISTRATION_*`) |
+| 11 | Verify how Fly sets `Fly-Client-IP` (S-2), then set `CLIENT_IP_HEADER=Fly-Client-IP` | Unset: per-address limits fall back to the global limit only |
+| 12 | Apply the least-privilege role script `deploy/neon-app-role.sql` (S-1) | Not applied; the app still uses the owner role |
+| 13 | Statement timeout | Off (`DB_STATEMENT_TIMEOUT_MS=0`); 30000 is a reasonable first value |
+| 14 | Real-data release (`DATA_MODE=live`) | Refused in code until `REAL_DATA_RELEASE_APPROVED` is changed in a reviewed commit; see [real-data-release.md](real-data-release.md) |
+
+### 9.2 Settings (all optional; defaults are safe)
+
+| Setting | Default | Range | Notes |
+|---|---|---|---|
+| `DATA_MODE` | `demo` | `demo`, `live` | `live` is refused at start-up until the release conditions are met |
+| `REGISTRATION_WINDOW_MINUTES` / `REGISTRATION_MAX_PER_CLIENT` / `REGISTRATION_MAX_GLOBAL` | 60 / 10 / 300 | see config | 429 with `Retry-After` when exceeded |
+| `EMAIL_SEND_ATTEMPTS` / `EMAIL_RETRY_BACKOFF_SECONDS` | 3 / 0.5 | 1–5 / 0–10 | Transient failures only, one idempotency key per message |
+| `EMAIL_TIMEOUT_SECONDS` / `EMAIL_SEND_DEADLINE_SECONDS` | 10 / 25 | 1–60 / 1–120 | Bounds how long a request can wait on email. The deadline must exceed twice the timeout plus the backoff, or a timed-out attempt is never retried |
+| `DB_POOL_SIZE` / `DB_MAX_OVERFLOW` / `DB_POOL_TIMEOUT_SECONDS` | 5 / 10 / 30 | see config | SQLAlchemy's defaults; per process. Measured locally, a larger pool did not raise throughput (CPU-bound) |
+| `DB_POOL_RECYCLE_SECONDS` | 1800 | 60–86400 | New: replaces connections closed by the pooler |
+| `DB_STATEMENT_TIMEOUT_MS` | 0 (off) | 0–600000 | `SET LOCAL` per transaction; safe behind Neon's pooler |
+
+### 9.3 Least-privilege role (S-1), after decision 12
+
+1. After the migrations, run `deploy/neon-app-role.sql` as the owner role (it ends with a check query; every guarded table must show no UPDATE or DELETE for the app role).
+2. Create the app role's password in the Neon console, then set `DATABASE_URL` to the app role and keep `ALEMBIC_DATABASE_URL` on the owner (runbook "Entering secret values safely").
+3. **Re-run the script after every future migration** that creates a table, so the new table gets its grants.
+
+See [deployment-database-roles.md](../deployment-database-roles.md).
+
+### 9.4 Verifying a backup or restore
+
+`backend/scripts/verify_restore.py` compares a restored database with a manifest of the source. Both commands are read-only. The URL is read from an environment variable you set in your own terminal; it is never printed.
+
+```powershell
+python -m scripts.verify_restore manifest --url-env SOURCE_DB_URL --out before.json
+```
+
+```powershell
+python -m scripts.verify_restore verify --url-env RESTORED_DB_URL --manifest before.json
+```
+
+It checks the Alembic revision, every table and its exact row count, every enabled trigger (including the append-only guards) and the extensions, all from one snapshot. It does **not** compare contents, indexes, constraints, sequences or grants: after a restore, also re-run the role script and the smoke check. Add `--allow-newer-rows` for a point-in-time restore taken after the manifest. Exit 0 means verified, 1 differences, 2 a usage or connection error. Restore a Neon branch or a `pg_restore` into a scratch database, never into production.
+
+### 9.5 Rollback (Phase 3)
+
+- **Application:** the previous image runs on the migrated schema; it does not read `registration_attempts`. It has no registration limit or data-mode endpoint, and its frontend shows the demo banner unconditionally.
+- **Schema:** `e2b7d4a9c3f1` and `f4c1a8e6b2d7` downgrade cleanly (tested round trip). Downgrading `e2b7d4a9c3f1` removes the consent-history guard; prefer to leave it.
+- **Role:** to undo the role change, point `DATABASE_URL` back at the owner role (the app works with either).
