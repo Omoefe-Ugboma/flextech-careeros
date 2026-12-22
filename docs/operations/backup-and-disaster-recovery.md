@@ -6,7 +6,7 @@
 
 | Data | Backup | To confirm |
 |---|---|---|
-| Database | Neon point-in-time restore; a Neon branch and a `pg_dump` before each migration | The restore window on the current plan |
+| Database | Neon point-in-time restore; a Neon branch and a `pg_dump` before each migration | Confirmed 2026-12-22: 6 hours, Free plan |
 | CV files | Fly daily volume snapshots | Snapshot retention |
 | Application | Fly release images; Git | — |
 | Secrets | **Not backed up by CareerOS** | The owner keeps them in a password manager |

@@ -4,8 +4,8 @@
 
 ## 1. Owner, before approval
 
-- [ ] Fly: payment card added, spend alert set
-- [ ] Neon: plan and history window confirmed and written here: ____________
+- [ ] Fly: payment card added, spend alert set. The welcome credit expires 26 December 2026
+- [x] Neon: Free plan, 6-hour history window, one branch (`production`). Confirmed 2026-12-22
 - [ ] Approval given in writing for commit `0ca1e90`, the nine migrations and rollback to v19
 
 ## 2. Before the release
@@ -23,7 +23,7 @@
 
 ## 3. Release
 
-- [ ] Start time (UTC): ____________
+- [ ] Start time (UTC): ____________ (data can be rewound to this point for 6 hours only)
 - [ ] `MIGRATION_APPROVED_REVISION=b9e4a6d2f0c5` staged; no other secret or setting changed
 - [ ] `fly deploy` with the pushed image ends with exit code 0
 

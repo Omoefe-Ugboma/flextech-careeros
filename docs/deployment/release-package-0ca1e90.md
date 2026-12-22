@@ -128,7 +128,9 @@ Only for damaged or lost data. A bad release needs the image rollback only.
 | Launch | 1 day by default, up to 7 | $0.20 per GB-month |
 | Scale | 1 day by default, up to 30 | $0.20 per GB-month |
 
-Source: neon.com/docs, read 2026-12-22. **The plan in use has not been confirmed.** The database reports a 1 GB size limit, which matches Free. The owner confirms it in the Neon console.
+Source: neon.com/docs, read 2026-12-22. 
+
+**Confirmed in the Neon console, 2026-12-22:** Free plan; history window **6 hours** (Settings > Postgres > History window), the most Free allows; one branch, `production`, the default; 35.95 MB stored of 1 GB; 9.97 of 100 compute hours used since 19 December. At that pace the allowance would last about 30 days: watch it.
 
 **Before release:** create a branch named `before-b9e4a6d2f0c5` from the current state of the production branch. It keeps the data after the history window passes. Free allows 10 branches per project.
 
@@ -142,6 +144,20 @@ Source: neon.com/docs, read 2026-12-22. **The plan in use has not been confirmed
 6. Outside the window: use the branch made before release, or `pg_restore` the dump into a new database.
 
 Everything written after the chosen time is lost. CV files are not in Neon.
+
+## Fly account: confirmed by the owner, 2026-12-22
+
+Free plan, no card. Welcome credit $1.00, $0.17 used, $0.83 left, **expires 26 December 2026**.
+
+| Question | Answer | Basis |
+|---|---|---|
+| Is it stopped now? | After every 5 minutes of running; a visit restarts it | Fly's documentation and the live logs |
+| What stops on expiry? | No new resources can be created until a card is added | Fly's Free plan page |
+| Will the existing machine keep starting? | **Not stated.** Plan for it staying off | A replaced Fly page said machines stay stopped and machines and volumes may be deleted |
+| Will it cost anything? | No charge is described without a card | Fly's Free plan page |
+| Is a paid plan needed? | No. A card keeps the account on Free, with $5 of usage a month | Fly's Free plan page |
+
+Effect on the release: the migration step runs in a new temporary machine, so **expect a release after the credit expires to fail unless a card is added**. A release without a card before then would leave a live site that may go offline on 26 December, with rollback uncertain. Recommendation: do not release until a card is added.
 
 ## Fly cost
 
@@ -164,10 +180,10 @@ Prices from docs.fly.io, read 2026-12-22, in USD before any tax. London machine 
 
 | Risk | Effect | Handling |
 |---|---|---|
-| Fly account without a card | Machine stops every 5 minutes; service depends on expiring credit | Owner adds a card first |
+| Fly account without a card (**release blocker**) | Machine stops every 5 minutes; the site may go offline when the credit expires on 26 December 2026 | Owner decides whether to add a card; no release before that |
 | App uses the owner database role (S-1) | Wider damage if the app were compromised | Role script rehearsed; apply as a separate change after the release |
 | `CLIENT_IP_HEADER` unset (S-2) | No limit per network address; account lock and a global registration limit still apply | Verify on Fly, then set separately |
 | No alert webhook or outside monitor | Failures are only seen by looking | Owner supplies a webhook; watch by hand on release day |
-| Neon restore window unknown | Recovery may rely on the verified dump | Owner checks the Neon console |
+| Neon restore window is 6 hours | Damage found later cannot be undone from history | Pre-release branch and encrypted backup, both mandatory |
 | Live AI quality not measured | Demonstrations may show weak answers | Rehearse the demonstration with synthetic CVs |
 | Prompt-injection detection at 83% against a 90% target | Some hostile text is not flagged | Synthetic data only |
