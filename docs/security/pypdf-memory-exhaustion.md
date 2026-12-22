@@ -69,4 +69,4 @@ Fly's kernel (6.12.122-fly) was checked on the live machine with a short process
 
 ## Tests
 
-`backend/tests/test_cv_parse_memory.py` (34 tests; 14 need Linux and run in CI), with the files built by `hostile_documents.py`. With the limit removed, nine of them failed.
+`backend/tests/test_cv_parse_memory.py` (34 tests; 14 need Linux and run in CI), with the files built by `hostile_documents.py`. With only the limit removed, on the same image, eight of them failed, and two parsers together reached 3,019 MB. Most crafted files still end as "refused" then, by running out of time, so the memory tests are the ones that protect the limit.
