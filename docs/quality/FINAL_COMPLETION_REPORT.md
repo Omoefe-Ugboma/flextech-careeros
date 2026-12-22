@@ -54,7 +54,7 @@ Matching, grounded answers and fabricated-quote checks meet their criteria offli
 | TypeScript, ESLint, Ruff | Clean |
 | Role matrix | 121 routes, every role |
 | Migrations, empty database | Up, down to production's revision, and up again: clean; one head |
-| Migrations, about 221,000 synthetic rows | 8–11 s each way; row counts unchanged |
+| Migrations, 233,000 synthetic rows in 26 tables | Up, down, up: row counts and contents identical after every step; no model drift; no invalid index |
 | Data modes over HTTP | Demo accepts only the synthetic-data confirmation. Live refused at start-up in production and development |
 | Backup and restore script | Tested on local copies, not on Neon |
 | Load, one local process | 10 users: 95 requests/s, p95 154 ms. 30 users: 79 requests/s, p95 456 ms. No errors |
@@ -62,7 +62,8 @@ Matching, grounded answers and fabricated-quote checks meet their criteria offli
 
 - Skipped: the 251 PostgreSQL tests, run separately, and 7 paid live-AI tests.
 - Expected failures: two unmet prompt-injection criteria, and the old matching model kept for comparison.
-- Suites ran in parallel parts; the parts add up to the number collected.
+- Suites ran in parallel parts, each with its own recorded exit code (all 0). The parts add up to the number collected. CI runs each backend suite as one process.
+- One expected failure, the 0.90 criterion on hold-out v3, was added with the wider detector in `1706d35`. It records an unmet target; no passing test was changed into an expected failure.
 
 ## Migrations
 
@@ -70,7 +71,33 @@ Nine pending, all additive. Head `b9e4a6d2f0c5`. PENDING OWNER APPROVAL.
 
 ## GitHub Actions
 
-The result for this push is added in the following commit.
+[Run 50983013604](https://github.com/Omoefe-Ugboma/flextech-careeros/actions/runs/50983013604) on `4f4fbed`: all seven jobs succeeded (production-target guard, dependency audit, backend lint, frontend, SQLite, PostgreSQL + pgvector, Playwright). Later commits to this report change documentation only and get their own run.
+
+## Failed tasks investigated
+
+None was a product or test failure. All were faults in local helper scripts or the local machine.
+
+| Task | Command | Exit | Error | Cause | Resolution |
+|---|---|---|---|---|---|
+| Migration rehearsal | `bash populated.sh` | 2 | `can't open file 'C:\\Program Files\\Git\\populate.py'` | A folder variable was not exported, so the data step never ran | Script rewritten to report each step's exit code; passed |
+| Migration rehearsal, first re-run | `alembic check` | 127 | `New upgrade operations detected: remove_table zz_tables, zz_before` | The script's own tracking tables were seen as drift | Tables moved to a separate schema; passed |
+| Parallel SQLite suite | `bash sqlite_shards.sh 5` | 2 | None: 2,388 passed, 256 skipped, 2 expected failures of 2,646 | The last line, `ls ci-unused*`, returns 2 when nothing is left over | Exit codes now come from pytest; full suite re-run |
+| Git push | `git push origin rebuild-v2; ...; gh run list` | 127 | `gh: command not found` | The push succeeded (`14ef412..40a5646`); the GitHub CLI is not installed | CI read through the GitHub API |
+| Serial re-run of all suites | `bash verify_all.sh` | 4 | Logs stop at 09:50 | Windows was powered off at 09:49:59 | Re-run from the start; passed |
+
+The earlier scripts did not pass on pytest's exit codes, so their status proved nothing either way; results were read from the printed totals.
+
+After the restart, Docker on the development machine listed no containers or images. The cause is not known. Both data volumes are still listed but were not opened. The final local run therefore used a disposable in-memory PostgreSQL 16 server with the image CI uses.
+
+## Where each piece of work stands
+
+| State | What |
+|---|---|
+| Deployed | v19 only (`rel-65fb297`). Nothing from this programme |
+| Pushed and verified by CI | All code, tests and migrations up to `4f4fbed` |
+| Verified locally only | Migration rehearsal with data, data modes over HTTP, load probe |
+| Not verified | Neon restore, Fly rollback, client address header, real email delivery, alert webhook, live AI |
+| Waiting for the owner | The decisions listed below |
 
 ## Decisions for the owner
 
@@ -114,6 +141,6 @@ Neon (role, restore window, drill), Fly (client address header, rollback rehears
 | Alerting | PENDING EXTERNAL VERIFICATION |
 | Demonstration controls and banner | COMPLETE LOCALLY |
 | Test programme | COMPLETE LOCALLY, except paid live AI |
-| Push and CI | In progress |
+| Push and CI | COMPLETE (`4f4fbed`, seven of seven jobs) |
 | Production deployment | PENDING OWNER APPROVAL |
 | Real candidate data | BLOCKED until every release condition is met |
