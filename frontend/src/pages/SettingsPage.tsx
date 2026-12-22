@@ -13,6 +13,7 @@ import {
   DELETION_PHRASE,
   downloadMyData,
   EXPORT_LIMIT_MESSAGE,
+  getAiUsage,
   getDeletionStatus,
   requestDeletion,
 } from "../lib/accountApi";
@@ -198,6 +199,28 @@ function SessionsCard() {
   );
 }
 
+function AiUsageCard() {
+  const state = useAsync((signal) => getAiUsage(signal), [], "Could not load your AI usage.");
+  return (
+    <Card title="AI usage" description="Your AI requests in the last 24 hours. Each one becomes available again 24 hours after it was used.">
+      {state.error && !state.data && <p className="text-sm" role="alert">{state.error}</p>}
+      {state.data && (
+        <ul className="stack-sm" style={{ listStyle: "none", margin: 0, padding: 0 }} aria-label="AI usage">
+          {state.data.items.map((item) => (
+            <li key={item.operation} className="text-sm" style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+              <span>{item.label.charAt(0).toUpperCase() + item.label.slice(1)}</span>
+              <span className="text-muted">
+                {item.limit === 0 ? "Turned off" : `${item.used} of ${item.limit} used`}
+                {item.next_available_at && `, next available ${new Date(item.next_available_at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}`}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
 function DataExportCard() {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
@@ -344,6 +367,7 @@ export default function SettingsPage() {
           <PasswordCard />
           <SessionsCard />
           <NotificationCard />
+          <AiUsageCard />
           <DataExportCard />
           <DeleteAccountCard />
         </div>

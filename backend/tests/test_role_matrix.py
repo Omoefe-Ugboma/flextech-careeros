@@ -228,6 +228,7 @@ MATRIX = [
     route("PATCH", "/candidate-access/requests/{access_request_id}/decision", CANDIDATE),
     route("GET", "/candidate-access/history/mine", CANDIDATE),
     route("GET", "/account/export", SIGNED_IN),
+    route("GET", "/account/ai-usage", SIGNED_IN),
     route("GET", "/account/deletion", SIGNED_IN),
     route("POST", "/account/deletion", SIGNED_IN),
     route("DELETE", "/account/deletion", SIGNED_IN),

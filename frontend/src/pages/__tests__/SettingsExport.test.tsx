@@ -24,6 +24,7 @@ describe("Settings: download my data", () => {
     const server = mockApi({
       "GET /api/v1/me/preferences/notifications": prefs,
       "GET /api/v1/account/deletion": deletion,
+      "GET /api/v1/account/ai-usage": { status: 200, data: { window_hours: 24, items: [] } },
       "GET /api/v1/auth/sessions": { status: 200, data: [] },
       "GET /api/v1/account/export": {
         status: 200,
@@ -42,6 +43,7 @@ describe("Settings: download my data", () => {
     mockApi({
       "GET /api/v1/me/preferences/notifications": prefs,
       "GET /api/v1/account/deletion": deletion,
+      "GET /api/v1/account/ai-usage": { status: 200, data: { window_hours: 24, items: [] } },
       "GET /api/v1/auth/sessions": { status: 200, data: [] },
       "GET /api/v1/account/export": { status: 429, data: { detail: "limit" } },
     });
@@ -55,6 +57,7 @@ describe("Settings: download my data", () => {
     mockApi({
       "GET /api/v1/me/preferences/notifications": prefs,
       "GET /api/v1/account/deletion": deletion,
+      "GET /api/v1/account/ai-usage": { status: 200, data: { window_hours: 24, items: [] } },
       "GET /api/v1/auth/sessions": { status: 200, data: [] },
       "GET /api/v1/account/export": { status: 500, data: { detail: "boom" } },
     });

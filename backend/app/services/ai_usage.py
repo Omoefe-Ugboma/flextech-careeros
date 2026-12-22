@@ -15,6 +15,7 @@ Not limited: crash-recovery reprocessing (the system's own retry), and
 requests while AI is not configured (no billable call can happen).
 """
 
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 from fastapi import status
@@ -121,3 +122,34 @@ def reserve(db: Session, user_id: int, operation: str) -> None:
 
     db.add(AIUsageEvent(user_id=user_id, operation=operation, created_at=now))
     db.flush()
+
+
+@dataclass(frozen=True)
+class UsageItem:
+    operation: str
+    label: str
+    used: int
+    limit: int
+    # When the next request is possible; None if one is possible now, or
+    # the operation is turned off (limit 0).
+    next_available_at: datetime | None
+
+
+def summary(db: Session, user_id: int) -> list[UsageItem]:
+    """The user's own use of each operation in the last 24 hours."""
+    now = _now()
+    items = []
+    for operation in AI_USAGE_OPERATIONS:
+        used = usage_in_window(db, user_id, operation, now)
+        limit = limit_for(operation)
+        waiting = limit > 0 and len(used) >= limit
+        items.append(
+            UsageItem(
+                operation=operation,
+                label=_LABELS[operation],
+                used=len(used),
+                limit=limit,
+                next_available_at=used[len(used) - limit] + WINDOW if waiting else None,
+            )
+        )
+    return items

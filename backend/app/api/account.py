@@ -8,8 +8,8 @@ from sqlalchemy.orm import Session
 from app.api.dependencies.auth import get_current_user
 from app.core.database import get_db
 from app.models.user import User
-from app.schemas.account import DeletionRequest, DeletionStatus
-from app.services import account_deletion, account_export
+from app.schemas.account import AIUsage, AIUsageItem, DeletionRequest, DeletionStatus
+from app.services import account_deletion, account_export, ai_usage
 
 router = APIRouter(prefix="/api/v1/account", tags=["Account"])
 
@@ -43,6 +43,18 @@ def export_my_data(
             "Cache-Control": "no-store",
             "X-Content-Type-Options": "nosniff",
         },
+    )
+
+
+@router.get("/ai-usage", response_model=AIUsage)
+def my_ai_usage(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """The caller's AI requests in the last 24 hours, with their limits."""
+    return AIUsage(
+        window_hours=int(ai_usage.WINDOW.total_seconds() // 3600),
+        items=[AIUsageItem.model_validate(item) for item in ai_usage.summary(db, current_user.id)],
     )
 
 

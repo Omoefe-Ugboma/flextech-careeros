@@ -17,3 +17,18 @@ class DeletionStatus(BaseModel):
     grace_days: int
     can_request: bool
     blocked_reason: str | None
+
+
+class AIUsageItem(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    operation: str
+    label: str
+    used: int
+    limit: int
+    next_available_at: datetime | None
+
+
+class AIUsage(BaseModel):
+    window_hours: int
+    items: list[AIUsageItem]

@@ -54,3 +54,17 @@ export const DELETION_BLOCKED: Record<string, string> = {
   platform_admin: "Platform administrator accounts cannot be deleted here. Ask an operator to remove your platform access first.",
   sole_company_admin: "You are the only administrator of an organisation. Invite another administrator before deleting your account.",
 };
+
+// ---- AI usage (the caller's own, rolling 24 hours)
+
+export interface AiUsageItem {
+  operation: string;
+  label: string;
+  used: number;
+  limit: number; // 0: turned off
+  next_available_at: string | null;
+}
+
+export async function getAiUsage(signal?: AbortSignal): Promise<{ window_hours: number; items: AiUsageItem[] }> {
+  return (await api.get<{ window_hours: number; items: AiUsageItem[] }>("/api/v1/account/ai-usage", { signal })).data;
+}
