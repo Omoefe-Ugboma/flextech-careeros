@@ -337,7 +337,7 @@ Rolling back production needs the owner's approval, except to contain an inciden
    fly machine update <machine-id> --app careeros-demo --image registry.fly.io/careeros-demo:rel-65fb297
    ```
 
-   v19 runs on the migrated schema, because every pending migration only adds. The refusal was confirmed by reading v19's code; the machine command has **not been rehearsed** (PENDING EXTERNAL VERIFICATION). Rehearse it on a staging app before the release.
+   v19 runs on the migrated schema, because every pending migration only adds. On 2026-12-22 the exact v19 image from Fly was run locally: its release step refused the migrated database, and it passed the smoke check there. The Fly machine command itself has **not been rehearsed**. Use the pinned command in the [release package](release-package-0ca1e90.md).
 4. **Schema:** leave it. Downgrading drops retry history, pending organisation changes, deletion requests, legal holds and unsent notices, so it needs a backup and separate approval.
 5. **Data mode:** set `DATA_MODE=demo`.
 6. Afterwards: `/health/ready`, the smoke check, and a note in the incident record.
