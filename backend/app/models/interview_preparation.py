@@ -30,8 +30,7 @@ class InterviewPreparation(Base):
     )
 
     cv_document_id: Mapped[int | None] = mapped_column(
-        ForeignKey("cv_documents.id", ondelete="SET NULL"),
-        nullable=True,
+        ForeignKey("cv_documents.id", ondelete="SET NULL"), nullable=True, index=True
     )
 
     # Job title and company at generation time, for display after the

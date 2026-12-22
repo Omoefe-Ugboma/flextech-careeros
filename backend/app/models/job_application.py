@@ -188,6 +188,7 @@ class JobApplication(Base):
             name="fk_job_applications_current_approval_id",
         ),
         nullable=True,
+        index=True,
     )
 
     generated_at: Mapped[datetime | None] = mapped_column(

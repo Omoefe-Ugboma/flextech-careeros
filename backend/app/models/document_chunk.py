@@ -45,7 +45,7 @@ class DocumentChunk(Base):
     candidate_id: Mapped[int | None] = mapped_column(ForeignKey("candidates.id", ondelete="CASCADE"))
     cv_document_id: Mapped[int | None] = mapped_column(ForeignKey("cv_documents.id", ondelete="CASCADE"))
     job_description_id: Mapped[int | None] = mapped_column(ForeignKey("job_descriptions.id", ondelete="CASCADE"))
-    organization_id: Mapped[int | None] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"))
+    organization_id: Mapped[int | None] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), index=True)
     # Where in the source the text comes from: a CV item label such as
     # "work_experience[0]" or "description#2", "required_skills[1]".
     item_ref: Mapped[str] = mapped_column(String(120), nullable=False)
