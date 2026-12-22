@@ -1,11 +1,11 @@
 # Release package: controlled demonstration release (`0ca1e90`)
 
-Prepared 2026-12-22. Follow the [release-day checklist](release-day-checklist-0ca1e90.md) on the day. **Status: PENDING OWNER APPROVAL. Nothing here has been run in production.** Synthetic data only; `DATA_MODE` stays `demo`.
+Prepared 2026-12-22. Follow the [release-day checklist](release-day-checklist-0ca1e90.md) on the day. **Status: RELEASED as v20 on 2026-12-22; see the [acceptance record](release-acceptance-v20.md). The text below is the plan as approved.** Synthetic data only; `DATA_MODE` stays `demo`.
 
 | Item | Value |
 |---|---|
 | Commit to deploy | `0ca1e902efcd3f668d5cda53a1d4642c0bd0117a` on `rebuild-v2` (CI run 51004020101: seven of seven jobs passed) |
-| Now in production | v19, image `careeros-demo:rel-65fb297` (`sha256:2826337898fffd6cea29d77b09fb06aa626b7a80714a5bf9aa1b289ee2f07bd2`), database `c4e7a1b9d2f5` |
+| In production before this release | v19, image `careeros-demo:rel-65fb297` (`sha256:2826337898fffd6cea29d77b09fb06aa626b7a80714a5bf9aa1b289ee2f07bd2`), database `c4e7a1b9d2f5` |
 | New image | The rehearsed image, pushed as `rel-0ca1e90`; pushed digest `sha256:af196e5c0662fa094cbf432596f8d82184cc61ffae9db86911be8389eee7eeb8`. Fly then reports the image inside it, `sha256:8d8cabcb2fa59cd0d0dff9980918e1a7bd890cfa26bc4bc19204b327bad0ffb8` |
 | Migrations | Nine, additive, `c4e7a1b9d2f5` to `b9e4a6d2f0c5` |
 | Verified backup | `careeros-backups/prod-20261222T145125Z.dump`, restored and matched: 28 tables, 306 rows, 6 triggers. A new one is taken just before release |

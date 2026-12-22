@@ -206,7 +206,7 @@ Every route is also listed with its expected access in `backend/tests/test_role_
 - `GET /api/v1/candidates/me/completeness`, `GET /api/v1/candidates/{id}/cv/{cv_id}`, `GET /api/v1/admin/users/{id}`: the screens get the same data from other endpoints; not gaps.
 
 
-## Routes added by the enterprise completion programme (2026-12-21, not deployed)
+## Routes added by the enterprise completion programme (2026-12-21, deployed in v20)
 
 Each one is listed in `backend/tests/test_role_matrix.py`, which calls it as every role: 113 tests, all passed. Line numbers are omitted because the files are still changing; search for the handler name.
 
@@ -236,7 +236,7 @@ Changed behaviour on existing routes:
 - The consented profile, CV and evidence reads now record a view event and return 404 for a paused candidate.
 - Requests by email or id silently skip, or return 404 for, a paused candidate.
 
-## Routes added by Enterprise Readiness Phase 2 (2026-12-21, not deployed)
+## Routes added by Enterprise Readiness Phase 2 (2026-12-21, deployed in v20)
 
 **116 API routes** (6 added), plus the new `/health/ready`. Every one is in `backend/tests/test_role_matrix.py`, which lists 119 entries (the API routes, `/`, `/health` and `/health/ready`).
 
@@ -258,7 +258,7 @@ Changed behaviour on existing routes:
 - Organisation approve, reject, suspend and reactivate, and a company admin's email verification while their organisation is pending, email the organisation's company admins (never the admin's reason).
 - `GET /admin/users` returns `legal_hold` on each user.
 
-## Routes added or changed by Phase 3 (2026-12-22, not deployed)
+## Routes added or changed by Phase 3 (2026-12-22, deployed in v20)
 
 **117 API routes** (1 added). `backend/tests/test_role_matrix.py` lists 120 entries (the API routes, `/`, `/health` and `/health/ready`).
 
@@ -275,7 +275,7 @@ Changed behaviour on existing routes:
 - CV and job extractions store a `_review` block in `extracted_data` (review signals and values not found in the source text). It is shown as a caution to the reviewer and never reaches approved data (schemas ignore unknown keys; the frontend strips it before approving).
 - Matches return the explainable v2 scoring: criteria without evidence count as unmet, not as matched, and `assessment_completeness` and per-criterion outcomes are shown.
 
-## Added or changed by the completion mandate (2026-12-22, not deployed)
+## Added or changed by the completion mandate (2026-12-22, deployed in v20)
 
 | Method | Path | Handler | Access | Input | Frontend |
 |---|---|---|---|---|---|

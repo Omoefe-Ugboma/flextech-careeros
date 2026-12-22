@@ -10,21 +10,21 @@ All **69 features** on `rebuild-v2` were reviewed. The dated sections below are 
 
 | Status | Meaning | Features |
 |---|---|---|
-| COMPLETE | Implemented, tested, and working in production (v19) or in CI | 39 |
-| COMPLETE LOCALLY | Implemented and tested locally and in CI; not deployed, or not exercised in production | 24 |
+| COMPLETE | Implemented, tested, and working in production (v19 or v20) or in CI | 41 |
+| COMPLETE LOCALLY | Implemented and tested locally and in CI; not exercised in production | 24 |
 | PENDING OWNER APPROVAL | Built; use waits for a decision | 1 |
-| PENDING EXTERNAL VERIFICATION | Built and tested with a substitute; needs a real outside service | 5 |
+| PENDING EXTERNAL VERIFICATION | Built and tested with a substitute; needs a real outside service | 3 |
 | BLOCKED | Cannot proceed | 0 |
 
-"COMPLETE" describes the version of the feature running as v19. Changes made to it since then are not deployed.
+**v20 (`0ca1e90`) has been in production since 2026-12-22** and includes every feature here. "Accepted on v19" means the feature was last exercised in production on v19; what was tested on v20 is in the [acceptance record](../deployment/release-acceptance-v20.md).
 
 | ID | Feature | Status | Note |
 |---|---|---|---|
-| A01 | Candidate registration | COMPLETE | Accepted in production on v19 |
-| A02 | Email verification and resend | PENDING EXTERNAL VERIFICATION | Needs a readable test mailbox to follow a real emailed link |
-| A03 | Sign-in with brute-force protection | COMPLETE | Accepted in production on v19 |
-| A04 | Sessions: access and refresh tokens | COMPLETE | Accepted in production on v19 |
-| A05 | Password reset | PENDING EXTERNAL VERIFICATION | Needs a readable test mailbox to follow a real emailed link |
+| A01 | Candidate registration | COMPLETE | Accepted in production on v20 by the owner |
+| A02 | Email verification and resend | COMPLETE | Real emailed link accepted on v20 by the owner; resend last exercised on v19 |
+| A03 | Sign-in with brute-force protection | COMPLETE | Sign-in accepted in production on v20 by the owner |
+| A04 | Sessions: access and refresh tokens | COMPLETE | Sign-out accepted in production on v20 by the owner |
+| A05 | Password reset | COMPLETE | Real emailed link accepted on v20 by the owner |
 | A06 | Password change | COMPLETE LOCALLY | Not exercised in production |
 | A07 | Organisation registration | COMPLETE | Accepted in production on v19 |
 | A08 | Duplicate-registration notice | COMPLETE | Accepted in production on v19 |
@@ -54,7 +54,7 @@ All **69 features** on `rebuild-v2` were reviewed. The dated sections below are 
 | C06 | Active CV, download and deletion | COMPLETE | Accepted in production on v19 |
 | C07 | Processing claims and crash recovery | COMPLETE LOCALLY | Recovery thread runs in production; crash recovery tested locally |
 | C08 | Job discovery, search and saved jobs | COMPLETE | Accepted in production on v19 |
-| C09 | Matching and match explanations | COMPLETE LOCALLY | v2 scoring not deployed |
+| C09 | Matching and match explanations | COMPLETE LOCALLY | v2 scoring deployed in v20, not exercised in production |
 | C10 | Weighted skill gap | COMPLETE LOCALLY | Not exercised in production |
 | C11 | Application drafts (AI) | COMPLETE LOCALLY | Draft accepted on v19; edit and approve tested locally |
 | C12 | Application tracking | COMPLETE LOCALLY | Not exercised in production |

@@ -1,6 +1,6 @@
 # CareerOS system architecture
 
-As built on `rebuild-v2`, 2026-12-22. Production still runs v19 (`rel-65fb297`), which lacks the parts marked †.
+As built on `rebuild-v2`, 2026-12-22. Production has run v20 (`rel-0ca1e90`) since 2026-12-22. Parts marked † arrived with v20.
 
 ## Overview
 

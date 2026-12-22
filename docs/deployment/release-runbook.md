@@ -4,13 +4,15 @@ This complements [fly-neon-guide.md](fly-neon-guide.md), which has the account s
 
 **Data:** synthetic only until P-0 (`docs/phase-4.1/p0-retention-checklist.md`) is signed off. Every page shows the demo banner (`VITE_DEMO_MODE=true` in the image).
 
-**Related:** [checklist for the pending release](enterprise-operations-checklist.md), [backup and recovery](../operations/backup-and-disaster-recovery.md), [monitoring and incidents](../operations/monitoring-and-incident-response.md), [database roles](../security/database-security.md).
+**Related:** [checklist used for v20](enterprise-operations-checklist.md), [backup and recovery](../operations/backup-and-disaster-recovery.md), [monitoring and incidents](../operations/monitoring-and-incident-response.md), [database roles](../security/database-security.md).
 
 ## 1. What the release contains
 
-### Pending release (not deployed, PENDING OWNER APPROVAL)
+### Release record: v20, 2026-12-22 (current production)
 
-Everything on `rebuild-v2` after v19. Migration head **`b9e4a6d2f0c5`**: nine additive migrations after production's `c4e7a1b9d2f5`, listed in the checklist, section 3. On a synthetic database of about 221,000 rows they took 8–11 seconds in each direction and changed no row count.
+Deployed and accepted for demonstration with synthetic data: [acceptance record](release-acceptance-v20.md). Commit `0ca1e90`, image `rel-0ca1e90`.
+
+Everything on `rebuild-v2` after v19, up to that commit. Migration head **`b9e4a6d2f0c5`**: nine additive migrations after v19's `c4e7a1b9d2f5`, listed in the checklist, section 3. On a synthetic database of about 221,000 rows they took 8–11 seconds in each direction and changed no row count.
 
 ### Earlier release (history)
 
