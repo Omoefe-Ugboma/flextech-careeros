@@ -4,7 +4,95 @@ Audit date 2026-12-21. Every entry was confirmed in the code: routes from the Fa
 
 Code: branch `rebuild-v2` at `69f4741`. Production: Fly v19, image `rel-65fb297`; application code identical to the branch (see [gap analysis](CAREEROS_GAP_ANALYSIS.md) section 1).
 
-## Summary
+## Current status, 2026-12-22 (use this section)
+
+All **69 features** on `rebuild-v2` were reviewed. The dated sections below are the original audit, kept as evidence; where they differ, this section is right.
+
+| Status | Meaning | Features |
+|---|---|---|
+| COMPLETE | Implemented, tested, and working in production (v19) or in CI | 39 |
+| COMPLETE LOCALLY | Implemented and tested locally and in CI; not deployed, or not exercised in production | 24 |
+| PENDING OWNER APPROVAL | Built; use waits for a decision | 1 |
+| PENDING EXTERNAL VERIFICATION | Built and tested with a substitute; needs a real outside service | 5 |
+| BLOCKED | Cannot proceed | 0 |
+
+"COMPLETE" describes the version of the feature running as v19. Changes made to it since then are not deployed.
+
+| ID | Feature | Status | Note |
+|---|---|---|---|
+| A01 | Candidate registration | COMPLETE | Accepted in production on v19 |
+| A02 | Email verification and resend | PENDING EXTERNAL VERIFICATION | Needs a readable test mailbox to follow a real emailed link |
+| A03 | Sign-in with brute-force protection | COMPLETE | Accepted in production on v19 |
+| A04 | Sessions: access and refresh tokens | COMPLETE | Accepted in production on v19 |
+| A05 | Password reset | PENDING EXTERNAL VERIFICATION | Needs a readable test mailbox to follow a real emailed link |
+| A06 | Password change | COMPLETE LOCALLY | Not exercised in production |
+| A07 | Organisation registration | COMPLETE | Accepted in production on v19 |
+| A08 | Duplicate-registration notice | COMPLETE | Accepted in production on v19 |
+| A09 | Workspace and role navigation | COMPLETE | Accepted in production on v19 |
+| A10 | Server-side authorisation policy | COMPLETE | Accepted in production on v19 |
+| P01 | Platform-admin provisioning | COMPLETE LOCALLY | Tested; production use needs the owner to provision a platform admin |
+| P02 | Organisation review | COMPLETE LOCALLY | Tested; production use needs the owner to provision a platform admin |
+| P03 | User administration | COMPLETE LOCALLY | Tested; production use needs the owner to provision a platform admin |
+| P04 | Audit log | COMPLETE LOCALLY | Tested; production use needs the owner to provision a platform admin |
+| P05 | Platform metrics | COMPLETE LOCALLY | Tested; production use needs the owner to provision a platform admin |
+| P06 | Legal holds | COMPLETE LOCALLY | Procedure drafted, waiting for approval |
+| O01 | Organisation dashboard and insights | COMPLETE | Accepted in production on v19 |
+| O02 | Recruiter invitations | PENDING EXTERNAL VERIFICATION | Needs a readable test mailbox to follow a real emailed link |
+| O03 | Team membership | COMPLETE LOCALLY | Not exercised in production |
+| O04 | Company-admin transfer and email change | COMPLETE LOCALLY | Scripts now tested |
+| O05 | Job creation with AI extraction | COMPLETE | Accepted in production on v19 |
+| O06 | Job publish and archive | COMPLETE | Accepted in production on v19 |
+| O07 | Job editing | COMPLETE LOCALLY | Not deployed |
+| O08 | Candidate access requests | COMPLETE | Accepted in production on v19 |
+| O09 | Consented candidate profile and CVs | COMPLETE | Accepted in production on v19 |
+| O10 | Consent audit trail | COMPLETE LOCALLY | Not deployed |
+| C01 | Candidate profile and details | COMPLETE | Accepted in production on v19 |
+| C02 | Profile completeness | COMPLETE | Accepted in production on v19 |
+| C03 | CV upload and text extraction | COMPLETE | Accepted in production on v19 |
+| C04 | CV AI extraction | COMPLETE | Accepted in production on v19 |
+| C05 | CV review and approval | COMPLETE LOCALLY | Tested in the browser locally |
+| C06 | Active CV, download and deletion | COMPLETE | Accepted in production on v19 |
+| C07 | Processing claims and crash recovery | COMPLETE LOCALLY | Recovery thread runs in production; crash recovery tested locally |
+| C08 | Job discovery, search and saved jobs | COMPLETE | Accepted in production on v19 |
+| C09 | Matching and match explanations | COMPLETE LOCALLY | v2 scoring not deployed |
+| C10 | Weighted skill gap | COMPLETE LOCALLY | Not exercised in production |
+| C11 | Application drafts (AI) | COMPLETE LOCALLY | Draft accepted on v19; edit and approve tested locally |
+| C12 | Application tracking | COMPLETE LOCALLY | Not exercised in production |
+| C13 | Interview preparation (AI) | COMPLETE | Accepted in production on v19 |
+| C14 | Dashboard, analytics and activity | COMPLETE | Accepted in production on v19 |
+| C15 | In-app notifications and preferences | COMPLETE | Accepted in production on v19 |
+| C16 | Profile sharing (consent) | COMPLETE | Accepted in production on v19 |
+| C17 | Personal data export | COMPLETE LOCALLY | Not deployed |
+| C18 | Staged account deletion | PENDING OWNER APPROVAL | Request and cancel tested; permanent deletion locked until the policy is approved |
+| C19 | My AI usage and limits | COMPLETE LOCALLY | New: Settings shows 24-hour use and limits |
+| R01 | OpenAI client safety | COMPLETE | Accepted in production on v19 |
+| R02 | AI usage limits and accounting | COMPLETE | Accepted in production on v19 |
+| R03 | RAG indexing and retrieval (pgvector) | COMPLETE | Accepted in production on v19 |
+| R04 | Ask my CV | COMPLETE | Accepted in production on v19 |
+| R05 | CV evidence for a job | COMPLETE | Accepted in production on v19 |
+| R06 | Organisation compares a consented CV with its job | COMPLETE | Accepted in production on v19 |
+| R07 | RAG evaluation | COMPLETE | Evaluation tool; live run 2026-12-20 |
+| X01 | Transactional email (Resend) | PENDING EXTERNAL VERIFICATION | Needs a readable test mailbox to follow a real emailed link |
+| X02 | Error handling, request IDs and logging | COMPLETE | Accepted in production on v19 |
+| X03 | Security headers, CORS, production docs off | COMPLETE | Accepted in production on v19 |
+| X04 | Single-origin serving | COMPLETE | Accepted in production on v19 |
+| X05 | Release migration gate | COMPLETE | Accepted in production on v19 |
+| X06 | Synthetic-data restriction | COMPLETE | Accepted in production on v19 |
+| X07 | Post-deploy smoke check | COMPLETE | Used in the v19 acceptance |
+| X08 | Development link tools | COMPLETE | Development tool; tested |
+| X09 | Database configuration safety | COMPLETE | Accepted in production on v19 |
+| X10 | Deployment (Fly, Neon, Docker) | COMPLETE | Accepted in production on v19 |
+| X11 | CI and automated acceptance | COMPLETE | Every job green on GitHub |
+| X12 | Demonstration and live data modes | COMPLETE LOCALLY | Not deployed; live mode stays refused |
+| X13 | Operational alerts | PENDING EXTERNAL VERIFICATION | Code tested; needs a real webhook and an outside monitor |
+| N02 | Session list and sign out other devices | COMPLETE LOCALLY | Not deployed |
+| N03 | Organisation profile editing | COMPLETE LOCALLY | Not deployed |
+| N04 | Emails to organisations on approval, rejection or suspension | COMPLETE LOCALLY | Not deployed; now durable |
+| N05 | Re-process a failed CV or job | COMPLETE LOCALLY | Not deployed |
+
+Not built, by choice: billing and paid subscriptions (only usage limits exist, and no pricing has been decided), multi-factor sign-in, organisation closure, and external job boards.
+
+## Summary (audit of 2026-12-21)
 
 | Classification | Features |
 |---|---|
@@ -306,7 +394,7 @@ The account purge (C18) is built and tested but **locked until the product owner
 
 ### O04 Company-admin transfer and email change
 
-- **Status:** IMPLEMENTED BUT NOT FULLY TESTED
+- **Status:** COMPLETE LOCALLY
 - **Description:** Operator scripts to move the company-admin role or change its email.
 - **Backend:** scripts/transfer_company_admin.py, update_company_admin_email.py
 - **API:** — (scripts)
@@ -314,10 +402,10 @@ The account purge (C18) is built and tested but **locked until the product owner
 - **Frontend:** —
 - **Roles:** Operator
 - **Dependencies:** —
-- **Tests:** none
+- **Tests:** `test_operator_scripts.py`
 - **Results 2026-12-21:** —
 - **Production acceptance:** NOT TESTED
-- **Note:** No automated tests (G8, T7).
+- **Note:** G8 and T7 closed 2026-12-22.
 
 ### O05 Job creation with AI extraction
 
@@ -943,18 +1031,10 @@ The account purge (C18) is built and tested but **locked until the product owner
 
 ### N02 Session list and sign out other devices
 
-- **Status:** NOT IMPLEMENTED
-- **Description:** —
-- **Backend:** —
-- **API:** —
-- **Tables:** refresh_token_families (data exists)
-- **Frontend:** —
-- **Roles:** —
-- **Dependencies:** —
-- **Tests:** none
-- **Results 2026-12-21:** —
-- **Production acceptance:** —
-- **Note:** G3
+- **Status:** COMPLETE LOCALLY
+- **Description:** Settings lists signed-in devices; sign out one or all others, effective at once.
+- **API:** GET /auth/sessions, DELETE /auth/sessions/{id}, POST /auth/sessions/revoke-others
+- **Tests:** `test_sessions.py`, `SettingsSessions.test.tsx`, `e2e`
 
 ### N03 Organisation profile editing
 
@@ -978,18 +1058,11 @@ The account purge (C18) is built and tested but **locked until the product owner
 
 ### N04 Emails to organisations on approval, rejection or suspension
 
-- **Status:** NOT IMPLEMENTED
-- **Description:** —
-- **Backend:** —
-- **API:** —
-- **Tables:** —
-- **Frontend:** —
-- **Roles:** —
-- **Dependencies:** Resend
-- **Tests:** none
-- **Results 2026-12-21:** —
-- **Production acceptance:** —
-- **Note:** G5
+- **Status:** COMPLETE LOCALLY
+- **Description:** Company admins are emailed when their organisation is awaiting review, approved, rejected, suspended or reactivated. The reviewer's reason is never included. Notices are stored with the change and retried for 72 hours.
+- **Backend:** services/organizations/notifications.py, services/email_outbox.py
+- **Tables:** email_outbox
+- **Tests:** `test_organization_notifications.py`, `test_email_outbox.py`, `test_email_outbox_postgres.py`
 
 ### N05 Re-process a failed CV or job
 
@@ -1015,3 +1088,29 @@ The account purge (C18) is built and tested but **locked until the product owner
 ### N06 Automated browser E2E and component tests; CI
 
 - **Status:** IMPLEMENTED AND TESTED (see X11)
+
+## Added 2026-12-22
+
+### P06 Legal holds
+
+- **Status:** COMPLETE LOCALLY; the [procedure](../privacy/legal-hold-procedure.md) is PENDING OWNER APPROVAL
+- **API:** GET, POST /admin/users/{id}/legal-hold; POST .../release
+- **Tests:** `test_legal_hold.py` and its PostgreSQL tests
+
+### C19 My AI usage and limits
+
+- **Status:** COMPLETE LOCALLY
+- **API:** GET /account/ai-usage (own data only)
+- **Tests:** `test_ai_usage_api.py`, `SettingsAiUsage.test.tsx`
+
+### X12 Demonstration and live data modes
+
+- **Status:** COMPLETE LOCALLY. Live mode is refused until a reviewed approval.
+- **API:** GET /config; the upload acknowledgement on POST /candidates/{id}/cv
+- **Tests:** `test_release_controls.py`, `DataMode.test.tsx`
+
+### X13 Operational alerts
+
+- **Status:** PENDING EXTERNAL VERIFICATION
+- **Backend:** core/alerts.py
+- **Tests:** `test_alerts.py`

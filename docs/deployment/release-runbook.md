@@ -4,7 +4,15 @@ This complements [fly-neon-guide.md](fly-neon-guide.md), which has the account s
 
 **Data:** synthetic only until P-0 (`docs/phase-4.1/p0-retention-checklist.md`) is signed off. Every page shows the demo banner (`VITE_DEMO_MODE=true` in the image).
 
+**Related:** [checklist for the pending release](enterprise-operations-checklist.md), [backup and recovery](../operations/backup-and-disaster-recovery.md), [monitoring and incidents](../operations/monitoring-and-incident-response.md), [database roles](../security/database-security.md).
+
 ## 1. What the release contains
+
+### Pending release (not deployed, PENDING OWNER APPROVAL)
+
+Everything on `rebuild-v2` after v19. Migration head **`b9e4a6d2f0c5`**: nine additive migrations after production's `c4e7a1b9d2f5`, listed in the checklist, section 3. On a synthetic database of about 221,000 rows they took 8–11 seconds in each direction and changed no row count.
+
+### Earlier release (history)
 
 | Area | State |
 |---|---|
@@ -193,7 +201,7 @@ Follow these steps before setting the approval:
    ```
 
    ```powershell
-   backend\.venv\Scripts\python.exe -m alembic -c backend\alembic.ini history -r 3f8a1c2d9b47:head
+   backend\.venv\Scripts\python.exe -m alembic -c backend\alembic.ini history -r c4e7a1b9d2f5:head
    ```
 
    The output must show one head and the expected revisions.
@@ -202,17 +210,17 @@ Follow these steps before setting the approval:
    - Additionally, take a `pg_dump` to a location you control. Run it in your own terminal, so the connection string never enters chat or a file in the repository:
 
      ```powershell
-     pg_dump --format=custom --no-owner --file careeros-before-9d3e5b7a1c20.dump "<owner connection string without +psycopg>"
+     pg_dump --format=custom --no-owner --file careeros-before-b9e4a6d2f0c5.dump "<owner connection string without +psycopg>"
      ```
 
    - Verify the dump:
 
      ```powershell
-     pg_restore --list careeros-before-9d3e5b7a1c20.dump
+     pg_restore --list careeros-before-b9e4a6d2f0c5.dump
      ```
 
      It must list the tables and exit with code 0.
-4. **Confirm it is safe.** The migration is additive: see section 1. It was verified on disposable PostgreSQL 16:
+4. **Confirm it is safe.** The migrations are additive: see section 1. They were verified on disposable PostgreSQL 16:
    - upgrade from empty;
    - upgrade of a populated historical schema;
    - downgrade, then re-upgrade;
@@ -220,7 +228,7 @@ Follow these steps before setting the approval:
 5. **Approve, then deploy.** Only the project owner approves a production migration. The approval is this secret, staged so nothing restarts:
 
    ```powershell
-   fly secrets set --stage --app careeros-demo MIGRATION_APPROVED_REVISION=9d3e5b7a1c20
+   fly secrets set --stage --app careeros-demo MIGRATION_APPROVED_REVISION=b9e4a6d2f0c5
    ```
 
    An approval names one revision, so it can never let a later migration through. You may leave it set, or remove it once the release succeeds:
@@ -272,7 +280,7 @@ Follow guide sections 3 to 6, then run section 5 below.
 |---|---|---|
 | Database | Neon point-in-time restore (the window depends on your plan: check Console → Settings), plus a Neon branch and a `pg_dump` before every migration | Restore a branch to a point in time, or `pg_restore` into a new database and switch `DATABASE_URL` |
 | CV files (volume `careeros_storage`) | Fly takes automatic daily volume snapshots (check retention under the volume in the Fly dashboard) | `fly volumes snapshots list <volume-id>`, then create a new volume from a snapshot |
-| Application | Every deploy is a Fly release | `fly releases --app careeros-demo`, then `fly deploy --image <previous image>`. If the schema changed, roll the database back only from the pre-migration backup, after approval. |
+| Application | Every deploy is a Fly release | `fly releases --app careeros-demo`, then follow section 9. After a migration, `fly deploy` with the old image is refused. |
 
 Test a restore once, into a scratch Neon branch, before relying on it, and verify it with `backend/scripts/verify_restore.py`: record a read-only manifest of the source first, then compare the restored copy with it (revision, every table's row count, the append-only guard triggers, extensions). Commands: [enterprise-operations-checklist.md](enterprise-operations-checklist.md), section 9.4.
 
@@ -285,7 +293,8 @@ Test a restore once, into a scratch Neon branch, before relying on it, and verif
 - **Fly health check:** `GET /health` every 30 s; an unhealthy machine is restarted. Fly also shows machine state, memory and restarts in the dashboard.
 - **Logs:** `fly logs --app careeros-demo`. The logs are structured JSON with a request id on every line, and the client sees the same id as "Reference" on errors.
 - **Cost:** an OpenAI spending limit and alert (S-0), the per-user AI limits above, and Fly billing alerts.
-- **Optional:** an external uptime monitor on `https://<app>/health`. Note that the machine auto-stops when idle, so the first check after idling may be slow.
+- **Alerts:** see [monitoring and incident response](../operations/monitoring-and-incident-response.md).
+- **Needed before real data:** an external uptime monitor on `https://<app>/health/ready`. Note that the machine auto-stops when idle, so the first check after idling may be slow.
 
 ## 8. Documentation validation checklist
 
@@ -312,3 +321,23 @@ Run this after changing any command in this runbook or the Fly/Neon guide, and b
    - The pooled and direct URL guards are still in place.
 7. **After a real change:** the length check prints a number above `0` for every secret you set, and `fly secrets list` shows the expected names.
 
+## 9. Rollback
+
+Rolling back production needs the owner's approval, except to contain an incident already in progress.
+
+1. **Refused release step:** nothing changed. The old version is still serving.
+2. **Bad release, schema not changed by it:** `fly deploy --app careeros-demo --ha=false --image <previous image>`.
+3. **Bad release after its migrations ran** (the case for the pending release): `fly deploy` with the old image **does not work**. That image's release step finds a revision it does not know and refuses ("unknown to this image"). Change the machine's image directly, which does not run the release step:
+
+   ```powershell
+   fly machine list --app careeros-demo
+   ```
+
+   ```powershell
+   fly machine update <machine-id> --app careeros-demo --image registry.fly.io/careeros-demo:rel-65fb297
+   ```
+
+   v19 runs on the migrated schema, because every pending migration only adds. The refusal was confirmed by reading v19's code; the machine command has **not been rehearsed** (PENDING EXTERNAL VERIFICATION). Rehearse it on a staging app before the release.
+4. **Schema:** leave it. Downgrading drops retry history, pending organisation changes, deletion requests, legal holds and unsent notices, so it needs a backup and separate approval.
+5. **Data mode:** set `DATA_MODE=demo`.
+6. Afterwards: `/health/ready`, the smoke check, and a note in the incident record.

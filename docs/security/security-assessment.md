@@ -1,0 +1,54 @@
+# Security assessment
+
+Branch `rebuild-v2`, 2026-12-22. An internal review by the development process, using code reading and automated tests. **It is not an independent penetration test**, which is recommended before real candidate data is accepted.
+
+"Tested" means an automated test asserts the property. "Reviewed" means the code was read and no test covers it.
+
+## Controls
+
+| Area | Control | Basis |
+|---|---|---|
+| Passwords | Argon2 hashing; length and common-password policy | Tested: `test_auth_password`, `test_password_policy` |
+| Sign-in | Per-account lock with one generic message; per-address limit when `CLIENT_IP_HEADER` is set | Tested: `test_login_throttle*` |
+| Sessions, JWT, cookies | Rotation with reuse detection, immediate revocation, HttpOnly/SameSite/Secure cookie, 32-character minimum key in production | Tested: `test_auth_refresh`, `test_refresh_*`, `test_sessions`, `test_token_forgery`, `test_production_guards` |
+| Account recovery | Hashed single-use tokens; reset revokes all sessions; request cooldown; same answer at the same speed for every address | Tested: `test_password_reset`, `test_account_enumeration` |
+| Role access | Every route called as every role (121 entries, 118 API routes) | Tested: `test_role_matrix` |
+| Tenant isolation | Every GET route swept for another tenant's data, plus id guessing | Tested: `test_tenant_isolation` |
+| CSRF | State changes need a Bearer token, which another site cannot read; the refresh cookie is SameSite=Lax and path-limited | Reviewed |
+| XSS | React escaping, no `dangerouslySetInnerHTML`, strict CSP, escaped emails | Tested: `test_security_headers`, `test_email`, `test_organization_notifications`; absence of raw HTML reviewed |
+| SQL injection | ORM and bound parameters | Reviewed |
+| Uploads | Size, type by content, page and zip-bomb limits; encrypted files refused; parsed in a child process with a timeout | Tested: `test_cv_parse_limits` |
+| Rate limits | Sign-in, registration, reset, verification, invitations, export, AI use | Tested per feature |
+| Audit history | Append-only database triggers on four tables | Tested: `test_audit_integrity*`, `test_consent_history_guard_postgres` |
+| Database privileges | Restricted application role script | Tested: `test_database_roles_postgres`. **Not applied in production** |
+| Secrets | None in the repository; hidden from settings output and logs; CI refuses production hosts and key-shaped values | Tested: CI `guard`, `test_production_guards` |
+| Personal data in logs | Emails, tokens and keys redacted; errors return a reference id | Tested: `test_logging`, `test_error_handling` |
+| AI input and output | See [AI evaluation report](../quality/AI_EVALUATION_REPORT.md) | Tested offline |
+| Dependencies | `pip-audit` and `npm audit`: no known vulnerabilities on 2026-12-22; now a CI job | Tested in CI |
+
+## Findings
+
+| ID | Severity | Finding | Resolution | Status |
+|---|---|---|---|---|
+| S-1 | High | The application is recorded as connecting to production as the database owner, which can bypass the audit guards | Script and tests ready: [database-security.md](database-security.md) | PENDING OWNER APPROVAL |
+| S-2 | High | Per-address limits are off unless `CLIENT_IP_HEADER` is set; not set in `fly.toml` | Header values validated in code. Fly's behaviour must be checked before it is set | PENDING EXTERNAL VERIFICATION |
+| S-3 | Medium | Registration had no rate limit | Per-address and global limits | COMPLETE LOCALLY |
+| S-4 | Low | Access tokens from before the release carry no session id | Expires 15 minutes after the release | COMPLETE LOCALLY |
+| S-5 | Medium | Password reset and resend-verification took longer for real accounts, revealing who has one | All account work now happens after the response | COMPLETE LOCALLY |
+| S-6 | Low | Registering the same address repeatedly: once the owner has been notified, a repeat attempt sends no email and answers faster | Content is identical; limited by S-3's rate limit and by emails to the owner. Removing it means changing the documented `verification_email_sent` answer | Open, accepted for now |
+| S-7 | Medium | An access token outlived its revoked session by up to 15 minutes | Session checked on every request | COMPLETE LOCALLY |
+| S-8 | Medium | No minimum signing-key length in production | Start-up guard. The operator must confirm the current key's length | COMPLETE LOCALLY |
+| S-9 | Medium | Consent history could be edited by application SQL | Append-only triggers | COMPLETE LOCALLY |
+| R-1 | High | Real-data processing could be enabled by configuration alone | Refused until a reviewed code change | COMPLETE LOCALLY |
+| AI-3 | Medium | Prompt injection cannot be reliably detected | Structural limits and human review; review signals improved. No real model tested | Open |
+
+## Prompt injection: what is and is not protected
+
+A document cannot call a tool, change the output format, reach another user's data or submit anything. It **can** still influence the values a model returns. Pattern signals miss some attacks and are easy to evade by design, so they only ask for review. This is a reduced risk, not a solved one.
+
+## Not covered
+
+- Independent penetration test.
+- Production configuration: nothing in production was inspected for this assessment.
+- Malware scanning of uploads. Files are parsed in a separate process and served only as downloads to people allowed to see them.
+- Multi-factor sign-in: not built. Recommended for platform administrators before real data.

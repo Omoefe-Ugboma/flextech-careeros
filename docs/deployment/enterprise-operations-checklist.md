@@ -52,7 +52,7 @@ No secret changes are needed for this release. If any are made, follow the runbo
 
 ## 3. Database migrations (approval gate)
 
-Seven additive migrations go after the production head `c4e7a1b9d2f5`:
+Nine additive migrations go after the production head `c4e7a1b9d2f5`:
 
 | Revision | Feature | Change | Locks |
 |---|---|---|---|
@@ -63,18 +63,20 @@ Seven additive migrations go after the production head `c4e7a1b9d2f5`:
 | `d6a2c9e4f817` | Legal hold | New table `legal_holds` with a partial unique index | New table only |
 | `e2b7d4a9c3f1` | Phase 3: consent history append-only | Guard function and `BEFORE UPDATE OR DELETE` / `BEFORE TRUNCATE` triggers on `candidate_access_audit_events` (only the foreign-key `SET NULL` of a deleted row's reference is allowed) | `CREATE TRIGGER` takes a brief SHARE ROW EXCLUSIVE lock; no rows change |
 | `f4c1a8e6b2d7` | Phase 3: registration limit | New table `registration_attempts` (id, `client_key`, `created_at`) with an index | New table only |
+| `a8d3f5c1e9b4` | Durable organisation notices | New table `email_outbox` (ids only) | New table only |
+| `b9e4a6d2f0c5` | Foreign-key indexes | 11 indexes on 7 tables, 4 of them already in production | `CREATE INDEX` blocks writes to each table while it builds (seconds at most at current sizes); `lock_timeout` 5 s |
 
 No existing row is changed. Each migration has a downgrade. Verified on PostgreSQL 16 + pgvector:
 - downgrade and re-upgrade round trips (`test_*_postgres.py`);
 - the schema-drift check `test_migrated_schema_matches_the_models`.
 
-The single head was checked with `alembic heads` (it shows `f4c1a8e6b2d7`).
+The single head was checked with `alembic heads` (it shows `b9e4a6d2f0c5`).
 
 - [ ] Confirm the Neon target (runbook section 3, step 1).
-- [ ] `alembic heads` shows exactly `f4c1a8e6b2d7`.
+- [ ] `alembic heads` shows exactly `b9e4a6d2f0c5`.
 - [ ] Record a manifest of production **before** the backup, read-only (section 9.4), so the backup can be verified against it.
-- [ ] Neon branch backup and a verified `pg_dump` (runbook step 3; use the file name `careeros-before-f4c1a8e6b2d7.dump`).
-- [ ] **Owner approval**, then stage `MIGRATION_APPROVED_REVISION=f4c1a8e6b2d7` (runbook step 5). The gate applies all seven migrations in one release only when that exact head is approved.
+- [ ] Neon branch backup and a verified `pg_dump` (runbook step 3; use the file name `careeros-before-b9e4a6d2f0c5.dump`).
+- [ ] **Owner approval**, then stage `MIGRATION_APPROVED_REVISION=b9e4a6d2f0c5` (runbook step 5). The gate applies all nine migrations in one release only when that exact head is approved.
 
 ## 4. Deploy
 
@@ -107,7 +109,7 @@ The single head was checked with `alembic heads` (it shows `f4c1a8e6b2d7`).
 
 ## 7. Rollback
 
-- **Application:** redeploy the previous image (v19, `rel-65fb297`). Its code does not read the new tables or columns, so it runs on the migrated schema. v19 ignores the new `sid` claim; families revoked as `user_revoked` stay revoked under v19. Legal holds are not honoured by v19's purge script, but its purge is locked too.
+- **Application:** return to the previous image (v19, `rel-65fb297`) with `fly machine update`, **not** `fly deploy`: v19's release step refuses the newer schema ([runbook](release-runbook.md), section 9). Its code does not read the new tables or columns, so it runs on the migrated schema. v19 ignores the new `sid` claim; families revoked as `user_revoked` stay revoked under v19. Legal holds are not honoured by v19's purge script, but its purge is locked too.
 - **Schema:** prefer to leave the additive migrations in place. To remove them, `alembic downgrade c4e7a1b9d2f5` with the owner role, after a backup. Note that this **drops**:
   - retry history;
   - pending organisation changes;
@@ -176,3 +178,13 @@ It checks the Alembic revision, every table and its exact row count, every enabl
 - **Application:** the previous image runs on the migrated schema; it does not read `registration_attempts`. It has no registration limit or data-mode endpoint, and its frontend shows the demo banner unconditionally.
 - **Schema:** `e2b7d4a9c3f1` and `f4c1a8e6b2d7` downgrade cleanly (tested round trip). Downgrading `e2b7d4a9c3f1` removes the consent-history guard; prefer to leave it.
 - **Role:** to undo the role change, point `DATABASE_URL` back at the owner role (the app works with either).
+
+## 10. Completion-mandate additions (2026-12-22)
+
+| Item | Production step | Status |
+|---|---|---|
+| Alerts (`ALERT_WEBHOOK_URL`, a secret; optional thresholds) | [Setting up alerts](../operations/monitoring-and-incident-response.md) | PENDING EXTERNAL VERIFICATION |
+| Durable notices (`EMAIL_OUTBOX_MAX_AGE_HOURS`, default 72) | None. Uses the same switch as crash recovery (`PROCESSING_RECOVERY_ENABLED`) | COMPLETE LOCALLY |
+| Password-reset and verification emails sent after the response | None | COMPLETE LOCALLY |
+| Settings → AI usage | None | COMPLETE LOCALLY |
+| Idle machine stops (`min_machines_running = 0`) | Owner decides whether to keep one running, so retries and alerts are not delayed (cost) | PENDING OWNER APPROVAL |

@@ -1,5 +1,7 @@
 # Deployment: database roles and the audit guards
 
+Step-by-step provisioning: [security/database-security.md](security/database-security.md).
+
 Phase 3.8 design; **Phase 3 (2026-12-22): implemented as `deploy/neon-app-role.sql` and tested end to end** by `backend/tests/test_database_roles_postgres.py` (38 tests) on a throwaway local database. **Nothing has been run against production:** no production role, credential or privilege has been created or changed. Production still connects as the owner role (gap O1, release condition S-1).
 
 ## What the database guards guarantee

@@ -1,6 +1,6 @@
 # Data retention and account deletion: proposed policy
 
-**Status: PROPOSAL. Not approved.** Every retention period below is a recommendation for the product owner, with legal review. Until the owner approves this policy:
+**Status: PENDING OWNER APPROVAL (proposal, not approved).** Every retention period below is a recommendation for the product owner, with legal review. Until the owner approves this policy:
 
 - users can **request** account deletion. The request is staged and reversible: nothing is erased.
 - the irreversible **purge is locked**. `ACCOUNT_PURGE_ENABLED` is refused outside `APP_ENV=test`, so production cannot purge until a reviewed code change lifts the lock.
@@ -32,13 +32,15 @@ Related: [`docs/data-retention.md`](../data-retention.md) covers the append-only
 | Roles, preferences, organisation memberships | their tables | Yes | Kept | **Deleted** | Account management |
 | Sessions, verification and reset tokens | token tables | Until expiry | **Revoked** at request time | **Deleted** | Security |
 | AI usage counters | `ai_usage_events` | 24-hour window used; rows kept | Kept | **Deleted** | Abuse prevention |
-| Login attempts | `login_attempts` (hashed keys, no email) | **Proposal: 30 days**, then deleted (no job for this exists yet) | n/a | n/a | Security |
+| Login attempts | `login_attempts` (hashed keys, no email) | Deleted after 24 hours by default (`LOGIN_ATTEMPT_RETENTION_HOURS`), as new sign-ins arrive | n/a | n/a | Security |
 | Personal data export audit | `audit_events` (`user.data_exported`) | 6 years (counts only) | Kept | Kept | Accountability |
 | Organisation records | `organizations` | While the organisation exists | n/a (no organisation deletion flow yet) | n/a | Contract. **Organisation closure is a separate, manual process** (see section 6) |
 | Organisation profile change requests | `organization_profile_changes` | While the organisation exists | n/a | n/a | Accountability |
 | Recruiter access requests made by staff | `candidate_organization_access.requested_by_user_id` | Yes | If a staff member asks for deletion, their account is anonymised and the requests stay (`RESTRICT` prevents removing the user row) | Kept, pointing to the anonymised account | Consent records |
 | Job descriptions | `job_descriptions` | While published or draft; **proposal: archived jobs kept 24 months** (not implemented) | n/a | n/a | Contract |
 | Emails sent (verification, reset, invitations) | Resend (provider) | Provider's retention | n/a | n/a | **Owner to check the provider's retention setting** |
+| Registration attempts | `registration_attempts` (hashed client key, no email) | Only while the rate-limit window needs them | n/a | n/a | Abuse prevention |
+| Undelivered organisation notices | `email_outbox` (ids only: no address or message) | Until sent; an undeliverable one stays, marked failed. **Owner to decide** how long | Kept | **Deleted** | Service messages |
 | Database backups | Neon point-in-time restore | **Proposal: at most 7 days** history window | Contain data until they age out | Contain data until they age out | Disaster recovery. Tell users erased data persists in backups for up to the window |
 
 ## 3. Who can request deletion (implemented, staged)
@@ -91,6 +93,6 @@ Its jobs with applications cannot be deleted while candidates' applications refe
 
 1. Approve or change each retention period in section 2, especially: the consent audit history (6 years); application audit events (indefinitely versus 6 years); archived jobs (24 months); backup window (7 days).
 2. Approve the 30-day grace period.
-3. Approve the legal-hold procedure (who places holds, evidence, review, disclosure to the user). The mechanism exists; the procedure does not.
+3. Approve or change the drafted [legal-hold procedure](legal-hold-procedure.md) (who places holds, evidence, review, disclosure to the user).
 4. Confirm the provider (Resend) email retention setting.
 5. Approve enabling the purge in production (a code change to the configuration lock, then a scheduled job), after a dry run against production that reports counts only.

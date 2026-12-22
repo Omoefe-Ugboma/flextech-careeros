@@ -4,6 +4,8 @@ Generated on 2026-12-21 from the application code itself: every route was read f
 
 **93 routes** in 16 router modules, plus `/health` and the single-page-app fallback. **Update 2026-12-21: 110 routes** (17 added, 2 new router modules, `account.py` and `organization_profile.py`). See "Routes added by the enterprise completion programme" at the end. They are not deployed. Code: branch `rebuild-v2` at `69f4741`; production (Fly v19) runs `65fb297`, whose application code is identical.
 
+**Current total, 2026-12-22: 118 API routes**, plus `/`, `/health` and `/health/ready`. All 121 are called as every role in `backend/tests/test_role_matrix.py`. The dated sections at the end list what each phase added.
+
 ## Access levels (server-enforced)
 
 | Access | Enforced by | Routes |
@@ -272,3 +274,15 @@ Changed behaviour on existing routes:
 - `POST /api/v1/candidates/{candidate_id}/cv` requires the form field `data_acknowledgement` with the value `GET /api/v1/config` gives (`synthetic_data` in demo mode, `privacy_notice:<version>` in live mode). Without it: 422, nothing stored. Accepted uploads record `cv.upload_acknowledged`.
 - CV and job extractions store a `_review` block in `extracted_data` (review signals and values not found in the source text). It is shown as a caution to the reviewer and never reaches approved data (schemas ignore unknown keys; the frontend strips it before approving).
 - Matches return the explainable v2 scoring: criteria without evidence count as unmet, not as matched, and `assessment_completeness` and per-criterion outcomes are shown.
+
+## Added or changed by the completion mandate (2026-12-22, not deployed)
+
+| Method | Path | Handler | Access | Input | Frontend |
+|---|---|---|---|---|---|
+| GET | `/api/v1/account/ai-usage` | `my_ai_usage` (account.py) | Signed in; own usage only | — | lib/accountApi.ts (Settings, "AI usage") |
+
+Changed behaviour on existing routes. No request or response format changed.
+
+- `POST /api/v1/auth/forgot-password` and `POST /api/v1/auth/resend-verification` do all account work after answering. A failure there is logged, and the caller still gets the usual 200 answer.
+- Organisation approve, reject, suspend, reactivate and email verification save their notices in the same transaction as the change.
+- `POST .../cv` and job extraction store review signals from policy `ai-safety-v2`, with two new signal names (`output_control`, `machine_addressed`).
