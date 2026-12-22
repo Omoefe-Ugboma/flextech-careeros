@@ -17,14 +17,14 @@ Branch `rebuild-v2`, 2026-12-22. An internal review by the development process, 
 | CSRF | State changes need a Bearer token, which another site cannot read; the refresh cookie is SameSite=Lax and path-limited | Reviewed |
 | XSS | React escaping, no `dangerouslySetInnerHTML`, strict CSP, escaped emails | Tested: `test_security_headers`, `test_email`, `test_organization_notifications`; absence of raw HTML reviewed |
 | SQL injection | ORM and bound parameters | Reviewed |
-| Uploads | Size, type by content, page and zip-bomb limits; encrypted files refused; parsed in a child process with a timeout | Tested: `test_cv_parse_limits` |
+| Uploads | Size, type by content, page and zip-bomb limits; encrypted files refused; parsed in a child process with a timeout and, on Linux, a 128 MB memory limit and no new processes; at most two at once | Tested: `test_cv_parse_limits`, `test_cv_parse_memory` |
 | Rate limits | Sign-in, registration, reset, verification, invitations, export, AI use | Tested per feature |
 | Audit history | Append-only database triggers on four tables | Tested: `test_audit_integrity*`, `test_consent_history_guard_postgres` |
 | Database privileges | Restricted application role script | Tested: `test_database_roles_postgres`. **Not applied in production** |
 | Secrets | None in the repository; hidden from settings output and logs; CI refuses production hosts and key-shaped values | Tested: CI `guard`, `test_production_guards` |
 | Personal data in logs | Emails, tokens and keys redacted; errors return a reference id | Tested: `test_logging`, `test_error_handling` |
 | AI input and output | See [AI evaluation report](../quality/AI_EVALUATION_REPORT.md) | Tested offline |
-| Dependencies | `pip-audit` and `npm audit`: no known vulnerabilities on 2026-12-22; now a CI job | Tested in CI |
+| Dependencies | `pip-audit` and `npm audit` in CI: clean at `f485da0`. The audit does not list CVE-2026-156183, which is open (D-2) | Tested in CI |
 
 ## Findings
 
@@ -40,6 +40,8 @@ Branch `rebuild-v2`, 2026-12-22. An internal review by the development process, 
 | S-8 | Medium | No minimum signing-key length in production | Start-up guard. The operator must confirm the current key's length | COMPLETE LOCALLY |
 | S-9 | Medium | Consent history could be edited by application SQL | Append-only triggers | COMPLETE LOCALLY |
 | R-1 | High | Real-data processing could be enabled by configuration alone | Refused until a reviewed code change | COMPLETE LOCALLY |
+| D-1 | High | `pypdf` 7.0.0: crafted PDFs exhaust memory (CVE-2026-150312, GHSA-q6rc-4jr6-xr5p) | `pypdf` 7.4.2: [evidence](pypdf-memory-exhaustion.md) | COMPLETE LOCALLY; production still affected |
+| D-2 | High | `pypdf` through 7.4.2: retained streams exhaust memory (CVE-2026-156183) | No fixed release exists. Contained by the parser memory limit: [evidence](pypdf-memory-exhaustion.md) | MITIGATED, NOT FIXED; mitigation not deployed |
 | AI-3 | Medium | Prompt injection cannot be reliably detected | Structural limits and human review; review signals improved. No real model tested | Open |
 
 ## Prompt injection: what is and is not protected

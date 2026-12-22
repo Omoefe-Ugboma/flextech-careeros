@@ -8,6 +8,19 @@ This complements [fly-neon-guide.md](fly-neon-guide.md), which has the account s
 
 ## 1. What the release contains
 
+### Pending release: security fix `f485da0` (not deployed)
+
+**PENDING OWNER APPROVAL.** `pypdf` 7.4.2 and the CV parser memory limit: [evidence](../security/pypdf-memory-exhaustion.md).
+
+| Item | Value |
+|---|---|
+| Commit | `f485da07a0ca9446d162d3d622ae31a001e52da5` (CI run 51165072591: success) |
+| Image | `careeros-rel:f485da0`, digest to push `sha256:54095397aac6cfd15b34c705ebaedd8b6d7635a152797cb2ba035bcbdef8a9ae`; Fly should report `sha256:96d2e0fed2684c34e35c294e2d00d4007d8c28ea55d8f60d4f08d45494dabdf1` |
+| Difference from v20 | `pypdf`, `text_extractor.py`, one limit in `config.py`. Same packages otherwise, same frontend apart from line endings |
+| Database | No migration: the release step reports "already at b9e4a6d2f0c5". No setting changes |
+| Smoke check | 21 of 21 on this image, and on v20 before it and after rolling back to it |
+| Rollback | `fly machine update` to v20, `sha256:8d8cabcb2fa59cd0d0dff9980918e1a7bd890cfa26bc4bc19204b327bad0ffb8`. This brings the vulnerability back |
+
 ### Release record: v20, 2026-12-22 (current production)
 
 Deployed and accepted for demonstration with synthetic data: [acceptance record](release-acceptance-v20.md). Commit `0ca1e90`, image `rel-0ca1e90`.
