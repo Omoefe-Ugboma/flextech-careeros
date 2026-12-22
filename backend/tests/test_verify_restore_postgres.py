@@ -7,7 +7,7 @@ import json
 
 import pytest
 from alembic import command
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.pool import NullPool
 
@@ -108,7 +108,11 @@ def test_an_exact_copy_is_verified(admin, manifest, monkeypatch, capsys):
         ("DROP TABLE legal_holds", "table missing: legal_holds"),
         (
             "DROP TRIGGER guard_candidate_access_audit_events ON candidate_access_audit_events",
-            "trigger missing: candidate_access_audit_events.guard_candidate_access_audit_events",
+            "trigger missing or disabled: candidate_access_audit_events.guard_candidate_access_audit_events",
+        ),
+        (
+            "ALTER TABLE audit_events DISABLE TRIGGER guard_audit_events",
+            "trigger missing or disabled: audit_events.guard_audit_events",
         ),
         ("UPDATE alembic_version SET version_num = 'c4e7a1b9d2f5'", "alembic revision is c4e7a1b9d2f5"),
     ],
@@ -135,14 +139,44 @@ def test_the_check_is_read_only_and_never_prints_the_url(admin, manifest, monkey
     assert code == 0
     password = make_url(TEST_DATABASE_URL).password or "unused-placeholder"
     assert password not in output and "postgresql" not in output
-    # A write inside the script's transaction would fail: READ ONLY.
-    engine = create_engine(restored, poolclass=NullPool)
-    with engine.connect() as conn:
-        conn.execute(text("SET TRANSACTION READ ONLY"))
-        with pytest.raises(Exception) as caught:
-            conn.execute(text("DELETE FROM registration_attempts"))
-        assert "read-only" in str(caught.value).lower()
+
+
+def test_the_scripts_own_transaction_is_one_read_only_snapshot(source):
+    """Asked on the script's connection, before it closes the transaction."""
+    engine = create_engine(source, poolclass=NullPool)
+    seen = {}
+
+    @event.listens_for(engine, "rollback")
+    def before_rollback(conn):
+        cursor = conn.connection.cursor()
+        for name in ("transaction_read_only", "transaction_isolation"):
+            cursor.execute(f"SHOW {name}")
+            seen.setdefault(name, cursor.fetchone()[0])
+
+    verify_restore.collect(engine)
     engine.dispose()
+    assert seen == {"transaction_read_only": "on", "transaction_isolation": "repeatable read"}
+
+
+def test_a_plain_postgresql_url_is_accepted(source, monkeypatch, capsys, tmp_path):
+    plain = source.replace("postgresql+psycopg://", "postgresql://", 1)
+    code, _ = run(monkeypatch, capsys, "manifest", "--out", str(tmp_path / "m.json"), env_url=plain)
+    assert code == 0
+
+
+@pytest.mark.parametrize("content", [None, "not json", "{}"], ids=["missing", "broken", "foreign"])
+def test_an_unusable_manifest_is_a_usage_error_not_a_difference(source, monkeypatch, capsys, tmp_path, content):
+    path = tmp_path / "m.json"
+    if content is not None:
+        path.write_text(content, encoding="utf-8")
+    code, output = run(monkeypatch, capsys, "verify", "--manifest", str(path), env_url=source)
+    assert code == 2 and "manifest" in output
+
+
+def test_an_unset_variable_is_a_usage_error(monkeypatch, capsys, tmp_path):
+    monkeypatch.delenv("CHECK_DB_URL", raising=False)
+    code = verify_restore.main(["manifest", "--out", str(tmp_path / "m.json"), "--url-env", "CHECK_DB_URL"])
+    assert code == 2 and "CHECK_DB_URL is not set" in capsys.readouterr().err
 
 
 def test_a_bad_connection_reports_the_error_class_only(monkeypatch, capsys, tmp_path):

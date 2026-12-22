@@ -5,15 +5,19 @@
 
 The connection string is read from the environment variable you name,
 never from the command line, and is never printed. Both commands run in
-a READ ONLY transaction: they change nothing, so they are safe to point
+one REPEATABLE READ, READ ONLY transaction: every count comes from the
+same snapshot even while the source is in use, and nothing changes, so they are safe to point
 at production (the manifest) and at a restored copy (the check).
 
 The manifest holds no data: the Alembic revision, every table in the
-schema with its exact row count, the append-only guard triggers and the
-installed extensions. ``verify`` passes when the restore has the same
+schema with its exact row count, the enabled triggers (the append-only
+guards among them) and the installed extensions. ``verify`` passes when the restore has the same
 revision, the same tables with the same counts, every guard trigger and
 every extension. With ``--allow-newer-rows`` (a point-in-time restore
 taken after the manifest), counts may be higher but never lower.
+
+It compares counts, not contents: it does not detect altered values, and
+does not check indexes, constraints, sequences or grants.
 
 Exit codes: 0 verified, 1 differences found, 2 usage or connection error.
 """
@@ -25,23 +29,30 @@ import re
 import sys
 from datetime import datetime, timezone
 
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, make_url, text
 from sqlalchemy.pool import NullPool
 
 _IDENTIFIER = re.compile(r"^[a-z_][a-z0-9_]*$")
 
 
+class UsageError(Exception):
+    """A mistake in how the script was called; the message is safe to print."""
+
+
 def _engine(url_env: str):
-    url = os.environ.get(url_env)
-    if not url:
-        raise SystemExit(f"environment variable {url_env} is not set")
+    value = os.environ.get(url_env)
+    if not value:
+        raise UsageError(f"environment variable {url_env} is not set")
+    url = make_url(value)
+    if url.drivername in ("postgresql", "postgres"):  # as Neon's console shows it
+        url = url.set(drivername="postgresql+psycopg")
     return create_engine(url, poolclass=NullPool, hide_parameters=True)
 
 
 def collect(engine) -> dict:
-    """The manifest of one database, read in a READ ONLY transaction."""
+    """The manifest of one database, from one read-only snapshot."""
     with engine.connect() as conn:
-        conn.execute(text("SET TRANSACTION READ ONLY"))
+        conn.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
         schema = conn.execute(text("SELECT current_schema()")).scalar()
         tables = conn.execute(
             text(
@@ -52,7 +63,7 @@ def collect(engine) -> dict:
         counts = {}
         for table in tables:
             if not _IDENTIFIER.match(table):
-                raise SystemExit("unexpected table name in the schema")
+                raise UsageError("unexpected table name in the schema")
             counts[table] = conn.execute(text(f'SELECT count(*) FROM "{table}"')).scalar()
         revision = (
             conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
@@ -65,7 +76,7 @@ def collect(engine) -> dict:
                 text(
                     "SELECT c.relname AS table, t.tgname AS name FROM pg_trigger t "
                     "JOIN pg_class c ON c.oid = t.tgrelid "
-                    "WHERE NOT t.tgisinternal AND c.relnamespace = current_schema()::regnamespace"
+                    "WHERE NOT t.tgisinternal AND t.tgenabled IN ('O', 'A') AND c.relnamespace = current_schema()::regnamespace"
                 )
             )
         )
@@ -79,6 +90,17 @@ def collect(engine) -> dict:
         "triggers": triggers,
         "extensions": extensions,
     }
+
+
+def _read_manifest(path: str) -> dict:
+    try:
+        with open(path, encoding="utf-8") as handle:
+            manifest = json.load(handle)
+    except (OSError, ValueError):
+        raise UsageError("the manifest could not be read") from None
+    if not isinstance(manifest, dict) or not {"alembic_revision", "tables", "triggers", "extensions"} <= set(manifest):
+        raise UsageError("the manifest is not one this script wrote")
+    return manifest
 
 
 def compare(expected: dict, actual: dict, *, allow_newer_rows: bool = False) -> list[str]:
@@ -97,7 +119,7 @@ def compare(expected: dict, actual: dict, *, allow_newer_rows: bool = False) -> 
         if restored < count or (restored > count and not allow_newer_rows):
             problems.append(f"row count differs: {table} has {restored}, expected {count}")
     for trigger in sorted(set(expected["triggers"]) - set(actual["triggers"])):
-        problems.append(f"trigger missing: {trigger}")
+        problems.append(f"trigger missing or disabled: {trigger}")
     for extension in sorted(set(expected["extensions"]) - set(actual["extensions"])):
         problems.append(f"extension missing: {extension}")
     return problems
@@ -115,17 +137,22 @@ def main(argv=None) -> int:
     check.add_argument("--allow-newer-rows", action="store_true", help="point-in-time restore taken later")
     args = parser.parse_args(argv)
 
+    engine = None
+    expected = None
     try:
+        if args.command == "verify":
+            expected = _read_manifest(args.manifest)
         engine = _engine(args.url_env)
         actual = collect(engine)
-    except SystemExit:
-        raise
+    except UsageError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
     except Exception as exc:  # noqa: BLE001
         # The error class only: a driver message can contain the host or user.
         print(f"could not read the database ({type(exc).__name__})", file=sys.stderr)
         return 2
     finally:
-        if "engine" in locals():
+        if engine is not None:
             engine.dispose()
 
     if args.command == "manifest":
@@ -137,8 +164,6 @@ def main(argv=None) -> int:
         )
         return 0
 
-    with open(args.manifest, encoding="utf-8") as handle:
-        expected = json.load(handle)
     problems = compare(expected, actual, allow_newer_rows=args.allow_newer_rows)
     if problems:
         print("RESTORE NOT VERIFIED:")

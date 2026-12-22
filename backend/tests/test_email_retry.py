@@ -3,6 +3,7 @@ with backoff under one idempotency key, within a deadline; permanent
 failures are not. The provider is always faked; addresses are synthetic."""
 
 import logging
+from types import SimpleNamespace
 
 import pytest
 import requests
@@ -19,7 +20,7 @@ def provider(monkeypatch):
     monkeypatch.setattr(settings, "EMAIL_SEND_ATTEMPTS", 3)
     monkeypatch.setattr(settings, "EMAIL_RETRY_BACKOFF_SECONDS", 0.5)
     monkeypatch.setattr(settings, "EMAIL_TIMEOUT_SECONDS", 10)
-    monkeypatch.setattr(settings, "EMAIL_SEND_DEADLINE_SECONDS", 20)
+    monkeypatch.setattr(settings, "EMAIL_SEND_DEADLINE_SECONDS", 25)
     sleeps = []
     monkeypatch.setattr(email_service, "_sleep", sleeps.append)
     state = {"calls": [], "failures": []}
@@ -101,6 +102,29 @@ def test_the_deadline_stops_retries(provider, monkeypatch):
     with pytest.raises(EmailDeliveryError):
         deliver()
     assert len(provider["calls"]) == 1
+
+
+def test_a_real_timeout_is_retried_once_with_the_default_settings(provider, monkeypatch):
+    """The clock moves here: each attempt takes the whole timeout."""
+    from app.core.config import Settings
+
+    for name in ("EMAIL_SEND_ATTEMPTS", "EMAIL_RETRY_BACKOFF_SECONDS", "EMAIL_TIMEOUT_SECONDS",
+                 "EMAIL_SEND_DEADLINE_SECONDS"):  # fmt: skip
+        monkeypatch.setattr(settings, name, Settings.model_fields[name].default)
+    clock = {"now": 0.0, "calls": 0}
+
+    def times_out(params, options=None):
+        clock["calls"] += 1
+        clock["now"] += settings.EMAIL_TIMEOUT_SECONDS
+        raise provider_error(500, "HttpClientError")  # how the SDK reports a timeout
+
+    monkeypatch.setattr(email_service.resend.Emails, "send", times_out)
+    monkeypatch.setattr(email_service, "time", SimpleNamespace(monotonic=lambda: clock["now"]))
+    monkeypatch.setattr(email_service, "_sleep", lambda s: clock.update(now=clock["now"] + s))
+    with pytest.raises(EmailDeliveryError):
+        deliver()
+    assert clock["calls"] == 2
+    assert clock["now"] <= settings.EMAIL_SEND_DEADLINE_SECONDS
 
 
 def test_each_message_gets_its_own_key(provider):

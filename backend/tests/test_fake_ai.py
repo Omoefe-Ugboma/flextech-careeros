@@ -114,6 +114,24 @@ def test_failure_injection_fails_n_times_then_succeeds(fake_mode):
     assert ok.output_parsed.full_name == "Casey Candidate"
 
 
+def test_failure_count_survives_the_per_request_document_boundary(fake_mode):
+    import openai
+
+    from app.services.ai_safety import wrap_document
+
+    text = CV_TEXT + "[[fail-ai:2]] unique-marker-2"
+    client = fake_ai.FakeOpenAI()
+
+    def attempt():
+        messages = [{"role": "user", "content": wrap_document("CV", text)}]  # a new boundary each time
+        return client.responses.parse(input=messages, text_format=CVExtraction)
+
+    for _ in range(2):
+        with pytest.raises(openai.APIConnectionError):
+            attempt()
+    assert attempt().output_parsed.full_name == "Casey Candidate"
+
+
 def test_email_sink_writes_message_instead_of_sending(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "EMAIL_SINK_DIR", str(tmp_path))
     monkeypatch.setattr(settings, "RESEND_API_KEY", None)

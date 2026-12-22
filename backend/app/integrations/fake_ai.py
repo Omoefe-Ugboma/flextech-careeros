@@ -21,7 +21,9 @@ reads (see e2e/fixtures/ and scripts/seed_e2e.py):
 
 Failure injection for retry tests: a text containing ``[[fail-ai:N]]``
 fails its first N provider calls with a connection error (counted per
-exact text, in this process), then succeeds.
+exact text, in this process), then succeeds. The random boundary that
+isolates a document (services/ai_safety.py) differs on every request, so
+it is left out of the count's key.
 """
 
 from __future__ import annotations
@@ -39,6 +41,7 @@ import openai
 from app.models.vector_type import EMBEDDING_DIMENSIONS
 
 _FAIL_MARKER = re.compile(r"\[\[fail-ai:(\d+)\]\]")
+_BOUNDARY = re.compile(r"<<(BEGIN|END)-[0-9a-f]{16}>>")
 _failures: dict[str, int] = {}
 _lock = threading.Lock()
 
@@ -52,7 +55,7 @@ def _maybe_fail(text: str) -> None:
     match = _FAIL_MARKER.search(text)
     if not match:
         return
-    key = hashlib.sha256(text.encode()).hexdigest()
+    key = hashlib.sha256(_BOUNDARY.sub(r"<<\1>>", text).encode()).hexdigest()
     with _lock:
         used = _failures.get(key, 0)
         if used < int(match.group(1)):

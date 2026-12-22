@@ -273,11 +273,12 @@ class Settings(BaseSettings):
     RESEND_API_KEY: str | None = Field(default=None, repr=False)
     # Delivery reliability (Phase 3): transient failures (rate limit,
     # provider 5xx, network) are retried with exponential backoff under
-    # one idempotency key, within EMAIL_SEND_DEADLINE_SECONDS in total.
+    # one idempotency key, within EMAIL_SEND_DEADLINE_SECONDS in total. The
+    # default leaves room for one retry after an attempt that timed out.
     EMAIL_SEND_ATTEMPTS: int = Field(default=3, ge=1, le=5)
     EMAIL_RETRY_BACKOFF_SECONDS: float = Field(default=0.5, ge=0, le=10)
     EMAIL_TIMEOUT_SECONDS: int = Field(default=10, ge=1, le=60)
-    EMAIL_SEND_DEADLINE_SECONDS: int = Field(default=20, ge=1, le=120)
+    EMAIL_SEND_DEADLINE_SECONDS: int = Field(default=25, ge=1, le=120)
     EMAIL_FROM: str = "FlexTech CareerOS <onboarding@resend.dev>"
     FRONTEND_URL: str = "http://localhost:5173"
 
