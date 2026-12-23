@@ -33,6 +33,7 @@ import logging
 
 from sqlalchemy.orm import Session
 
+from app.core import alerts
 from app.core.cancellation import ProcessingCancelledError, check_cancelled
 from app.integrations.openai_client import log_ai_failure
 from app.models.cv_document import CVDocument
@@ -134,6 +135,7 @@ def run_cv_processing(
         )
 
         check_cancelled()
+        alerts.monitor.failed("server_busy" if reason == "parse_busy" else "cv_reading_failing", detail=reason)
 
         if not write_if_owner(
             db,
@@ -159,6 +161,8 @@ def run_cv_processing(
         return
 
     check_cancelled()
+
+    alerts.monitor.worked("cv_reading_failing")
 
     # Renewing processing_started_at gives the AI stage a full recovery
     # timeout, so a slow parse cannot get a healthy owner reclaimed

@@ -18,6 +18,7 @@ This is a plain ASGI middleware rather than Starlette's
 context variables working reliably.
 """
 
+import asyncio
 import logging
 import re
 import time
@@ -57,6 +58,25 @@ def resolve_request_id(incoming: str | None) -> str:
     return uuid.uuid4().hex
 
 
+def _report(scope: Scope, status_code: int, failure: Exception | None) -> None:
+    """Tell the alert monitor how the request ended."""
+    condition = alerts.database_condition(failure) if failure is not None else None
+    if condition is not None:
+        alerts.monitor.failed(condition)  # says more than "a server error"
+        return
+    if failure is not None:
+        status_code = 500  # also when the response had already begun
+    if status_code in (502, 504):
+        return  # an AI or email provider failed: reported where it happened
+    if status_code < 500 or status_code == 503:  # 503: a deliberate "busy" or "not configured"
+        alerts.monitor.record_response(status_code)
+    else:
+        # The route's pattern, never the path: that can hold an id.
+        route = getattr(scope.get("route"), "path", None)
+        alerts.monitor.raise_alert("server_error", detail=route)  # even one is worth knowing
+        alerts.monitor.record_response(status_code, route)
+
+
 class RequestContextMiddleware:
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
@@ -78,6 +98,8 @@ class RequestContextMiddleware:
 
         started = time.perf_counter()
         response_status: int | None = None
+        cancelled = False
+        failure: Exception | None = None
 
         async def send_with_request_id(message: Message) -> None:
             nonlocal response_status
@@ -91,7 +113,12 @@ class RequestContextMiddleware:
         try:
             await self.app(scope, receive, send_with_request_id)
 
-        except Exception:
+        except asyncio.CancelledError:
+            cancelled = True  # the server is stopping: not an error
+            raise
+
+        except Exception as exc:
+            failure = exc
             # Anything that reaches this point was not handled by a
             # route or by the registered exception handlers. The full
             # traceback is logged on the server; the client receives
@@ -121,7 +148,8 @@ class RequestContextMiddleware:
             await response(scope, receive, send)
 
         finally:
-            alerts.monitor.record_response(response_status or 500)
+            if not cancelled:
+                _report(scope, response_status or 500, failure)
             logger.info(
                 "Request completed",
                 extra={

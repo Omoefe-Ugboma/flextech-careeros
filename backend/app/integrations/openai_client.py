@@ -25,6 +25,7 @@ from openai import OpenAI
 from openai.lib._parsing._responses import type_to_text_format_param
 from pydantic import ValidationError
 
+from app.core import alerts
 from app.core.cancellation import (
     ProcessingCancelledError,
     check_cancelled,
@@ -699,6 +700,7 @@ def log_ai_failure(
     if reason == "ai_not_configured":
         # Safe: names the missing setting, never a value.
         fields["error"] = str(exc)
+        _report_attempt(reason)  # refused before any attempt was made
 
     if reason == "deadline_exceeded":
         fields["deadline_seconds"] = settings.OPENAI_DEADLINE_SECONDS
@@ -854,6 +856,23 @@ def log_ai_attempt(
             fields["limit"] = exc.limit
 
     logger.info("AI request", extra=fields)
+    _report_attempt(fields["outcome"])
+
+
+# Every request will be refused until someone acts.
+_REFUSED = {"provider_auth_failed", "provider_quota_exhausted", "ai_not_configured"}
+# Normal limits of ours (the spending limit has its own alert).
+_NOT_A_FAILURE = {"ai_busy", "ai_budget_reached", "input_too_large"}
+
+
+def _report_attempt(outcome: str) -> None:
+    if outcome == "success":
+        alerts.monitor.worked("ai_refused")
+        alerts.monitor.worked("ai_failing")
+    elif outcome in _REFUSED:
+        alerts.monitor.raise_alert("ai_refused", detail=outcome)
+    elif outcome not in _NOT_A_FAILURE:
+        alerts.monitor.failed("ai_failing", detail=outcome)
 
 
 def request_body(

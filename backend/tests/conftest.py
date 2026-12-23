@@ -27,6 +27,22 @@ def disable_processing_recovery(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def fresh_alert_monitor(monkeypatch):
+    # The real monitor, with nothing remembered from another test and
+    # nothing written to disk. No test can reach a real alert channel.
+    from app.core import alerts
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "ALERT_WEBHOOK_URL", None)
+    # The state of the computer running the tests is not under test.
+    monkeypatch.setattr(settings, "ALERT_MIN_FREE_MEMORY_MB", 0)
+    monkeypatch.setattr(settings, "ALERT_MIN_FREE_STORAGE_PERCENT", 0)
+    fresh = alerts.AlertMonitor(state_dir=None)
+    monkeypatch.setattr(alerts, "monitor", fresh)
+    return fresh
+
+
+@pytest.fixture(autouse=True)
 def fresh_ai_call_slots():
     # Phase 4.1: an abandoned fake AI call from an earlier test keeps
     # its concurrency slot until it ends (by design). Each test starts

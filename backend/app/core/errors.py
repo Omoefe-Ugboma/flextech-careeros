@@ -39,6 +39,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.core import alerts
 from app.core.config import AIConfigurationError, ConfigurationError
 
 
@@ -104,7 +105,9 @@ SERVER_BUSY_MESSAGE = "CareerOS is busy right now. Please try again in a moment.
 
 
 def server_busy() -> AppError:
-    """503: the server is at a limit that protects it. Nothing was done."""
+    """503: the server is at a limit that protects it. Nothing was done.
+    Counted: many of these together raise an alert."""
+    alerts.monitor.failed("server_busy")
     return AppError(SERVER_BUSY_MESSAGE, status_code=503, code="server_busy", headers={"Retry-After": "5"})
 
 
@@ -224,6 +227,7 @@ async def configuration_error_handler(
         "Configuration error",
         extra={"error": str(exc)},
     )
+    alerts.monitor.raise_alert("configuration_error")
 
     if isinstance(exc, AIConfigurationError):
         # A definite refusal: the request was turned down before any

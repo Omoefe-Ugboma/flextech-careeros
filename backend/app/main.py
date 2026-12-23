@@ -2,6 +2,7 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager
 
+from anyio import to_thread
 from fastapi import Depends, FastAPI
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
@@ -40,6 +41,7 @@ from app.api.career import router as career_router
 from app.api.application_tracking import router as application_tracking_router
 from app.api.interview_preparations import router as interview_preparations_router
 from app.core import alerts
+from app.core.ops_watch import OpsWatch
 from app.services.email_outbox import run_outbox_pass
 from app.services.processing.recovery import RecoveryWorker
 
@@ -51,6 +53,7 @@ async def lifespan(app: FastAPI):
     # not wait for it or need the database.
     worker = None
     outbox_worker = None
+    alerts.monitor.start()
 
     if settings.PROCESSING_RECOVERY_ENABLED:
         worker = RecoveryWorker(interval_seconds=settings.PROCESSING_RECOVERY_INTERVAL_SECONDS)
@@ -63,9 +66,17 @@ async def lifespan(app: FastAPI):
         )
         outbox_worker.start()
 
+    watch = OpsWatch(
+        limiter=to_thread.current_default_thread_limiter(),
+        workers=[each for each in (worker, outbox_worker) if each is not None],
+    )
+    watch.start()
+
     try:
         yield
     finally:
+        alerts.monitor.stop()
+        watch.stop()
         if outbox_worker is not None:
             await asyncio.to_thread(outbox_worker.stop, settings.PROCESSING_RECOVERY_SHUTDOWN_GRACE_SECONDS)
         if worker is not None:
@@ -166,8 +177,13 @@ def readiness_check(db: Session = Depends(get_db)):
     would not help when the database is down). Never reports why."""
     try:
         db.execute(text("SELECT 1"))
-    except Exception:
-        logger.warning("Readiness check: database unreachable")
-        alerts.monitor.raise_alert("database_unreachable")
+    except Exception as exc:
+        if alerts.database_condition(exc) == "server_busy":
+            logger.warning("Readiness check: database busy")
+            alerts.monitor.failed("server_busy")
+        else:
+            logger.warning("Readiness check: database unreachable")
+            alerts.monitor.raise_alert("database_unreachable")
         return JSONResponse(status_code=503, content={"status": "unavailable"})
+    alerts.monitor.worked("database_unreachable")
     return {"status": "ready"}

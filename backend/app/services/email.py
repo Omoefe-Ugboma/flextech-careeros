@@ -5,6 +5,7 @@ from urllib.parse import urlencode
 
 import resend
 import resend.exceptions
+from app.core import alerts
 from app.core.config import settings
 
 
@@ -154,6 +155,8 @@ def send_email(
         return
 
     if not settings.RESEND_API_KEY:
+        if settings.APP_ENV == "production":
+            alerts.monitor.raise_alert("email_refused", detail="not_configured")
         raise EmailNotConfiguredError("Email delivery is not configured.")
 
     resend.api_key = settings.RESEND_API_KEY
@@ -173,6 +176,8 @@ def send_email(
     for attempt in range(1, attempts + 1):
         try:
             resend.Emails.send(params, options)
+            alerts.monitor.worked("email_refused")
+            alerts.monitor.worked("email_failing")
             return
         except Exception as exc:
             delay = settings.EMAIL_RETRY_BACKOFF_SECONDS * (2 ** (attempt - 1))
@@ -182,6 +187,7 @@ def send_email(
                 and time.monotonic() + delay + settings.EMAIL_TIMEOUT_SECONDS <= deadline
             )
             if not retry:
+                _report(exc)
                 raise EmailDeliveryError("The email provider could not send the message.") from exc
             # Safe metadata only: never the exception message (it can
             # echo addresses or request details).
@@ -222,6 +228,16 @@ def _is_transient(exc: Exception) -> bool:
     if isinstance(exc, resend.exceptions.ResendError):
         return status is not None and status >= 500
     return True  # not a provider answer: a connection error or timeout
+
+
+def _report(exc: Exception) -> None:
+    """Refused for every recipient, or only this message this time?"""
+    if isinstance(exc, (resend.exceptions.InvalidApiKeyError, resend.exceptions.MissingApiKeyError)):
+        alerts.monitor.raise_alert("email_refused", detail="api_key")
+    elif isinstance(exc, resend.exceptions.RateLimitError) and not _is_transient(exc):
+        alerts.monitor.raise_alert("email_refused", detail="quota")
+    else:
+        alerts.monitor.failed("email_failing")
 
 
 def _ensure_http_client() -> None:

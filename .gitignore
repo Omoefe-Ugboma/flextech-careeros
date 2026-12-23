@@ -26,3 +26,4 @@ Thumbs.db
 # Uploaded candidate documents
 backend/storage/cvs/*
 !backend/storage/cvs/.gitkeep
+backend/storage/ops/

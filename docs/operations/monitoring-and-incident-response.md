@@ -1,77 +1,123 @@
 # Monitoring and incident response runbook
 
-**Status, 2026-12-23: nobody is told when production fails.** The alerting code is live but has no channel (`ALERT_WEBHOOK_URL` is not set), and there is no outside monitor. Names and response times are PENDING OWNER APPROVAL.
+**Status, 2026-12-23: nobody is told when production fails.** The live version (v21) has basic alerting code but no channel. The alerting described here is built and tested locally ([workstream 5](../phase-5/05-monitoring-and-alerts.md)) and needs a release, an alert channel and an outside monitor, each with the owner's approval. Response times and contacts are PENDING OWNER APPROVAL.
 
-## Current limitations
+## How it works
+
+1. The application notices a problem, logs it as `ops_alert`, and posts a message to `ALERT_WEBHOOK_URL` if that is set.
+2. The message gives the severity, what happened, the first step, and a name to look up in the table below.
+3. A message that cannot be delivered is retried for 24 hours, also after a restart.
+4. When a problem that can be seen to end does end, one `[RESOLVED]` message follows.
+
+Example:
+
+> [CRITICAL] CareerOS: the database cannot be reached. First step: check Neon's status page and the project's compute allowance. Guide: database_unreachable. 2026-12-23 17:10 UTC
+
+**No storms.** A problem that continues is repeated after 15 minutes, then 1 hour, then every 4 hours, and each message says how many were held back. That is 5 messages in the first 12 hours, not hundreds. Restarting does not reset this.
+
+**Private.** A message holds fixed text, a count, the machine id and at most one code, such as a reason or a route without its ids. It never holds a name, address, password, token, CV text or the text of an error.
+
+## Severity and escalation (suggested)
+
+| Severity | Meaning | Look at it | If nobody has within that time |
+|---|---|---|---|
+| CRITICAL | The site is down, about to fail, or a main function is off for everyone | Within 1 hour, in waking hours | Call the second contact |
+| WARNING | One function is degraded, or a single error | The same day | Treat as CRITICAL if it repeats for a day |
+| RESOLVED | It ended without action | Next working day: find the cause | |
+
+Suspected exposure of personal data is always CRITICAL, whatever the alert says: go to [Suspected breach](#suspected-breach). One person runs CareerOS today, so there is no night cover, and **the second contact is not named yet**.
+
+## Every alert
+
+| Name | Severity | Sent when | What to do |
+|---|---|---|---|
+| `unclean_restart` | CRITICAL | The application starts and finds that the last run never shut down | `fly logs` and `fly status`. If `memory_low` came first, it ran out of memory: see that row. If it began with a release, roll back |
+| `database_unreachable` | CRITICAL | A readiness check fails, or 3 other failures in 5 minutes. Background work checks every minute, so no visitor is needed | Neon's status page and compute allowance; then whether the secret was changed (check its length, never its value) |
+| `memory_low` | CRITICAL | Less than 64 MB free | Look for many sign-ins or uploads at once. If it continues, set `CV_PARSE_MAX_PROCESSES=1` (restarts the application). See D-4 in the [risk register](risk-register.md) |
+| `workers_exhausted` | CRITICAL | Requests waited for a free worker for about 10 seconds | Look for a high `duration_ms` and `Database busy` in the logs |
+| `server_errors` | CRITICAL | 5 server errors in 5 minutes | Search the logs for `ERROR`. Roll back if it began with a release |
+| `email_refused` | CRITICAL | Resend rejects the key, its quota is used up, or no key is set | Resend: API key, sender domain, quota. Nobody can verify an account or reset a password until it is fixed |
+| `configuration_error` | CRITICAL | A request needs a setting that is missing or wrong | Search the logs for `Configuration error`: it names the setting |
+| `server_error` | WARNING | A single unexpected error. The message names the route | Search the logs at that time. The user's error reference is the `request_id` |
+| `server_busy` | WARNING | 10 requests turned away in 5 minutes | The log says why. `Password check refused`: look for password guessing (many 429s). `Database busy`: check Neon and the slow query. Do not raise `PASSWORD_HASH_MAX_CONCURRENT` without more memory: each one needs 64 MB |
+| `background_work_failing` | WARNING | 3 failed rounds in a row, 5 failures in 5 minutes, or the background thread died | Search the logs for `Processing recovery` and `Outbox`. If it says `stopped`, restart the application |
+| `storage_low` | WARNING | Less than 10% of the CV volume is free | `fly volumes list`. Enlarging it costs money: owner decision |
+| `cv_reading_failing` | WARNING | 5 CVs in a row, or in 5 minutes, could not be read | `parse_timeout` with many sign-ins at that time: the server was busy, and users can retry. One account sending many: crafted files, suspend it. Many accounts: a fault, look for a recent release |
+| `ai_refused` | WARNING | OpenAI rejects the key, or its spending limit is reached | OpenAI's console. `python -m scripts.check_openai_config` makes no paid call |
+| `ai_failing` | WARNING | 3 AI requests in a row, or 5 in 5 minutes, failed | OpenAI's status page. Everything else keeps working, and users can retry |
+| `email_failing` | WARNING | 3 emails in a row, or 5 in 5 minutes, could not be sent | Resend's status page and logs |
+| `email_undeliverable` | WARNING | An organisation notice failed for 72 hours | Contact that organisation directly: it is not retried again |
+| `email_share_used` | WARNING | Today's share of registration or reset emails is used | Look for mass sign-ups: [visitor addresses and rate limits](visitor-address-and-rate-limits.md) |
+| `ai_budget_warning` | WARNING | 80% of the daily or monthly AI limit is used | `python -m scripts.ai_spend` shows where it went |
+| `ai_budget_reached` | WARNING | The AI limit is reached and AI requests are refused | The same. Wait for midnight UTC, or raise the limit if the use is genuine |
+| `test` | WARNING | Someone ran the test script | Nothing |
+
+These are not alerts, but are worth searching for: many 429s on sign-in (password guessing), and `Client address header refused` (a forged or missing address header).
+
+## Settings
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `ALERT_WEBHOOK_URL` | Not set | Where messages go. **A secret**: whoever has it can post to the channel |
+| `ALERT_5XX_THRESHOLD` | 5 | Server errors in the window before `server_errors` |
+| `ALERT_WINDOW_SECONDS` | 300 | The window |
+| `ALERT_COOLDOWN_SECONDS` | 900 | The first repeat; later ones wait 4 and 16 times as long |
+| `ALERT_MIN_FREE_MEMORY_MB` | 64 | Below this, `memory_low` |
+| `ALERT_MIN_FREE_STORAGE_PERCENT` | 10 | Below this, `storage_low` |
+| `ALERT_STATE_DIR` | `storage/ops` | Unsent messages and the crash marker, on the CV volume. Blank: memory only |
+
+## Connecting a channel (owner; NOT done, needs approval)
+
+| | Alert channel | Outside monitor |
+|---|---|---|
+| Purpose | Carries the messages above | Notices when the application is down and cannot speak for itself |
+| Needs | An incoming webhook in a chat tool | An account with an uptime service |
+| Cost | Check the provider's free plan before choosing | The same, plus the effect on Neon below |
+| Risk | The provider sees the messages, which hold no personal data. A leaked URL lets others post | Checking too often can use up Neon's allowance |
+| Way back | Remove the secret | Pause the monitor |
+
+**Channel**
+
+1. Create an incoming webhook that accepts JSON with a `text` field (the Slack format). The application also sends `condition`, `count` and `machine`: **whether a given provider accepts the extra fields must be checked with the test below.** Discord expects a different field and does not work as it is.
+2. Store the URL as the Fly secret `ALERT_WEBHOOK_URL` with the [release runbook](../deployment/release-runbook.md)'s hidden-input command. This restarts the application.
+3. Run `python -m scripts.send_test_alert` on the machine. It never prints the URL. **The test passes only when a person sees the message.**
+4. Make the channel notify a phone, or a CRITICAL message will wait until someone looks.
+
+**Outside monitor**
+
+Check `https://fextechcareeros.com/health/ready` **once an hour**, expect 200, allow 30 seconds for a sleeping machine to start, and alert after 2 failures.
+
+Do not check every few minutes on Neon's Free plan. Any check wakes the machine, whose background work keeps Neon awake:
+
+| Check | Neon awake | Compute hours a month at the smallest size (0.25) | Free allowance |
+|---|---|---|---|
+| Every 5 minutes | Always, 730 hours | About 183 | 100: **used up after about 17 days, and the site goes down** |
+| Every hour | About 15 minutes each time (estimate) | About 46, plus real visits | Enough |
+
+So an outage may take up to 2 hours to be noticed. Faster notice needs a paid Neon plan. After the first week, compare the real use in Neon's console with the estimate.
+
+## Known limitations
 
 | Limitation | Effect |
 |---|---|
-| No outside uptime monitor | An outage is found only when someone visits |
-| No alert channel | Server errors and database failures are only written to the log |
-| Logs are read by hand with `fly logs`, which returns only recent lines | Older evidence may be lost. During the v21 release the first three minutes of application logs were not captured |
-| No memory or capacity alert | An attack that comes close to the memory limit would pass unnoticed |
-| The machine stops when idle | No retries, recovery work or alerts while it is stopped, and a slow first visit |
-| No confirmed spending alert at Fly or OpenAI | Unexpected cost is found on the bill |
-| Incident contacts are blank | Nobody is named to respond |
-
-## What is watched
-
-| Signal | Source | Alert |
-|---|---|---|
-| Server errors | App | 5 unexpected 5xx answers in 5 minutes (503 excluded) |
-| Database unreachable | App, on `/health/ready` | First failure |
-| Organisation notice undeliverable | App | After 72 hours of retries |
-| Site down | **Outside monitor, not set up** | Set to alert after 2 failed checks |
-| Unhealthy machine | Fly, `/health` every 30 s | Fly restarts it |
-| AI and hosting cost | OpenAI and Fly billing alerts | Owner sets amounts |
-
-An app alert is always logged as `ops_alert`. It is also posted to `ALERT_WEBHOOK_URL` when set. It holds the condition, a count and the machine id, and no personal data. Each condition alerts at most once every 15 minutes per process.
-
-**Two limits.** A stopped app cannot alert, so the outside monitor is essential. `/health/ready` raises an alert only when something calls it, so point that monitor there. The production machine stops when idle: a frequent check keeps it running, which may add cost (P-6).
-
-## Setting up alerts (owner)
-
-1. Create an incoming webhook in the team's chat tool. The app posts JSON with a `text` field, the format Slack-compatible webhooks accept.
-2. Store the URL as the Fly secret `ALERT_WEBHOOK_URL`, using the runbook's hidden-input command. Anyone holding it can post to the channel.
-3. Add an outside monitor on `https://<app>/health/ready`, expecting 200.
-4. Test: point a staging copy at a wrong database and confirm both alerts arrive. Do not test on production.
-
-| Setting | Default |
-|---|---|
-| `ALERT_5XX_THRESHOLD` | 5 |
-| `ALERT_WINDOW_SECONDS` | 300 |
-| `ALERT_COOLDOWN_SECONDS` | 900 |
-| `EMAIL_OUTBOX_MAX_AGE_HOURS` | 72 |
-
-## Severity (suggested)
-
-| Level | Example | Response |
-|---|---|---|
-| 1 | Personal data exposed, site down, data loss | Now |
-| 2 | Sign-in, upload or AI failing for many people | Same day |
-| 3 | One feature degraded, workaround exists | Next working day |
+| An application that is down, or cannot start, sends nothing | Only the outside monitor notices |
+| The machine stops when idle | No checks, retries or alerts while it is stopped. They continue at the next visit |
+| A sudden loss of memory can kill the application before `memory_low` is sent | It is saved to disk first where possible, and `unclean_restart` follows. Memory is read every 2 seconds, so a faster rise is only reported as a crash |
+| `unclean_restart` cannot tell a crash from a machine that Fly's host stopped without notice | Check `fly status` |
+| Logs are read by hand with `fly logs`, which returns only recent lines | Older evidence may be lost |
+| Attackers are not detected as such | 429s and failed sign-ins are logged, not alerted |
+| No confirmed spending alert at Fly or OpenAI | Unexpected cost is found on the bill (C-1, C-2) |
 
 ## Handling an incident
 
 1. **Record** the start time and what was seen. Name one person in charge.
-2. **Check**: `fly status`, `fly logs`, `/health/ready`, and the Neon, OpenAI and Resend status pages. A user's error reference matches `request_id` in the logs.
-3. **Contain**: roll back a bad release, or stop the app if data is at risk.
-4. **Fix**, then confirm with the smoke check.
+2. **Check**: the row above, `fly status`, `fly logs`, `/health/ready`, and the Neon, OpenAI and Resend status pages.
+3. **Contain**: roll back a bad release, or stop the application if data is at risk.
+4. **Fix**, then confirm with the smoke check and the `[RESOLVED]` message, if that alert has one.
 5. **Tell** those affected. The owner decides the wording.
 6. **Review** within a week: cause, how it was found, what prevents a repeat.
 
-## Common alerts
-
-| Alert | Likely cause | Action |
-|---|---|---|
-| `server_errors` | New release, database trouble | Search logs for `Unhandled exception`; roll back if it began with a release |
-| `database_unreachable` | Neon outage, wrong or rotated secret | Check Neon; check the secret's length, never its value |
-| `email_undeliverable` | Resend key, sender domain or quota | Fix it. Failed rows are not retried: contact those organisations directly |
-| Many 429s on sign-in | Password guessing | Confirm the per-address limit is on (S-2) |
-| `email_share_used`, `Rate limit reached` or `Client address header refused` (after the Phase 5 release) | Mass sign-ups, or a forged or missing address header | [Visitor addresses and rate limits](visitor-address-and-rate-limits.md) |
-| Many 503 `server_busy` (after the Phase 5 release) | More sign-ins than the server can check, or a slow database. The log says which: `Password check refused: too many at once`, or `Database busy` with the reason | If sign-ins: look for guessing (many 429s). If the database: check Neon's status and the slow query. Do not raise `PASSWORD_HASH_MAX_CONCURRENT` without more memory: each one needs 64 MB |
-| `ai_budget_warning`, `ai_budget_reached` (after the Phase 5 release) | Heavy use, or abuse of AI features | `python -m scripts.ai_spend` shows where the money went. Wait for midnight UTC, or raise the limit if the use is genuine |
-| AI requests failing | OpenAI outage, spending limit, retired model | `python -m scripts.check_openai_config` (no call made) |
+`database_unreachable`, `memory_low`, `workers_exhausted`, `storage_low`, `background_work_failing`, `cv_reading_failing`, and the AI and email failures send `[RESOLVED]`. The others do not, because nothing shows that they have ended.
 
 ## Suspected breach
 
@@ -85,5 +131,6 @@ An app alert is always logged as `ops_alert`. It is also posted to `ALERT_WEBHOO
 | Role | Name | Contact |
 |---|---|---|
 | Incident lead | Owner to fill in | |
+| Second contact | Owner to fill in | |
 | Legal or data protection | Owner to fill in | |
 | Fly, Neon, Resend, OpenAI accounts | Owner to fill in | |

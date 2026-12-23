@@ -326,6 +326,11 @@ class Settings(BaseSettings):
     ALERT_5XX_THRESHOLD: int = Field(default=5, ge=1, le=1000)
     ALERT_WINDOW_SECONDS: int = Field(default=300, ge=10, le=86400)
     ALERT_COOLDOWN_SECONDS: int = Field(default=900, ge=10, le=86400)
+    # Unsent alerts and cooldowns survive a restart here (blank: memory
+    # only). On Fly it is on the volume, next to the CV files.
+    ALERT_STATE_DIR: str | None = "storage/ops"
+    ALERT_MIN_FREE_MEMORY_MB: int = Field(default=64, ge=0, le=4096)
+    ALERT_MIN_FREE_STORAGE_PERCENT: int = Field(default=10, ge=0, le=90)
 
     # Logging. "json" emits one JSON object per line (for log tools);
     # "text" is easier to read in a local terminal.
@@ -364,8 +369,10 @@ class Settings(BaseSettings):
 
     @field_validator("ALERT_WEBHOOK_URL")
     @classmethod
-    def alert_webhook_is_https(cls, value):
-        if value is not None and not value.startswith("https://"):
+    def alert_webhook_is_https(cls, value, info):
+        # A test receiver on this computer may be plain HTTP (APP_ENV=test only).
+        local = info.data.get("APP_ENV") == "test" and str(value).startswith("http://127.0.0.1:")
+        if value is not None and not value.startswith("https://") and not local:
             raise ValueError("ALERT_WEBHOOK_URL must be an https:// URL.")
         return value
 

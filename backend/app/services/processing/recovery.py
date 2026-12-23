@@ -64,6 +64,7 @@ from typing import Any, Callable
 from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.orm import Session
 
+from app.core import alerts
 from app.core.cancellation import (
     ProcessingCancelledError,
     cancellation_scope,
@@ -546,9 +547,18 @@ class RecoveryWorker:
         # First pass at startup, then one every interval.
         while not self._stop.is_set():
             try:
-                self._run_pass(stop_event=self._stop)
+                result = self._run_pass(stop_event=self._stop)
+                alerts.monitor.worked("database_unreachable")  # it was just used
+                if getattr(result, "errors", 0):
+                    alerts.monitor.failed("background_work_failing", detail=self._name)
+                else:
+                    alerts.monitor.worked("background_work_failing")
 
             except Exception as exc:  # e.g. the database is unavailable
+                alerts.monitor.failed(
+                    alerts.database_condition(exc) or "background_work_failing",
+                    detail=self._name,
+                )
                 logger.error(
                     "Processing recovery pass failed",
                     extra={"error_type": type(exc).__name__, "worker": self._name},

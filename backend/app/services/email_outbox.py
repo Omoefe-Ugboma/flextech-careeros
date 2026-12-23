@@ -139,6 +139,7 @@ def deliver(db: Session, row_ids: list[int], now: datetime | None = None, stop_e
         except Exception as exc:  # noqa: BLE001
             db.rollback()
             logger.error("Outbox delivery failed", extra={"outbox_id": row_id, "error_type": type(exc).__name__})
+            alerts.monitor.failed(alerts.database_condition(exc) or "background_work_failing", detail="email-outbox")
     return sent
 
 

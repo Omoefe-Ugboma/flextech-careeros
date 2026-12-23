@@ -169,3 +169,6 @@ def configure_logging(level: str = "INFO", log_format: str = "json") -> None:
 
     root.addHandler(handler)
     root.setLevel(level)
+    # These log every URL they call, and the alert webhook's is a secret.
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.WARNING)
