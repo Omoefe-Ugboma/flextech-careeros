@@ -1,6 +1,6 @@
 # Outstanding risks
 
-After v21, 2026-12-23. This is the current list; older reports keep their own as history. Levels assume **today's use: a demonstration with synthetic data**. The last column shows what must be closed before real candidates.
+After the final audit, 2026-12-24; production is still v21. Which of these block v1.0: [final audit](../V1_FINAL_AUDIT.md). This is the current list; older reports keep their own as history. Levels assume **today's use: a demonstration with synthetic data**. The last column shows what must be closed before real candidates.
 
 | ID | Risk | Level now | What limits it today | Next step | Before real data |
 |---|---|---|---|---|---|
@@ -10,7 +10,7 @@ After v21, 2026-12-23. This is the current list; older reports keep their own as
 | B-1 | Every copy of the backups is on one computer | High | Neon's 6-hour window; a Neon branch from before v20 | Copy the encrypted backup elsewhere | **Yes** |
 | D-2 | CVE-2026-156183 has no fixed release | Medium | Memory limit, live | Adopt the first fixed `pypdf` | Review |
 | D-4 | Little spare memory when sign-ins and CV uploads coincide | **High** | Automatic restart; visitor limits are not yet live (S-2) | Password checks now take turns: [measured](../phase-5/04-memory-timeouts-and-performance.md) and built locally; needs a release | **Yes** |
-| D-6 | **Unresolved capacity risk:** CVs crafted to use as much memory as possible, together with the busiest moment, leave only 39 MB free by the cautious estimate (74 MB by the likely one). The 64 MB target is **not met** for this case | **High** | Two CV readers of at most 128 MB each; automatic restart. The application was not killed in the one test run | A low-memory alert is built (needs a release). To close it: `CV_PARSE_MAX_PROCESSES=1` (free, slower) or a 1 GB machine ($3.41 a month more), then measure again. Owner decision | **Yes** |
+| D-6 | **Unresolved capacity risk:** CVs crafted to use as much memory as possible, together with the busiest moment, leave only 39 MB free by the cautious estimate (74 MB by the likely one); 58 MB when repeated in the final audit. The 64 MB target is **not met** for this case | **High** | Two CV readers of at most 128 MB each; automatic restart. The application was not killed in either test | A low-memory alert is built (needs a release). To close it: `CV_PARSE_MAX_PROCESSES=1` (free, slower) or a 1 GB machine ($3.41 a month more), then measure again. Owner decision | **Yes** |
 | D-5 | The only fallback, v20, is vulnerable | Medium | Emergency use only | Make the next good release the fallback | **Yes** |
 | B-2 | No scheduled database dump, and Neon keeps 6 hours | Medium | Manual dumps before releases | Weekly dump, or a longer window | **Yes** |
 | P-5 | A restore into Neon, or of a Fly volume, was never rehearsed | Medium | A complete recovery was [rehearsed in isolation](../phase-5/06-recovery-rehearsal.md) | A drill on a scratch Neon branch and a separate Fly app; needs approval | **Yes** |
@@ -30,6 +30,7 @@ After v21, 2026-12-23. This is the current list; older reports keep their own as
 | SEC-3 | Uploads are not scanned for malware | Medium | Files are read in isolation and only served as downloads | Decide on a scanner | Recommended |
 | P-1 | One machine and one process: any failure or release interrupts everyone | Medium | Automatic restart | Review after load testing | Review |
 | P-7 | Database and CV files are backed up separately and can disagree after a restore | Low | Snapshot and dump taken together at releases | Accept, or use object storage | Review |
+| F-1 to F-5 | Five defects found by the final audit, the most serious in resource use and waiting for email | High | Synthetic data only; automatic restart | [Fixed and tested](../V1_FINAL_AUDIT.md) locally; needs a release | **Yes** |
 | P-8 | v21 has no limit on slow database queries (`DB_STATEMENT_TIMEOUT_MS` is 0) | Low | Small database | 15 seconds, built and tested locally ([Phase 5](../phase-5/04-memory-timeouts-and-performance.md)); needs a release | Yes |
 | S-6 | Registering an existing address repeatedly answers faster | Low | Registration limits | Accepted for now | Review |
 | B-3 | Four older backups are not encrypted | Medium | Kept on the owner's computer only | Owner decides after the off-computer copy | **Yes** |

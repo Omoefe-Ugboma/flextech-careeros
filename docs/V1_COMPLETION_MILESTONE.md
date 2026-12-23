@@ -1,6 +1,6 @@
 # CareerOS v1.0: engineering completion milestone
 
-**Status: APPROVED by the owner on 2026-12-23 as the final engineering boundary,** with the values in section 5. This page is the only definition of "done". Earlier roadmaps and gap lists are history.
+**Status: APPROVED by the owner on 2026-12-23 as the final engineering boundary,** with the values in section 5. This page is the only definition of "done". **The final audit is finished: [result and evidence](V1_FINAL_AUDIT.md).** Earlier roadmaps and gap lists are history.
 
 Also approved for the release: AI limits of $0.50 a day and $4.00 a month, with $0.00 as the emergency stop. They stay inactive in production until the release itself is approved.
 
@@ -70,8 +70,8 @@ This list is closed. Nothing is added to it except by the audit rule in section 
 |---|---|---|---|
 | 1 | ~~Memory at the busiest moment is not measured~~ | RR-3, RR-4 | Workstream 4 is complete locally; the final audit repeats the measurement on the release image |
 | 2 | Nobody is told when production fails | OR-1 | Workstream 5 is complete locally: alerts reach a test receiver. The owner still has to choose and approve a real channel and an outside monitor |
-| 3 | A full recovery has not been rehearsed | OR-2 | Workstream 6 is complete: 3 of 3 rehearsals passed |
-| 4 | The finished work has not been audited as a whole | All | Workstream 7: the acceptance tests below, one audit, one round of fixes |
+| 3 | ~~A full recovery has not been rehearsed~~ | OR-2 | Workstream 6 is complete: 3 of 3 rehearsals passed |
+| 4 | ~~The finished work has not been audited as a whole~~ | All | Done 2026-12-24: [engineering complete](V1_FINAL_AUDIT.md). A-12 needs the release |
 | 5 | Workstreams 1 to 7 are not in production | SR-3, SR-4, RR-2, RR-4 | **One** release, with approval |
 | 6 | Three account tasks | OR-3, OR-5 | Owner: copy the encrypted backup elsewhere; set OpenAI's $5 hard limit; set Fly's $4 alert |
 
@@ -119,7 +119,7 @@ Run once against the exact release candidate image, with synthetic data. The val
 2. A-1 to A-11 have evidence for the exact commit and image to be released.
 3. A new encrypted backup is made and verified before the migration.
 4. The owner approves the release: purpose, cost, risk and way back.
-5. A-12 passes, then the version in `backend/app/main.py` (now `0.1.0`) reads `1.0.0` and the commit is tagged `v1.0.0`. The version change is part of the release candidate.
+5. A-12 passes, then the version in `backend/app/main.py` reads `1.0.0` and the commit is tagged `v1.0.0`. The version change is part of the release candidate, made in `d6abe60`.
 6. Production runs for 7 consecutive days* with no unexplained server errors or restarts. This is observed after the release and **is not claimed until the seven days have passed**. Learning can start before that.
 
 **The way back** is v21 on the same machine with `fly machine update`. This also removes the old dependency on the vulnerable v20 as fallback (D-5).
@@ -136,7 +136,7 @@ Run once against the exact release candidate image, with synthetic data. The val
 | API | [Inventory](quality/CAREEROS_API_INVENTORY.md) | Current |
 | Security and database | [Assessment](security/security-assessment.md), [database security](security/database-security.md) | Current |
 | Running it | [Production configuration](operations/production-configuration.md), [monitoring and incidents](operations/monitoring-and-incident-response.md), [AI spending](operations/ai-spending.md), [visitor limits](operations/visitor-address-and-rate-limits.md) | Update with the release |
-| Recovering it | [Backup and recovery](operations/backup-and-disaster-recovery.md) | Update after workstream 6 |
+| Recovering it | [Backup and recovery](operations/backup-and-disaster-recovery.md) | Current |
 | Releasing it | [Release runbook](deployment/release-runbook.md) | Update with the release |
 | Known risks | [Risk register](operations/risk-register.md) | Current |
 

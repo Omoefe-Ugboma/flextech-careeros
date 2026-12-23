@@ -1,6 +1,6 @@
 # Security assessment
 
-Branch `rebuild-v2`, updated 2026-12-23 for v21. An internal review by the development process, using code reading and automated tests. **It is not an independent penetration test**, which is recommended before real candidate data is accepted.
+Branch `rebuild-v2`, updated 2026-12-24 for the [final audit](../V1_FINAL_AUDIT.md); production is still v21. An internal review by the development process, using code reading and automated tests. **It is not an independent penetration test**, which is recommended before real candidate data is accepted.
 
 "Tested" means an automated test asserts the property. "Reviewed" means the code was read and no test covers it.
 
@@ -19,6 +19,7 @@ Branch `rebuild-v2`, updated 2026-12-23 for v21. An internal review by the devel
 | SQL injection | ORM and bound parameters | Reviewed |
 | Uploads | Size, type by content, page and zip-bomb limits; encrypted files refused; parsed in a child process with a timeout and, on Linux, a 128 MB memory limit and no new processes; at most two at once | Tested: `test_cv_parse_limits`, `test_cv_parse_memory` |
 | Rate limits | Sign-in, registration, reset, verification, invitations, export, AI use | Tested per feature |
+| Request size and content | 1 MB, or 5 MB plus the form for a CV; text and numbers that cannot be stored are refused | Tested: `test_request_limits`, `test_hostile_values_postgres` |
 | Audit history | Append-only database triggers on four tables | Tested: `test_audit_integrity*`, `test_consent_history_guard_postgres` |
 | Database privileges | Restricted application role script | Tested: `test_database_roles_postgres`. **Not applied in production** |
 | Secrets | None in the repository; hidden from settings output and logs; CI refuses production hosts and key-shaped values | Tested: CI `guard`, `test_production_guards` |
@@ -46,6 +47,7 @@ Branch `rebuild-v2`, updated 2026-12-23 for v21. An internal review by the devel
 | D-3 | High | A crafted Word file of about 5 MB can use 1.8 GB. No advisory | Same memory limit | MITIGATED in v21 |
 | D-4 | High | Memory capacity when password checks and CV reading coincide | Password checks take turns, with a bounded queue: [evidence](../phase-5/04-memory-timeouts-and-performance.md) | COMPLETE LOCALLY; not in v21 |
 | D-5 | High | Rollback: v20 has `pypdf` 7.0.0 and no memory limit, so returning to it brings D-1a, D-1b, D-2 and D-3 back in full | Emergency use only: [rollback](../operations/backup-and-disaster-recovery.md#emergency-rollback-of-the-application) | Accepted while v20 is the only fallback |
+| F-1 to F-5 | High to Low | Found by the final audit: resource use, waits for email, server errors from unusable values | [Details](../V1_FINAL_AUDIT.md) | COMPLETE LOCALLY; not in v21 |
 | AI-3 | Medium | Prompt injection cannot be reliably detected | Structural limits and human review; review signals improved. No real model tested | Open |
 
 ## CV reader memory limit

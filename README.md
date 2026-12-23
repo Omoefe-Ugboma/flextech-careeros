@@ -19,7 +19,7 @@ A career platform. Candidates turn a CV into a reviewed profile, see explained m
 | Understand the code | [Codebase guide](docs/learning/codebase-guide.md) |
 | Learn it step by step | [Curriculum](docs/learning/README.md) |
 | See the big picture | [System architecture](docs/architecture/system-architecture.md) |
-| Know what "finished" means | [v1.0 milestone](docs/V1_COMPLETION_MILESTONE.md) |
+| Know what "finished" means | [v1.0 milestone](docs/V1_COMPLETION_MILESTONE.md), [final audit](docs/V1_FINAL_AUDIT.md) |
 | Run it locally | [Manual testing guide](docs/multi-role/manual-testing.md) |
 | Release or repair production | [Release runbook](docs/deployment/release-runbook.md), [incident guide](docs/operations/monitoring-and-incident-response.md) |
 | See known risks | [Risk register](docs/operations/risk-register.md) |

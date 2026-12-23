@@ -22,6 +22,7 @@ Status: **COMPLETE LOCALLY 2026-12-23, not released.** Nothing in production was
 | Each password check needs 64 MB by design, and any number could run together. Memory therefore grew with the number of people signing in | Checks take turns: one at a time, up to 20 waiting, for up to 20 seconds. Beyond that the answer is "CareerOS is busy" (503), before anything is counted or changed. **The strength of the password hashing is unchanged** |
 | Sign-in held a database connection while checking the password. An AI draft held one for up to 10 seconds while waiting for a free AI slot; 9.7 seconds was measured | Both now wait without a connection |
 | The limit on slow queries was built but off | On: 15 seconds. A stopped query, or no free connection, gives 503 "busy" instead of a server error |
+| Found later, by the final audit: registration kept its password turn while waiting for the email provider | The turn and the connection are given back first ([F-2](../V1_FINAL_AUDIT.md)) |
 | `/health` needed a free worker thread. If all were busy, Fly could restart a healthy machine | It no longer needs one |
 | The data export ran 4 queries for each application and one for each job, and built the whole file, CVs included, in memory | One query for each kind of record (sharing history: one page of 100 at a time, as before). Beyond 1 MB the file is on disk |
 | The administrator's organisation list ran 2 to 4 queries for each organisation | One query for all administrators |
