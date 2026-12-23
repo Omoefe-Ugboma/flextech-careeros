@@ -9,7 +9,7 @@ After v21, 2026-12-23. This is the current list; older reports keep their own as
 | P-2 | Nobody is told when production fails | High | Logs, Fly health check | Outside monitor and alert channel | **Yes** |
 | B-1 | Every copy of the backups is on one computer | High | Neon's 6-hour window; a Neon branch from before v20 | Copy the encrypted backup elsewhere | **Yes** |
 | D-2 | CVE-2026-156183 has no fixed release | Medium | Memory limit, live | Adopt the first fixed `pypdf` | Review |
-| D-4 | Little spare memory: about 8 MB if both CV readers used their full limit | Medium | Not seen in any test; worst measured leaves about 99 MB | One reader, or a 1 GB machine | **Yes** |
+| D-4 | Little spare memory when sign-ins and CV uploads coincide | **High** | Automatic restart; visitor limits are not yet live (S-2) | Password checks now take turns: [measured](../phase-5/04-memory-timeouts-and-performance.md) and built locally; needs a release | **Yes** |
 | D-5 | The only fallback, v20, is vulnerable | Medium | Emergency use only | Make the next good release the fallback | **Yes** |
 | B-2 | No scheduled database dump, and Neon keeps 6 hours | Medium | Manual dumps before releases | Weekly dump, or a longer window | **Yes** |
 | P-5 | A restore into Neon, or of the CV volume, was never rehearsed | Medium | Local restores verified | Restore drill | **Yes** |
@@ -27,7 +27,7 @@ After v21, 2026-12-23. This is the current list; older reports keep their own as
 | SEC-3 | Uploads are not scanned for malware | Medium | Files are read in isolation and only served as downloads | Decide on a scanner | Recommended |
 | P-1 | One machine and one process: any failure or release interrupts everyone | Medium | Automatic restart | Review after load testing | Review |
 | P-7 | Database and CV files are backed up separately and can disagree after a restore | Low | Snapshot and dump taken together at releases | Accept, or use object storage | Review |
-| P-8 | The limit on slow database queries is built but switched off (`DB_STATEMENT_TIMEOUT_MS` is 0) | Low | Small database | Choose a value in Phase 5, workstream 4 | Yes |
+| P-8 | v21 has no limit on slow database queries (`DB_STATEMENT_TIMEOUT_MS` is 0) | Low | Small database | 15 seconds, built and tested locally ([Phase 5](../phase-5/04-memory-timeouts-and-performance.md)); needs a release | Yes |
 | S-6 | Registering an existing address repeatedly answers faster | Low | Registration limits | Accepted for now | Review |
 | B-3 | Four older backups are not encrypted | Medium | Kept on the owner's computer only | Owner decides after the off-computer copy | **Yes** |
 

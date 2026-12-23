@@ -1,6 +1,8 @@
 # CareerOS v1.0: engineering completion milestone
 
-**Status: PROPOSED 2026-12-23, awaiting the owner's approval.** Once approved, this page is the only definition of "done". Earlier roadmaps and gap lists are history.
+**Status: APPROVED by the owner on 2026-12-23 as the final engineering boundary,** with the values in section 5. This page is the only definition of "done". Earlier roadmaps and gap lists are history.
+
+Also approved for the release: AI limits of $0.50 a day and $4.00 a month, with $0.00 as the emergency stop. They stay inactive in production until the release itself is approved.
 
 ## 1. What "completed" means
 
@@ -47,8 +49,8 @@ Gates 2 and 3 stay closed at v1.0. That does not make v1.0 incomplete: real data
 |---|---|---|
 | RR-1 | Interrupted work is recovered or clearly marked, never lost or billed without limit | Met |
 | RR-2 | AI spending has a limit for the whole application | **Built** (workstream 3) |
-| RR-3 | The application stays within its memory at its busiest supported moment | **Open** (workstream 4) |
-| RR-4 | A slow database query is stopped | **Built, switched off**: `DB_STATEMENT_TIMEOUT_MS` is 0 |
+| RR-3 | The application stays within its memory at its busiest supported moment | **Built** ([workstream 4](phase-5/04-memory-timeouts-and-performance.md)) |
+| RR-4 | A slow database query is stopped | **Built** (workstream 4): 15 seconds. Off in v21 |
 
 ### Operations
 
@@ -66,7 +68,7 @@ This list is closed. Nothing is added to it except by the audit rule in section 
 
 | # | Blocker | Closes | Work left |
 |---|---|---|---|
-| 1 | Memory at the busiest moment is not measured | RR-3, RR-4 | Workstream 4: measure sign-ins and CV uploads together in a production-size container; choose settings; propose a query time limit |
+| 1 | ~~Memory at the busiest moment is not measured~~ | RR-3, RR-4 | Workstream 4 is complete locally; the final audit repeats the measurement on the release image |
 | 2 | Nobody is told when production fails | OR-1 | Workstream 5: prove an alert and an outage notice arrive |
 | 3 | A full recovery has not been rehearsed | OR-2 | Workstream 6: restore the database and CV files together in an isolated environment |
 | 4 | The finished work has not been audited as a whole | All | Workstream 7: the acceptance tests below, one audit, one round of fixes |
@@ -92,7 +94,7 @@ Each workstream ends when its requirement is met. Finding that something *could*
 
 ## 5. Final acceptance tests
 
-Run once against the exact release candidate image, with synthetic data. **Values marked * are proposals for the owner to approve.**
+Run once against the exact release candidate image, with synthetic data. The values marked * were set by the owner on 2026-12-23.
 
 | ID | Test | Pass |
 |---|---|---|
@@ -101,8 +103,8 @@ Run once against the exact release candidate image, with synthetic data. **Value
 | A-3 | Upgrade from the v21 database, then run v21 on the result | Data unchanged; both versions pass the smoke check |
 | A-4 | Restricted database role | Application works; changing or erasing audit rows is refused |
 | A-5 | Visitor limits and AI limit under simultaneous requests and restarts | Never exceeded |
-| A-6 | Busiest moment: 2 CVs being read, 10 sign-ins at once*, in 472 MB with no swap, three runs | Never killed; at least 40 MB free* |
-| A-7 | 30 users at once for 5 minutes* | No server errors |
+| A-6 | Busiest moment: 2 CVs being read, at least 10 sign-ins at once*, in 472 MB with no swap, three runs | Never killed; at least 64 MB free* |
+| A-7 | 30 users at once for 5 minutes*, mixing sign-in, registration, CV uploads and AI requests | No server errors |
 | A-8 | Process killed during a CV extraction, an application draft and an email | Each recovered or marked as designed |
 | A-9 | Database and CV files restored together | Checks pass; time and data loss recorded |
 | A-10 | Simulated failure | An alert reaches the owner |
@@ -118,7 +120,7 @@ Run once against the exact release candidate image, with synthetic data. **Value
 3. A new encrypted backup is made and verified before the migration.
 4. The owner approves the release: purpose, cost, risk and way back.
 5. A-12 passes, then the version in `backend/app/main.py` (now `0.1.0`) reads `1.0.0` and the commit is tagged `v1.0.0`. The version change is part of the release candidate.
-6. Production runs for 7 days* with no unexplained server errors or restarts. Learning can start before that.
+6. Production runs for 7 consecutive days* with no unexplained server errors or restarts. This is observed after the release and **is not claimed until the seven days have passed**. Learning can start before that.
 
 **The way back** is v21 on the same machine with `fly machine update`. This also removes the old dependency on the vulnerable v20 as fallback (D-5).
 

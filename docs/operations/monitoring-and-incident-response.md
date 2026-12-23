@@ -69,6 +69,7 @@ An app alert is always logged as `ops_alert`. It is also posted to `ALERT_WEBHOO
 | `email_undeliverable` | Resend key, sender domain or quota | Fix it. Failed rows are not retried: contact those organisations directly |
 | Many 429s on sign-in | Password guessing | Confirm the per-address limit is on (S-2) |
 | `email_share_used`, `Rate limit reached` or `Client address header refused` (after the Phase 5 release) | Mass sign-ups, or a forged or missing address header | [Visitor addresses and rate limits](visitor-address-and-rate-limits.md) |
+| Many 503 `server_busy` (after the Phase 5 release) | More sign-ins than the server can check, or a slow database. The log says which: `Password check refused: too many at once`, or `Database busy` with the reason | If sign-ins: look for guessing (many 429s). If the database: check Neon's status and the slow query. Do not raise `PASSWORD_HASH_MAX_CONCURRENT` without more memory: each one needs 64 MB |
 | `ai_budget_warning`, `ai_budget_reached` (after the Phase 5 release) | Heavy use, or abuse of AI features | `python -m scripts.ai_spend` shows where the money went. Wait for midnight UTC, or raise the limit if the use is genuine |
 | AI requests failing | OpenAI outage, spending limit, retired model | `python -m scripts.check_openai_config` (no call made) |
 

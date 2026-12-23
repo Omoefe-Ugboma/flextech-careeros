@@ -44,7 +44,7 @@ Branch `rebuild-v2`, updated 2026-12-23 for v21. An internal review by the devel
 | D-1b | High | GHSA-q6rc-4jr6-xr5p: a related character-map problem | Fixed upstream in 7.3.1; 7.4.2 is live | FIXED in v21 |
 | D-2 | High | CVE-2026-156183: decoded streams kept in memory, through `pypdf` 7.4.2 | No official release contains the fix (checked 2026-12-23: 7.4.2 is the latest). Contained by the parser memory limit | **MITIGATED, NOT FIXED** |
 | D-3 | High | A crafted Word file of about 5 MB can use 1.8 GB. No advisory | Same memory limit | MITIGATED in v21 |
-| D-4 | Medium | Memory capacity: 264 MB free when idle. Two readers at their full limit would leave about 8 MB; the worst attack measured would leave about 99 MB | One reader instead of two, or a 1 GB machine | Open; owner decision |
+| D-4 | High | Memory capacity when password checks and CV reading coincide | Password checks take turns, with a bounded queue: [evidence](../phase-5/04-memory-timeouts-and-performance.md) | COMPLETE LOCALLY; not in v21 |
 | D-5 | High | Rollback: v20 has `pypdf` 7.0.0 and no memory limit, so returning to it brings D-1a, D-1b, D-2 and D-3 back in full | Emergency use only: [rollback](../operations/backup-and-disaster-recovery.md#emergency-rollback-of-the-application) | Accepted while v20 is the only fallback |
 | AI-3 | Medium | Prompt injection cannot be reliably detected | Structural limits and human review; review signals improved. No real model tested | Open |
 

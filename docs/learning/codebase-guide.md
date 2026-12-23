@@ -99,7 +99,7 @@ Three ideas explain most of it:
 
 ### B. Sign in, then refresh
 
-1. `login()` in `app/api/auth.py` checks the limits, then the password (Argon2).
+1. `login()` in `app/api/auth.py` checks the limits, then the password (Argon2). Before either, the request takes a turn (`services/auth/password.py`): each check needs 64 MB, so they run one at a time.
 2. `start_session()` creates a **family** (one sign-in) and its first refresh token. Only the hash is stored.
 3. The browser gets an access token in the response, kept in memory, and the refresh token in an HttpOnly cookie.
 4. When a request gets 401, `src/lib/api.ts` calls `refreshSession()` in `src/lib/session.ts` once and repeats the request.

@@ -24,7 +24,7 @@ Settings live in [`fly.toml`](../../fly.toml). Secrets set: `DATABASE_URL`, `ALE
 | `ACCOUNT_PURGE_ENABLED` | `False` | Permanent deletion is off |
 | `CLIENT_IP_HEADER` | Not set | Per-address limits do not work (S-2). [How to turn them on](visitor-address-and-rate-limits.md) |
 | `ALERT_WEBHOOK_URL` | Not set | Alerts are only written to the log |
-| `DB_STATEMENT_TIMEOUT_MS` | 0 | No limit on a slow query |
+| `DB_STATEMENT_TIMEOUT_MS` | 0 | No limit on a slow query. The Phase 5 release makes 15,000 (15 seconds) the default |
 | `CV_PARSE_MAX_PROCESSES` | 2 | Two CV readers of up to 128 MB each |
 | Registration limit | 300 an hour in total | Above Resend's 100 emails a day |
 

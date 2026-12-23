@@ -136,7 +136,7 @@ The single head was checked with `alembic heads` (it shows `b9e4a6d2f0c5`).
 | 10 | Registration limit values | 10 an hour per client address, 300 an hour in total (`REGISTRATION_*`) |
 | 11 | After the Phase 5 release, set `CLIENT_IP_HEADER=Fly-Client-IP` and check it at once ([steps](../operations/visitor-address-and-rate-limits.md)) (S-2) | Unset: per-address limits fall back to the global limit only |
 | 12 | Apply the least-privilege role script `deploy/neon-app-role.sql` (S-1) | Not applied; the app still uses the owner role |
-| 13 | Statement timeout | Off (`DB_STATEMENT_TIMEOUT_MS=0`); 30000 is a reasonable first value |
+| 13 | Statement timeout | Off in v21. 15 seconds from the Phase 5 release ([why](../phase-5/04-memory-timeouts-and-performance.md)) |
 | 14 | Real-data release (`DATA_MODE=live`) | Refused in code until `REAL_DATA_RELEASE_APPROVED` is changed in a reviewed commit; see [real-data-release.md](real-data-release.md) |
 
 ### 9.2 Settings (all optional; defaults are safe)
@@ -149,7 +149,8 @@ The single head was checked with `alembic heads` (it shows `b9e4a6d2f0c5`).
 | `EMAIL_TIMEOUT_SECONDS` / `EMAIL_SEND_DEADLINE_SECONDS` | 10 / 25 | 1–60 / 1–120 | Bounds how long a request can wait on email. The deadline must exceed twice the timeout plus the backoff, or a timed-out attempt is never retried |
 | `DB_POOL_SIZE` / `DB_MAX_OVERFLOW` / `DB_POOL_TIMEOUT_SECONDS` | 5 / 10 / 30 | see config | SQLAlchemy's defaults; per process. Measured locally, a larger pool did not raise throughput (CPU-bound) |
 | `DB_POOL_RECYCLE_SECONDS` | 1800 | 60–86400 | New: replaces connections closed by the pooler |
-| `DB_STATEMENT_TIMEOUT_MS` | 0 (off) | 0–600000 | `SET LOCAL` per transaction; safe behind Neon's pooler |
+| `DB_STATEMENT_TIMEOUT_MS` | 15000 (v21: 0, off) | 0–600000 | `SET LOCAL` per transaction; safe behind Neon's pooler. Migrations are not affected |
+| `PASSWORD_HASH_MAX_CONCURRENT` / `_MAX_WAITING` / `_WAIT_SECONDS` | 1 / 20 / 20 | 1–16 / 0–35 / up to 60 | After v21. Each password check needs 64 MB. Beyond the queue: 503 `server_busy` |
 
 ### 9.3 Least-privilege role (S-1), after decision 12
 
