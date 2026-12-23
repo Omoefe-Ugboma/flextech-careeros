@@ -41,6 +41,26 @@ Assessed 2026-12-22, in USD before tax. Prices come from the providers' own page
 
 CareerOS checks for unfinished work every 60 seconds, so Neon stays awake while the Fly machine runs. The Free allowance (100 compute hours) covers about 400 hours at the smallest size: about 13 hours a day.
 
+## Monthly checklist
+
+Do this on the 1st of each month and note the figures below.
+
+- [ ] **Fly** (Dashboard, Billing): amount so far, spend alert still set, one machine and one volume only.
+- [ ] **OpenAI** (Usage and Limits): amount so far, hard limit and alert still set, no unexpected model or key.
+- [ ] **Neon** (Project, Usage): compute hours of 100, storage of 1 GB, still on Free.
+- [ ] **Resend** (Usage): emails of 3,000, any day near 100, bounces and complaints.
+- [ ] **Domain**: renewal date and automatic renewal.
+- [ ] Compare the total with last month. Look into any rise above $5 or 50%.
+- [ ] Look for unexpected new accounts: open registration can cause email and AI use.
+- [ ] Take a backup, copy it off the computer, and check the copy.
+- [ ] Check for a new `pypdf` release that fixes CVE-2026-156183.
+
+| Month | Fly | OpenAI | Neon hours | Resend emails | Total | Notes |
+|---|---|---|---|---|---|---|
+| 2027-01 | | | | | | |
+
+**Still to do once:** set the Fly spend alert ($4) and the OpenAI hard limit ($5) and alert ($3). Neither is confirmed. If costs rise unexpectedly, lower the OpenAI hard limit first: AI features stop and the rest keeps working.
+
 ## Recommended limits
 
 | | Demonstration | Pilot | Commercial |

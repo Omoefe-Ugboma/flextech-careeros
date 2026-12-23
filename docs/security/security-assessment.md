@@ -1,6 +1,6 @@
 # Security assessment
 
-Branch `rebuild-v2`, 2026-12-22. An internal review by the development process, using code reading and automated tests. **It is not an independent penetration test**, which is recommended before real candidate data is accepted.
+Branch `rebuild-v2`, updated 2026-12-23 for v21. An internal review by the development process, using code reading and automated tests. **It is not an independent penetration test**, which is recommended before real candidate data is accepted.
 
 "Tested" means an automated test asserts the property. "Reviewed" means the code was read and no test covers it.
 
@@ -24,25 +24,33 @@ Branch `rebuild-v2`, 2026-12-22. An internal review by the development process, 
 | Secrets | None in the repository; hidden from settings output and logs; CI refuses production hosts and key-shaped values | Tested: CI `guard`, `test_production_guards` |
 | Personal data in logs | Emails, tokens and keys redacted; errors return a reference id | Tested: `test_logging`, `test_error_handling` |
 | AI input and output | See [AI evaluation report](../quality/AI_EVALUATION_REPORT.md) | Tested offline |
-| Dependencies | `pip-audit` and `npm audit` in CI: clean at `f485da0`. The audit does not list CVE-2026-156183, which is open (D-2) | Tested in CI |
+| Dependencies | `pip-audit` and `npm audit` in CI: clean at `f485da0`. The audit does not list CVE-2026-156183, which is mitigated, not fixed (D-2) | Tested in CI |
 
 ## Findings
 
 | ID | Severity | Finding | Resolution | Status |
 |---|---|---|---|---|
-| S-1 | High | The application is recorded as connecting to production as the database owner, which can bypass the audit guards | Script and tests ready: [database-security.md](database-security.md) | PENDING OWNER APPROVAL |
-| S-2 | High | Per-address limits are off unless `CLIENT_IP_HEADER` is set; not set in `fly.toml` | Header values validated in code. Fly's behaviour must be checked before it is set | PENDING EXTERNAL VERIFICATION |
+| S-1 | High | The application connects to production as the owner of the tables, which can bypass the audit guards. Confirmed in production 2026-12-23 | Script and tests ready: [database-security.md](database-security.md) | PENDING OWNER APPROVAL |
+| S-2 | High | Per-address limits are off unless `CLIENT_IP_HEADER` is set. Confirmed not set in production 2026-12-23 | Header values validated in code. Fly's behaviour must be checked before it is set | PENDING EXTERNAL VERIFICATION |
 | S-3 | Medium | Registration had no rate limit | Per-address and global limits | COMPLETE LOCALLY |
 | S-4 | Low | Access tokens from before the release carry no session id | Expires 15 minutes after the release | COMPLETE LOCALLY |
 | S-5 | Medium | Password reset and resend-verification took longer for real accounts, revealing who has one | All account work now happens after the response | COMPLETE LOCALLY |
 | S-6 | Low | Registering the same address repeatedly: once the owner has been notified, a repeat attempt sends no email and answers faster | Content is identical; limited by S-3's rate limit and by emails to the owner. Removing it means changing the documented `verification_email_sent` answer | Open, accepted for now |
 | S-7 | Medium | An access token outlived its revoked session by up to 15 minutes | Session checked on every request | COMPLETE LOCALLY |
-| S-8 | Medium | No minimum signing-key length in production | Start-up guard. The operator must confirm the current key's length | COMPLETE LOCALLY |
+| S-8 | Medium | No minimum signing-key length in production | Start-up guard. The production key meets it (length checked 2026-12-23) | COMPLETE |
 | S-9 | Medium | Consent history could be edited by application SQL | Append-only triggers | COMPLETE LOCALLY |
 | R-1 | High | Real-data processing could be enabled by configuration alone | Refused until a reviewed code change | COMPLETE LOCALLY |
-| D-1 | High | `pypdf` 7.0.0: crafted PDFs exhaust memory (CVE-2026-150312, GHSA-q6rc-4jr6-xr5p) | `pypdf` 7.4.2: [evidence](pypdf-memory-exhaustion.md) | COMPLETE; live in v21 |
-| D-2 | High | `pypdf` through 7.4.2: retained streams exhaust memory (CVE-2026-156183) | No fixed release exists. Contained by the parser memory limit: [evidence](pypdf-memory-exhaustion.md) | MITIGATED, NOT FIXED; mitigation live in v21 |
+| D-1a | High | CVE-2026-150312: crafted character maps in a PDF exhaust memory | Fixed upstream in `pypdf` 7.2.0; 7.4.2 is live: [evidence](pypdf-memory-exhaustion.md) | FIXED in v21 |
+| D-1b | High | GHSA-q6rc-4jr6-xr5p: a related character-map problem | Fixed upstream in 7.3.1; 7.4.2 is live | FIXED in v21 |
+| D-2 | High | CVE-2026-156183: decoded streams kept in memory, through `pypdf` 7.4.2 | No official release contains the fix (checked 2026-12-23: 7.4.2 is the latest). Contained by the parser memory limit | **MITIGATED, NOT FIXED** |
+| D-3 | High | A crafted Word file of about 5 MB can use 1.8 GB. No advisory | Same memory limit | MITIGATED in v21 |
+| D-4 | Medium | Memory capacity: 264 MB free when idle. Two readers at their full limit would leave about 8 MB; the worst attack measured would leave about 99 MB | One reader instead of two, or a 1 GB machine | Open; owner decision |
+| D-5 | High | Rollback: v20 has `pypdf` 7.0.0 and no memory limit, so returning to it brings D-1a, D-1b, D-2 and D-3 back in full | Emergency use only: [rollback](../operations/backup-and-disaster-recovery.md#emergency-rollback-of-the-application) | Accepted while v20 is the only fallback |
 | AI-3 | Medium | Prompt injection cannot be reliably detected | Structural limits and human review; review signals improved. No real model tested | Open |
+
+## CV reader memory limit
+
+Each CV is read in its own process, which Linux limits to 128 MB of address space and no child processes. At most two run at once, for 20 seconds each. The limits are fixed in code, and a file is refused if they cannot be set. They depend on Linux and on the application running without administrator rights, and do not apply when the backend runs directly on Windows. Design, measurements and tests: [pypdf-memory-exhaustion.md](pypdf-memory-exhaustion.md).
 
 ## Prompt injection: what is and is not protected
 
@@ -51,6 +59,6 @@ A document cannot call a tool, change the output format, reach another user's da
 ## Not covered
 
 - Independent penetration test.
-- Production configuration: nothing in production was inspected for this assessment.
+- Provider consoles. The live settings were read on 2026-12-23: [production configuration](../operations/production-configuration.md).
 - Malware scanning of uploads. Files are parsed in a separate process and served only as downloads to people allowed to see them.
 - Multi-factor sign-in: not built. Recommended for platform administrators before real data.

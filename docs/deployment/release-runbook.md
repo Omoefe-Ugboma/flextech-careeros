@@ -10,7 +10,7 @@ This complements [fly-neon-guide.md](fly-neon-guide.md), which has the account s
 
 ### Release record: v21, 2026-12-23 (current production)
 
-Security fix, approved by the owner: `pypdf` 7.4.2 and the CV parser memory limit ([evidence](../security/pypdf-memory-exhaustion.md)). Synthetic data only. Times are UTC.
+Security fix, approved by the owner: `pypdf` 7.4.2 and the CV parser memory limit ([evidence](../security/pypdf-memory-exhaustion.md)). Synthetic data only. Times are UTC. Git tag `v21`; [acceptance report](release-acceptance-v21.md).
 
 | Item | Value |
 |---|---|
@@ -23,7 +23,7 @@ Security fix, approved by the owner: `pypdf` 7.4.2 and the CV parser memory limi
 | Database | No migration: still `b9e4a6d2f0c5`, 34 tables. No setting or secret changed |
 | Checks on the live site | Smoke check 21 of 21; PDF and Word tests passed; demo mode and banner confirmed |
 | 30-minute watch | 172 of 172 readiness checks on both addresses, slowest 1.03 s; no server error, restart or out-of-memory kill |
-| Rollback | `fly machine update` to v20, `sha256:8d8cabcb2fa59cd0d0dff9980918e1a7bd890cfa26bc4bc19204b327bad0ffb8`. This brings the vulnerability back |
+| Rollback | `fly machine update` to v20: [command](../operations/backup-and-disaster-recovery.md#emergency-rollback-of-the-application). This brings the vulnerabilities back |
 
 ### Release record: v20, 2026-12-22 (replaced by v21)
 
@@ -342,11 +342,13 @@ Run this after changing any command in this runbook or the Fly/Neon guide, and b
 
 ## 9. Rollback
 
+**For v21, use the [emergency rollback](../operations/backup-and-disaster-recovery.md#emergency-rollback-of-the-application).** It returns to v20 and brings the PDF vulnerabilities back. The steps below are the general rules; the examples are from the v20 release.
+
 Rolling back production needs the owner's approval, except to contain an incident already in progress.
 
 1. **Refused release step:** nothing changed. The old version is still serving.
 2. **Bad release, schema not changed by it:** `fly deploy --app careeros-demo --ha=false --image <previous image>`.
-3. **Bad release after its migrations ran** (the case for the pending release): `fly deploy` with the old image **does not work**. That image's release step finds a revision it does not know and refuses ("unknown to this image"). Change the machine's image directly, which does not run the release step:
+3. **Bad release after its migrations ran** (as in the v20 release): `fly deploy` with the old image **does not work**. That image's release step finds a revision it does not know and refuses ("unknown to this image"). Change the machine's image directly, which does not run the release step:
 
    ```powershell
    fly machine list --app careeros-demo

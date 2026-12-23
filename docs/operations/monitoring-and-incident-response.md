@@ -1,6 +1,18 @@
 # Monitoring and incident response runbook
 
-**Status:** alerting code is COMPLETE LOCALLY. Delivery to a real channel and the outside uptime check are PENDING EXTERNAL VERIFICATION. Names and response times are PENDING OWNER APPROVAL.
+**Status, 2026-12-23: nobody is told when production fails.** The alerting code is live but has no channel (`ALERT_WEBHOOK_URL` is not set), and there is no outside monitor. Names and response times are PENDING OWNER APPROVAL.
+
+## Current limitations
+
+| Limitation | Effect |
+|---|---|
+| No outside uptime monitor | An outage is found only when someone visits |
+| No alert channel | Server errors and database failures are only written to the log |
+| Logs are read by hand with `fly logs`, which returns only recent lines | Older evidence may be lost. During the v21 release the first three minutes of application logs were not captured |
+| No memory or capacity alert | An attack that comes close to the memory limit would pass unnoticed |
+| The machine stops when idle | No retries, recovery work or alerts while it is stopped, and a slow first visit |
+| No confirmed spending alert at Fly or OpenAI | Unexpected cost is found on the bill |
+| Incident contacts are blank | Nobody is named to respond |
 
 ## What is watched
 
