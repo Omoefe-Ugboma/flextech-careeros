@@ -170,7 +170,7 @@ python -m scripts.verify_restore manifest --url-env SOURCE_DB_URL --out before.j
 python -m scripts.verify_restore verify --url-env RESTORED_DB_URL --manifest before.json
 ```
 
-It checks the Alembic revision, every table and its exact row count, every enabled trigger (including the append-only guards) and the extensions, all from one snapshot. It does **not** compare contents, indexes, constraints, sequences or grants: after a restore, also re-run the role script and the smoke check. Add `--allow-newer-rows` for a point-in-time restore taken after the manifest. Exit 0 means verified, 1 differences, 2 a usage or connection error. Restore a Neon branch or a `pg_restore` into a scratch database, never into production.
+It checks the revision, row counts, contents, indexes, constraints, triggers, functions, sequences and extensions, all from one snapshot, and with `--storage storage/cvs` every CV file. It does **not** check grants: after a restore, also re-run the role script and the smoke check. Full procedure: [recovery runbook](../operations/backup-and-disaster-recovery.md). Add `--allow-newer-rows` for a point-in-time restore taken after the manifest. Exit 0 means verified, 1 differences, 2 a usage or connection error. Restore a Neon branch or a `pg_restore` into a scratch database, never into production.
 
 ### 9.5 Rollback (Phase 3)
 

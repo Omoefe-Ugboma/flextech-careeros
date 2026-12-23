@@ -2,7 +2,7 @@
 
 **Scope is now set by the approved [v1.0 completion milestone](../V1_COMPLETION_MILESTONE.md).** Phases 6 to 8 below are optional, separate decisions, and are not planned work.
 
-**Phase 5 was approved on 2026-12-23 for local work only; workstreams 1 (database role), 2 (rate limits), 3 (AI spending), 4 (memory and performance) and 5 (monitoring and alerts) are complete locally and not released. Later phases are PROPOSED.** Order: security, reliability, privacy, business value. Each phase ends with evidence and an owner decision.
+**Phase 5 was approved on 2026-12-23 for local work only; workstreams 1 (database role), 2 (rate limits), 3 (AI spending), 4 (memory and performance), 5 (monitoring and alerts) and 6 (recovery rehearsal) are complete locally and not released. Later phases are PROPOSED.** Order: security, reliability, privacy, business value. Each phase ends with evidence and an owner decision.
 
 ## Phase 5: Production hardening (recommended next)
 

@@ -122,7 +122,7 @@ So an outage may take up to 2 hours to be noticed. Faster notice needs a paid Ne
 ## Suspected breach
 
 1. Preserve evidence: export logs, and take a Neon branch. Do not delete anything.
-2. Rotate affected secrets. Changing `JWT_SECRET_KEY` signs everyone out.
+2. Rotate affected secrets. Changing `JWT_SECRET_KEY` does **not** end existing sessions; the [command in step 8](backup-and-disaster-recovery.md#complete-recovery-step-by-step) does. Do both.
 3. Suspend affected accounts (Admin → Users), and check the audit log.
 4. Tell the owner and their legal adviser at once. **They decide on notifying a regulator or individuals.** UK GDPR sets a 72-hour limit for reportable breaches, so start the clock when the breach is known.
 

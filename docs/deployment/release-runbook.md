@@ -94,7 +94,7 @@ Production is at `9d3e5b7a1c20`. This release adds five migrations on top of it.
 | `DATABASE_URL` | the app | Neon **pooled** host (`...-pooler...`). The owner role on the first deploy, then the restricted `careeros_app` role (guide step 6). |
 | `ALEMBIC_DATABASE_URL` | the release step (migrations) | Neon **direct** host (no `-pooler`), owner role (`neondb_owner`). The release step refuses a pooled host. |
 | `MIGRATION_APPROVED_REVISION` | approving a migration | Set to the exact head revision **only after** the section 3 checks. Without it, a deploy that needs a migration is refused and nothing changes. |
-| `JWT_SECRET_KEY` | sign-in tokens | 32+ random bytes; changing it signs everyone out |
+| `JWT_SECRET_KEY` | sign-in tokens | 32+ random bytes; changing it does **not** end existing sessions |
 | `DEMO_PASSWORD` | synthetic demo accounts | 12+ characters |
 | `OPENAI_API_KEY` | AI features | Optional. Without it, AI requests are refused with a clear "not available" message and nothing is counted. |
 | `RESEND_API_KEY` | email delivery | Optional. Without it, registration says plainly that no email was sent. |
@@ -127,7 +127,7 @@ $s = Read-Host -AsSecureString "Neon POOLED connection string (DATABASE_URL)"; $
 $s = Read-Host -AsSecureString "Neon DIRECT owner connection string (ALEMBIC_DATABASE_URL)"; $v = (New-Object System.Management.Automation.PSCredential "x", $s).GetNetworkCredential().Password.Trim(); Remove-Variable s; if ($v -match '^postgres(ql)?://' -and $v -match 'sslmode=(require|verify-ca|verify-full)' -and $v -notmatch '-pooler\.') { "ALEMBIC_DATABASE_URL=$v" | fly secrets import --stage --app careeros-demo } else { "Refused (empty, not a TLS PostgreSQL URL, or a -pooler host): secret left unchanged" }; Remove-Variable v
 ```
 
-**JWT signing key.** This generates a new random key and stores it without ever displaying it. Changing it signs everyone out.
+**JWT signing key.** This generates a new random key and stores it without ever displaying it. Changing it does not end existing sessions: a browser that is signed in gets a new token with its refresh cookie. To [sign everyone out](../operations/backup-and-disaster-recovery.md#complete-recovery-step-by-step), see step 8 there.
 
 ```powershell
 $v = (backend\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_hex(32))").Trim(); if ($v.Length -eq 64) { "JWT_SECRET_KEY=$v" | fly secrets import --stage --app careeros-demo } else { "Key generation failed: secret left unchanged" }; Remove-Variable v
