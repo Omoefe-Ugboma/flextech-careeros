@@ -10,7 +10,7 @@ No development work remains inside the agreed v1.0 boundary. The defects this au
 
 | Release candidate | |
 |---|---|
-| Commit | `d6abe60` (later commits change documents only) |
+| Commit | `d6abe60` (later commits change documents and the CI summary only) |
 | Image | `careeros-rel:d6abe60`, `sha256:202313dd4558c628a88ab8e8a163391d7c7456b79cfe8f79d0468f54b620110c` |
 | Version | 1.0.0. The tag `v1.0.0` is made only after A-12 passes |
 | Database | From `b9e4a6d2f0c5` to `c6e2f8a4d1b9`: two migrations, each adding one table |
@@ -56,9 +56,12 @@ Free memory is measured on a development computer and corrected for what the liv
 | PostgreSQL | 284 passed |
 | Frontend | 353 passed |
 | Browser | 35 passed |
-| CI | 7 of 7 jobs must pass on the pushed commit; see the [runs](https://github.com/Omoefe-Ugboma/flextech-careeros/actions) |
+| Backend on Linux, as in CI | 4 complete runs, each 2,763 passed and 0 failed |
+| CI | [7 of 7 jobs passed](https://github.com/Omoefe-Ugboma/flextech-careeros/actions/runs/51434818590) on `35a9297`, which has the same application code. The run before it failed: see below |
 
 The 311: 284 are the PostgreSQL tests, run separately. 17 need Linux and run in CI. 7 make paid AI calls. 3 are expected failures kept visible: an old matching method kept for comparison, and two for prompt-injection detection below target (AI-3).
+
+**One CI failure is unexplained.** The [first run](https://github.com/Omoefe-Ugboma/flextech-careeros/actions/runs/51427137280) failed in the backend job. The same code then passed in CI, in the 4 Linux runs above and in 50 repeats spread over the timing-sensitive tests, so it is intermittent. GitHub shows that log only to signed-in users, so **the failing test is not known**. The owner can open the run while signed in and read its name. CI now shows the name and reason of a failed test on the public page.
 
 ## Requirements
 
