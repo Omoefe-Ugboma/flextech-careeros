@@ -15,6 +15,7 @@ describe("outcomeIsUnknown", () => {
   it("treats the server's refusals before starting as definite", () => {
     expect(outcomeIsUnknown(http(503, "ai_not_configured"))).toBe(false);
     expect(outcomeIsUnknown(http(503, "ai_busy"))).toBe(false);
+    expect(outcomeIsUnknown(http(503, "ai_budget_reached"))).toBe(false);
   });
 
   it("keeps every other server error, timeouts and network failures unknown", () => {
@@ -32,6 +33,7 @@ describe("messageFor", () => {
   it("explains that AI is unavailable and nothing was started", () => {
     expect(messageFor(http(503, "ai_not_configured"), "x")).toMatch(/not available.*Nothing was started/);
     expect(messageFor(http(503, "ai_busy"), "x")).toMatch(/busy/);
+    expect(messageFor(http(503, "ai_budget_reached"), "x")).toMatch(/limit.*Nothing was started/);
   });
 
   it("shows the server's message for the daily AI limit", () => {

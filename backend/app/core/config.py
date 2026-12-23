@@ -15,6 +15,7 @@ from the ``backend`` directory or from the repository root.
 import json
 import os
 import re
+from decimal import Decimal
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -144,6 +145,12 @@ class Settings(BaseSettings):
     CV_PARSE_TIMEOUT_SECONDS: float = Field(default=20.0, gt=0, le=120)
     # At most 2: each parser may use 128 MB on the 512 MB machine.
     CV_PARSE_MAX_PROCESSES: int = Field(default=2, ge=1, le=2)
+
+    # The most the whole application may spend on AI, in US dollars, per
+    # UTC day and month (app/integrations/ai_budget.py). 0 stops all AI.
+    # Keep the monthly one below the hard limit set at OpenAI.
+    AI_DAILY_BUDGET_USD: Decimal = Field(default=Decimal("0.50"), ge=0, le=1000)
+    AI_MONTHLY_BUDGET_USD: Decimal = Field(default=Decimal("4.00"), ge=0, le=10000)
 
     # OpenAI time limits. See app/integrations/openai_client.py.
     # Per network operation: waiting for a response / connecting.

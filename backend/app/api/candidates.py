@@ -41,6 +41,7 @@ from app.services.career.profile import (
 from fastapi.responses import FileResponse
 from app.services.cv.processing import run_cv_processing
 from app.services import ai_usage, audit
+from app.integrations.ai_budget import AIBudgetReached
 from app.services.ai_usage import AIUsageLimitReached
 from app.services.processing.claims import new_claim_values
 
@@ -243,7 +244,7 @@ def upload_candidate_cv(
     # above is not counted; the reservation commits with the CV record.
     try:
         ai_usage.reserve(db, current_user.id, "cv_extraction")
-    except AIUsageLimitReached:
+    except (AIUsageLimitReached, AIBudgetReached):
         Path(file_details["file_path"]).unlink(missing_ok=True)
         raise
 

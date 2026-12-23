@@ -12,6 +12,8 @@ from types import SimpleNamespace
 
 import httpx
 import openai
+from decimal import Decimal
+from app.integrations import ai_budget
 import pytest
 from openai.lib._parsing._responses import type_to_text_format_param
 
@@ -747,3 +749,30 @@ def test_length_finish_reason_error_usage_is_logged_and_refunded_once(
     assert (row.content, row.content_version, row.current_approval_id) == (snapshot[0], snapshot[1], approval.id)
     refunds = [e for e in events_for(test_db, application_id) if (e.details or {}).get("allowance_returned")]
     assert len(refunds) == 1
+
+
+# --- The application-wide spending limit (Phase 5) -------------------------------------
+
+
+@pytest.mark.parametrize("already_started", [False, True])
+def test_the_spending_limit_never_uses_up_a_generation(client, test_db, job_seeker, monkeypatch, already_started):  # noqa: F811
+    """Refused before it starts, or, if others spent the rest meanwhile,
+    just before the request: either way nothing is sent or used up."""
+    application_id, headers, approval, snapshot, responses = approved_application(
+        client, test_db, job_seeker, monkeypatch
+    )
+    monkeypatch.setattr(settings, "AI_DAILY_BUDGET_USD", Decimal(0))
+    if already_started:
+        monkeypatch.setattr(ai_budget, "ensure_available", lambda db: None)
+
+    answer = generate(client, headers, application_id, snapshot[1])
+
+    after = state(test_db, application_id)
+    assert (after.content, after.generation_count, after.current_approval_id) == (snapshot[0], snapshot[5], approval.id)
+    assert after.processing_token is None and len(responses.calls) == 1
+    if already_started:
+        assert after.processing_status == "generation_failed"
+        [failed] = [e for e in events_for(test_db, application_id) if e.event_type == "generation_failed"]
+        assert failed.details["reason"] == "ai_budget_reached" and failed.details["allowance_returned"] is True
+    else:
+        assert (answer.status_code, answer.json()["code"]) == (503, "ai_budget_reached")

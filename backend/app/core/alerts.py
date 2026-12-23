@@ -9,7 +9,9 @@ Three conditions raise an alert:
 * ``database_unreachable``: the readiness check failed;
 * ``email_undeliverable``: an organisation notice was given up on;
 * ``email_share_used``: today's share of registration or password-reset
-  emails is used up (services/auth/rate_limits.py).
+  emails is used up (services/auth/rate_limits.py);
+* ``ai_budget_warning`` and ``ai_budget_reached``: AI spending passed 80%
+  of a limit, or a limit refused a request (integrations/ai_budget.py).
 
 Every alert is logged as an ``ops_alert`` ERROR line. When
 ALERT_WEBHOOK_URL is set it is also posted there as JSON with a ``text``
@@ -42,6 +44,8 @@ MESSAGES = {
     "database_unreachable": "CareerOS: the readiness check cannot reach the database",
     "email_undeliverable": "CareerOS: {count} organisation notice(s) could not be delivered",
     "email_share_used": "CareerOS: today's share of registration or password-reset emails is used up",
+    "ai_budget_warning": "CareerOS: AI spending has passed 80% of its daily or monthly limit",
+    "ai_budget_reached": "CareerOS: AI requests are refused: the daily or monthly spending limit is reached",
 }
 
 

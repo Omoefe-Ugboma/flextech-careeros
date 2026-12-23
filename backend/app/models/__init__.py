@@ -27,6 +27,7 @@ from app.models.interview_preparation import InterviewPreparation
 from app.models.user_preference import UserPreference
 from app.models.ai_usage_event import AIUsageEvent
 from app.models.login_attempt import LoginAttempt
+from app.models.ai_spend_event import AISpendEvent
 from app.models.rate_limit_event import RateLimitEvent
 from app.models.registration_attempt import RegistrationAttempt
 from app.models.email_outbox import EmailOutbox
@@ -37,6 +38,7 @@ from app.models.document_chunk import DocumentChunk
 
 __all__ = [
     "LoginAttempt",
+    "AISpendEvent",
     "RateLimitEvent",
     "RegistrationAttempt",
     "EmailOutbox",

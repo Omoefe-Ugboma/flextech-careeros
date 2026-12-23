@@ -244,6 +244,16 @@ def test_application_role_runs_the_throttles(roles):
         db.commit()
 
 
+def test_application_role_counts_ai_spending(roles, monkeypatch):
+    from app.integrations import ai_budget
+
+    monkeypatch.setattr(ai_budget, "SessionLocal", sessionmaker(bind=roles["app"]))
+    row = ai_budget.reserve("test", "gpt-6-luna", 1000, 100)
+    ai_budget.settle(row, "gpt-6-luna", 10, 10)
+    with sessionmaker(bind=roles["app"])() as db:
+        assert db.scalar(text("SELECT actual_microusd FROM ai_spend_events")) == 7
+
+
 def test_cascades_run_as_the_owner_and_keep_the_audit_history(roles):
     """Deleting an application as the application role: approvals go
     (their guard allows the cascade), events stay with application_id

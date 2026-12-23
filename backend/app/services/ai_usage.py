@@ -11,8 +11,12 @@ serialises reservations, so two simultaneous requests cannot both take
 the last unit. It is independent of row locks, so it cannot form a
 deadlock with them; it is released at the caller's commit or rollback.
 
-Not limited: crash-recovery reprocessing (the system's own retry), and
-requests while AI is not configured (no billable call can happen).
+Not limited here: crash-recovery reprocessing (the system's own retry),
+and requests while AI is not configured (no billable call can happen).
+
+The application-wide spending limit (integrations/ai_budget.py) covers
+every AI request, recovery included. It is also checked here, so a
+request it would refuse stores and counts nothing.
 """
 
 from dataclasses import dataclass
@@ -24,6 +28,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.errors import AppError
+from app.integrations import ai_budget
 from app.models.ai_usage_event import AI_USAGE_OPERATIONS, AIUsageEvent
 
 WINDOW = timedelta(hours=24)
@@ -93,7 +98,8 @@ def usage_in_window(db: Session, user_id: int, operation: str, now: datetime | N
 
 
 def reserve(db: Session, user_id: int, operation: str) -> None:
-    """Record one billable request, or raise AIUsageLimitReached.
+    """Record one billable request, or raise AIUsageLimitReached or
+    AIBudgetReached.
 
     Adds the event to the caller's transaction without committing. On
     refusal the transaction is rolled back (releasing the lock) first.
@@ -103,6 +109,12 @@ def reserve(db: Session, user_id: int, operation: str) -> None:
         raise ValueError(f"unknown AI operation {operation!r}")
     if not settings.OPENAI_API_KEY:
         return
+
+    try:
+        ai_budget.ensure_available(db)
+    except ai_budget.AIBudgetReached:
+        db.rollback()
+        raise
 
     if db.get_bind().dialect.name == "postgresql":
         db.execute(

@@ -51,7 +51,14 @@ def embed_texts(texts: list[str], *, operation: str = "document_embedding") -> l
             timeout=timeout,
         )
 
-    response = call_with_deadline(attempt, operation=operation, model=model)
+    response = call_with_deadline(
+        attempt,
+        operation=operation,
+        model=model,
+        # A token covers at least one byte.
+        max_input_tokens=sum(len(text.encode("utf-8")) for text in inputs),
+        max_output_tokens=0,
+    )
     vectors = [item.embedding for item in sorted(response.data, key=lambda d: d.index)]
     if len(vectors) != len(inputs) or any(len(v) != EMBEDDING_DIMENSIONS for v in vectors):
         raise ValueError("The embedding response did not match the request.")

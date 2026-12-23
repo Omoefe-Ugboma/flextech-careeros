@@ -204,6 +204,7 @@ export function toApiError(err: unknown): ApiError {
 const CODE_MESSAGES: Record<string, string> = {
   ai_not_configured: "AI features are not available on this server at the moment. Nothing was started.",
   ai_busy: "The AI service is busy. Nothing was started; try again in a moment.",
+  ai_budget_reached: "AI features have reached their limit for now. Nothing was started; try again later.",
   application_exists: "You already have an active application for this job.",
   generation_in_progress:
     "Content is already being generated for this application. Refresh to see when it has finished.",
@@ -252,7 +253,7 @@ export function messageFor(error: ApiError, fallback: string): string {
 
 // 503 answers the server sends only when it refused before starting
 // anything (AI not configured; no free AI slot): definite, like a 4xx.
-const DEFINITE_REFUSALS = new Set(["ai_not_configured", "ai_busy"]);
+const DEFINITE_REFUSALS = new Set(["ai_not_configured", "ai_busy", "ai_budget_reached"]);
 
 // The outcome is "unknown" unless the server answered with a client
 // error (4xx) or a definite refusal, which means it refused and nothing

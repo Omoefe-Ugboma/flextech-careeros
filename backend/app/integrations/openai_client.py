@@ -31,6 +31,7 @@ from app.core.cancellation import (
     current_cancel_event,
 )
 from app.core.config import AIConfigurationError, ConfigurationError, settings
+from app.integrations import ai_budget
 
 
 logger = logging.getLogger(__name__)
@@ -367,7 +368,21 @@ def _is_quota_exhausted(exc: BaseException) -> bool:
 
     code = getattr(exc, "code", None)
 
-    return isinstance(code, str) and ("quota" in code.lower() or "billing" in code.lower())
+    # e.g. insufficient_quota, project_spend_limit_exceeded,
+    # credit_balance_exhausted.
+    return isinstance(code, str) and any(
+        word in code.lower() for word in ("quota", "billing", "spend_limit", "credit_balance")
+    )
+
+
+def _never_processed(exc: BaseException) -> bool:
+    """The provider clearly did no work: the connection was never made,
+    or the request was refused at the door. Anything else may be billed."""
+
+    if isinstance(exc, openai.APIConnectionError):
+        return isinstance(exc.__cause__, (httpx2.ConnectError, httpx2.ConnectTimeout))
+
+    return isinstance(exc, openai.APIStatusError) and exc.status_code in (401, 403, 429)
 
 
 def _is_retryable(exc: BaseException) -> bool:
@@ -414,6 +429,8 @@ def call_with_deadline(
     operation: str,
     max_retries: int | None = None,
     model: str | None = None,
+    max_input_tokens: int | None = None,
+    max_output_tokens: int | None = None,
 ) -> T:
     """
     Run one AI operation within an overall deadline.
@@ -441,6 +458,11 @@ def call_with_deadline(
       without one it raises AIBusyError before any request. Quota and
       billing 429s are never retried. Every attempt logs one
       allowlisted line (log_ai_attempt).
+    * Phase 5: each attempt then reserves the most it can cost
+      (ai_budget.py; ``max_input_tokens`` and ``max_output_tokens`` are
+      upper bounds) or raises AIBudgetReachedError before any request.
+      The reported usage replaces the reservation afterwards; an attempt
+      with an unknown outcome keeps it.
     """
 
     if max_retries is None:
@@ -481,10 +503,19 @@ def call_with_deadline(
             raise busy
 
         slot_wait_ms = _elapsed_ms(wait_started)
+
+        try:
+            spend = ai_budget.reserve(operation, model, max_input_tokens, max_output_tokens)
+        except BaseException as exc:
+            slot.release()
+            log_ai_attempt(operation, model, attempt, None, exc=exc, slot_wait_ms=slot_wait_ms)
+            raise
+
         remaining = deadline - _monotonic()
 
         if remaining <= 0:
             slot.release()
+            ai_budget.settle(spend, model, 0, 0)  # nothing was sent
             raise AIDeadlineExceededError("The AI operation did not finish before its deadline.")
 
         timeout = _operation_timeout(min(settings.OPENAI_TIMEOUT_SECONDS, remaining))
@@ -513,6 +544,7 @@ def call_with_deadline(
                 exc=exc,
                 slot_wait_ms=slot_wait_ms,
             )
+            ai_budget.settle(spend, model, *((0, 0) if _never_processed(exc) else reported_usage(None, exc)))
 
             if attempt > max_retries or not _is_retryable(exc):
                 raise
@@ -560,6 +592,7 @@ def call_with_deadline(
                 response=result,
                 slot_wait_ms=slot_wait_ms,
             )
+            ai_budget.settle(spend, model, *reported_usage(result))
             return result
 
 
@@ -578,6 +611,7 @@ EXPECTED_FAILURE_REASONS = {
     "provider_quota_exhausted",
     "provider_auth_failed",
     "ai_busy",
+    "ai_budget_reached",
     "input_too_large",
     "provider_error",
     "invalid_ai_response",
@@ -598,6 +632,8 @@ def classify_ai_failure(exc: BaseException) -> str:
         return "provider_unreachable"
     if isinstance(exc, AIBusyError):
         return "ai_busy"
+    if isinstance(exc, ai_budget.AIBudgetReachedError):
+        return "ai_budget_reached"
     if isinstance(exc, AIInputTooLargeError):
         return "input_too_large"
     if _is_quota_exhausted(exc):
@@ -742,6 +778,28 @@ def _first_attr(obj: Any, *names: str) -> Any:
     return None
 
 
+def _billed_response(response: Any, exc: BaseException | None) -> Any:
+    """The response whose usage applies. A truncated one is billed too:
+    it is kept on AIOutputTruncatedError, or is the completion carried
+    by the SDK's LengthFinishReasonError."""
+
+    if response is None and exc is not None and is_output_truncated(exc):
+        return getattr(exc, "response", None) or getattr(exc, "completion", None)
+    return response
+
+
+def reported_usage(response: Any, exc: BaseException | None = None) -> tuple[int | None, int | None]:
+    """Input and output tokens the provider reported, None if it did not.
+    Embeddings report no output: that is 0, not unknown."""
+
+    usage = getattr(_billed_response(response, exc), "usage", None)
+    used_input = _safe_int(_first_attr(usage, "input_tokens", "prompt_tokens"))
+    used_output = _safe_int(_first_attr(usage, "output_tokens", "completion_tokens"))
+    if used_output is None and used_input is not None and used_input == _safe_int(getattr(usage, "total_tokens", None)):
+        used_output = 0
+    return used_input, used_output
+
+
 def log_ai_attempt(
     operation: str,
     model: str | None,
@@ -763,12 +821,8 @@ def log_ai_attempt(
         "slot_wait_ms": slot_wait_ms,
     }
 
-    if response is None and exc is not None and is_output_truncated(exc):
-        # Usage is still recorded for a truncated response (it is billed):
-        # from the response kept on AIOutputTruncatedError, or the
-        # completion carried by the SDK's LengthFinishReasonError. Only
-        # the allowlisted numbers and ids below are read from it.
-        response = getattr(exc, "response", None) or getattr(exc, "completion", None)
+    # Only the allowlisted numbers and ids below are read from it.
+    response = _billed_response(response, exc)
 
     if response is not None:
         usage = getattr(response, "usage", None)
@@ -888,6 +942,13 @@ def parse_structured(
 
         return response
 
-    response = call_with_deadline(attempt, operation=operation, max_retries=max_retries, model=model)
+    response = call_with_deadline(
+        attempt,
+        operation=operation,
+        max_retries=max_retries,
+        model=model,
+        max_input_tokens=request_size_bytes(body),
+        max_output_tokens=max_output_tokens,
+    )
 
     return response.output_parsed

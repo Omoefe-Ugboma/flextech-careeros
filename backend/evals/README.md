@@ -13,7 +13,7 @@ RUN_LIVE_AI=1 python -m pytest tests/test_eval_extraction_live.py -s      # live
 RUN_LIVE_AI=1 python -m pytest tests/test_eval_jd_extraction_live.py -s   # live JD extraction: billable, opt-in
 ```
 
-Every offline evaluation uses synthetic data, a deterministic local embedder and no provider calls. The live tests have **not** been run: each makes paid calls and needs the owner's approval.
+Every offline evaluation uses synthetic data, a deterministic local embedder and no provider calls. The live tests have **not** been run: each makes paid calls and needs the owner's approval. Live requests count against the application's AI spending limit, so they need a migrated database.
 
 ## Datasets
 

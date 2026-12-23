@@ -5,7 +5,7 @@ import logging
 import pytest
 
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -50,6 +50,41 @@ def no_real_embeddings(request, monkeypatch):
         raise AssertionError("A test tried to call the real embedding provider.")
 
     monkeypatch.setattr("app.services.rag.embedder.embed", blocked)
+
+
+class _TestPrices(dict):
+    """Stub clients use invented model names, or none. The real price
+    list is tested in test_ai_budget.py."""
+
+    def get(self, model, default=None):
+        return super().get(model) or self["gpt-6-luna"]
+
+
+@pytest.fixture(scope="session", autouse=True)
+def spending_store(tmp_path_factory):
+    """A database of its own for the AI spending limit, which opens its
+    own sessions. The limit itself stays on in every test. For the whole
+    session, so fixtures shared by a module are covered too."""
+    from app.integrations import ai_budget
+    from app.models.ai_spend_event import AISpendEvent
+
+    path = tmp_path_factory.mktemp("ai-spend") / "spend.db"
+    store = create_engine(f"sqlite:///{path}", connect_args={"timeout": 30})
+    AISpendEvent.__table__.create(store)
+    sessions = sessionmaker(bind=store, autoflush=False)
+    patch = pytest.MonkeyPatch()
+    patch.setattr(ai_budget, "SessionLocal", sessions)
+    patch.setattr(ai_budget, "PRICES", _TestPrices(ai_budget.PRICES))
+    yield sessions
+    patch.undo()
+    store.dispose()
+
+
+@pytest.fixture(autouse=True)
+def nothing_spent_yet(spending_store):
+    with spending_store() as db:
+        db.execute(text("DELETE FROM ai_spend_events"))
+        db.commit()
 
 
 @pytest.fixture

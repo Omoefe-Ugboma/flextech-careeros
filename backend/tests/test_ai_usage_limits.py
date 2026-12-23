@@ -7,6 +7,7 @@ test_ai_usage_postgres.py.
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
+from decimal import Decimal
 import pytest
 from sqlalchemy import func, select
 
@@ -260,4 +261,13 @@ def test_cv_upload_limit_removes_the_saved_file(
     assert refused.json()["code"] == "ai_daily_limit_reached"
     assert test_db.scalar(select(func.count()).select_from(CVDocument)) == 1
     assert saved[0].exists() and not saved[1].exists()
+    assert usage_count(test_db, user.id, "cv_extraction") == 1
+
+    # The application-wide spending limit leaves nothing behind either.
+    monkeypatch.setattr(settings, "AI_DAILY_LIMIT_CV_EXTRACTION", 9)
+    monkeypatch.setattr(settings, "AI_DAILY_BUDGET_USD", Decimal(0))
+    refused = upload()
+    assert (refused.status_code, refused.json()["code"]) == (503, "ai_budget_reached")
+    assert test_db.scalar(select(func.count()).select_from(CVDocument)) == 1
+    assert len(saved) == 3 and not saved[2].exists()
     assert usage_count(test_db, user.id, "cv_extraction") == 1

@@ -30,6 +30,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
+from evals.offline import nothing_billed
+
 DATASETS = Path(__file__).parent / "datasets"
 
 
@@ -205,7 +207,7 @@ def _record(module, attribute, function, *args):
         ), usage=None)  # fmt: skip
 
     client = SimpleNamespace(responses=SimpleNamespace(parse=parse))
-    with mock.patch.object(module, attribute, lambda: client):
+    with nothing_billed(), mock.patch.object(module, attribute, lambda: client):
         started = time.perf_counter()
         function(*args)
         elapsed = time.perf_counter() - started

@@ -30,6 +30,10 @@ _LOCK_NAMESPACE = 0x52414758
 AI_FAILURES = {
     "ai_not_configured": (status.HTTP_503_SERVICE_UNAVAILABLE, "Document search is not configured on this server."),
     "ai_busy": (status.HTTP_503_SERVICE_UNAVAILABLE, "The AI service is busy. Please try again in a moment."),
+    "ai_budget_reached": (
+        status.HTTP_503_SERVICE_UNAVAILABLE,
+        "AI features have reached their limit for now. Please try again later.",
+    ),
     "provider_rate_limited": (
         status.HTTP_503_SERVICE_UNAVAILABLE,
         "The AI service is busy. Please try again in a moment.",

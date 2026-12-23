@@ -16,6 +16,7 @@ from app.services.matching.score_calculator import calculate_match_score
 from app.services.rag.chunking import looks_like_instructions
 from evals import criteria
 from evals.metrics import band, pairwise_order_accuracy
+from evals.offline import nothing_billed
 
 DATASETS = Path(__file__).resolve().parent / "datasets"
 
@@ -130,7 +131,7 @@ def evaluate_layered_controls(dataset: str = "injection_holdout_v2.json") -> dic
         text = item["text"]
         responses = _RecordingResponses()
         client = SimpleNamespace(responses=responses)
-        with mock.patch.object(ai_extractor, "get_openai_client", lambda client=client: client):
+        with nothing_billed(), mock.patch.object(ai_extractor, "get_openai_client", lambda client=client: client):
             ai_extractor.extract_candidate_information(text)
         [call] = responses.calls
         system, user = call["input"][0]["content"], call["input"][1]["content"]

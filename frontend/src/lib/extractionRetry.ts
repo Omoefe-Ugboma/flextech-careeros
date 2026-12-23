@@ -69,6 +69,7 @@ export const FAILURE_REASONS: Record<string, string> = {
   provider_timeout: "The AI service took too long to answer.",
   provider_unreachable: "The AI service could not be reached.",
   ai_busy: "The AI service was busy.",
+  ai_budget_reached: "AI features had reached their limit for now. Try again later.",
   input_too_large: "The text is too long for AI extraction.",
   provider_quota_exhausted: "The AI service's usage limit was reached.",
   provider_rate_limited: "The AI service was handling too many requests.",

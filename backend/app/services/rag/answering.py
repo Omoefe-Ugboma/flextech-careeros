@@ -128,6 +128,7 @@ def ask(
 
     sources = {f"S{i + 1}": hit for i, hit in enumerate(hits)}
     payload = [{"id": sid, "kind": h.source_type, "text": h.content} for sid, h in sources.items()]
+    db.commit()  # returns the connection to the pool before the AI call
     try:
         with reserved_call_slot():
             output = _generate(question, payload)

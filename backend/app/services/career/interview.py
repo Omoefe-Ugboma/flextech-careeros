@@ -74,6 +74,10 @@ AI_FAILURE_MESSAGES = {
         "AI interview preparation is not configured on this server.",
     ),
     "ai_busy": (status.HTTP_503_SERVICE_UNAVAILABLE, "The AI service is busy. Please try again in a moment."),
+    "ai_budget_reached": (
+        status.HTTP_503_SERVICE_UNAVAILABLE,
+        "AI features have reached their limit for now. Please try again later.",
+    ),
     "input_too_large": (422, "Your CV and this job are too large to prepare questions for."),
 }
 

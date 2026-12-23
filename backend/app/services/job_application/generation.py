@@ -98,6 +98,7 @@ from app.core.cancellation import ProcessingCancelledError, check_cancelled
 from app.services import ai_usage
 from app.core.config import AIConfigurationError, ConfigurationError, settings
 from app.core.errors import AppError
+from app.integrations.ai_budget import AIBudgetReachedError
 from app.integrations.openai_client import (
     EXPECTED_FAILURE_REASONS,
     AIDeadlineExceededError,
@@ -471,7 +472,7 @@ def _save_failure(
     """Record an ordinary AI or content-check failure. The generation
     stays counted; content, status and approval are unchanged.
 
-    ``return_allowance`` (Phase 4.1, truncated output only): also give
+    ``return_allowance`` (truncated output, or no request sent): also give
     the generation back. The same conditional UPDATE clears the claim
     token and requires the generation_count this claim set, so the
     allowance is given back at most once: a repeat, a stale worker or a
@@ -788,7 +789,7 @@ def run_application_generation(
     recovery never calls the AI for an application."""
 
     context = {"application_id": application_id, "candidate_id": candidate_id}
-    return_allowance = False  # Phase 4.1: truncated output only
+    return_allowance = False
 
     try:
         output = generate_application_content(
@@ -821,7 +822,8 @@ def run_application_generation(
 
     except Exception as exc:
         failure_reason = log_generation_failure(exc, **context)
-        return_allowance = is_output_truncated(exc)
+        # Refused by the spending limit: no request was sent.
+        return_allowance = is_output_truncated(exc) or isinstance(exc, AIBudgetReachedError)
         content, counts = None, {}
 
     check_cancelled()
