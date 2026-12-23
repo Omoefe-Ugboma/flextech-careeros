@@ -231,9 +231,11 @@ def test_application_role_can_append_audit_events(roles):
 def test_application_role_runs_the_throttles(roles):
     """The sign-in and registration throttles delete expired rows: an
     ordinary table, so allowed."""
-    from app.services.auth import login_throttle, registration_throttle
+    from app.services.auth import login_throttle, rate_limits, registration_throttle
 
     with sessionmaker(bind=roles["app"])() as db:
+        rate_limits.give_back(db, rate_limits.take(db, [rate_limits.Limit("s", "k", 1)]))
+        db.commit()
         login_throttle.record(db, "a" * 64, None, "failure")
         db.commit()
         registration_throttle.check_and_record(db, None)

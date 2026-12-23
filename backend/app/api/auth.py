@@ -55,7 +55,7 @@ from app.services.auth.login import (
     EmailNotVerifiedError,
     equalise_password_check,
 )
-from app.services.auth import login_throttle, registration_throttle
+from app.services.auth import login_throttle, rate_limits, registration_throttle
 from app.services.auth.password_policy import password_problem
 from app.services.auth import refresh as refresh_service
 from app.services.auth.refresh import (
@@ -180,8 +180,10 @@ def _email_status_for_duplicate(notice, logger_operation: str) -> bool:
         return False
 
 
-def _throttle_registration(request: Request, db: Session) -> None:
-    """Count this public registration attempt, or refuse it (429)."""
+def _throttle_registration(request: Request, db: Session) -> str | None:
+    """Count this public registration attempt, or refuse it (429).
+    Returns the visitor's address, if known."""
+    address = rate_limits.require_visitor(request)
     try:
         registration_throttle.check_and_record(db, login_throttle.client_key(request))
     except registration_throttle.RegistrationThrottled as throttled:
@@ -191,6 +193,7 @@ def _throttle_registration(request: Request, db: Session) -> None:
             detail="Too many registration attempts. Please try again later.",
             headers={"Retry-After": str(throttled.retry_after_seconds)},
         )
+    return address
 
 
 @router.post(
@@ -206,8 +209,9 @@ def register(
     """Public candidate registration. The answer is the same whether or
     not the address already has an account; if it has, nothing is
     created and the owner is told by email instead."""
-    _throttle_registration(request, db)
+    address = _throttle_registration(request, db)
     _refuse_weak_password(user_data.password, str(user_data.email))
+    rate_limits.take_registration(db, address)
 
     try:
         user, verification_token = register_user(
@@ -253,8 +257,9 @@ def register_company_endpoint(
     membership, email to verify). The answer is the same when the
     administrator or organisation email is already registered; nothing
     is created then, and that address's owner is told by email."""
-    _throttle_registration(request, db)
+    address = _throttle_registration(request, db)
     _refuse_weak_password(company_data.password, str(company_data.admin_email))
+    rate_limits.take_registration(db, address)
 
     try:
         user, _, verification_token = register_company_service(
@@ -288,6 +293,7 @@ def register_company_endpoint(
 @router.post(
     "/verify-email",
     response_model=UserResponse,
+    dependencies=[Depends(rate_limits.limit_link_use)],
 )
 def verify_user_email(
     verification_data: EmailVerificationRequest,
@@ -335,7 +341,11 @@ def verify_user_email(
 
 def _resend_verification(db: Session, email: str) -> None:
     try:
-        verification_token = resend_verification_token(db, email)
+        verification_token = resend_verification_token(
+            db,
+            email,
+            before_change=lambda: rate_limits.take_account_email(db, rate_limits.VERIFICATION_EMAILS, email),
+        )
         if verification_token is None:
             return
         send_verification_email(
@@ -345,6 +355,11 @@ def _resend_verification(db: Session, email: str) -> None:
         )
     except VerificationResendCooldownError:
         pass
+    except rate_limits.RateLimited as limited:
+        logger.warning(
+            "Verification email not sent: daily limit",
+            extra={"scope": limited.scope, "for_everyone": limited.for_everyone},
+        )
     except EmailDeliveryError as exc:
         log_email_delivery_failure(logger, "resend_verification", exc)
     except Exception as exc:  # noqa: BLE001 (the response has already been sent)
@@ -355,6 +370,7 @@ def _resend_verification(db: Session, email: str) -> None:
 @router.post(
     "/resend-verification",
     status_code=status.HTTP_200_OK,
+    dependencies=[Depends(rate_limits.limit_email_requests)],
 )
 def resend_user_verification(
     request_data: ResendVerificationRequest,
@@ -382,6 +398,15 @@ def _send_password_reset(db: Session, email: str) -> None:
             db.rollback()
             logger.info("Password reset request throttled", extra={"user_id": user_id})
             return
+        try:
+            rate_limits.take_account_email(db, rate_limits.RESET_EMAILS, recipient)
+        except rate_limits.RateLimited as limited:
+            db.rollback()
+            logger.warning(
+                "Password reset email not sent: daily limit",
+                extra={"user_id": user_id, "scope": limited.scope, "for_everyone": limited.for_everyone},
+            )
+            return
         reset_token = create_password_reset_token(db, user_id)
         db.commit()
         try:
@@ -396,6 +421,7 @@ def _send_password_reset(db: Session, email: str) -> None:
 @router.post(
     "/forgot-password",
     status_code=status.HTTP_200_OK,
+    dependencies=[Depends(rate_limits.limit_email_requests)],
 )
 def forgot_password(
     request_data: ForgotPasswordRequest,
@@ -409,6 +435,7 @@ def forgot_password(
 @router.post(
     "/reset-password",
     status_code=status.HTTP_200_OK,
+    dependencies=[Depends(rate_limits.limit_link_use)],
 )
 def reset_password(
     request_data: ResetPasswordRequest,
@@ -460,18 +487,25 @@ def login(
 ):
     # Brute-force protection (see services/auth/login_throttle.py).
     account = login_throttle.account_key(str(login_data.email))
+    address = rate_limits.require_visitor(request)
     client = login_throttle.client_key(request)
+    known_device = login_throttle.is_known_device(
+        request.cookies.get(login_throttle.KNOWN_DEVICE_COOKIE), str(login_data.email)
+    )
 
-    try:
-        login_throttle.check_client(db, client)
-    except login_throttle.ClientThrottled as throttled:
-        db.rollback()
-        logger.warning("Sign-in refused: too many failed attempts from one client")
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Too many sign-in attempts. Please wait a few minutes and try again.",
-            headers={"Retry-After": str(throttled.retry_after_seconds)},
-        )
+    # Counted as a failure until the password proves right.
+    counted: list[int] = []
+    if not known_device:
+        try:
+            counted = rate_limits.take(
+                db,
+                rate_limits.visitor_limits(
+                    address, "sign_in_failure", settings.LOGIN_MAX_CLIENT_FAILURES, login_throttle.window()
+                ),
+                login_throttle.now(),
+            )
+        except rate_limits.RateLimited as limited:
+            raise rate_limits.too_many(limited, "Too many sign-in attempts. Please wait a few minutes and try again.")
 
     login_throttle.lock_account(db, account)
 
@@ -497,6 +531,7 @@ def login(
         raise _invalid_credentials()
     except InactiveAccountError:
         # The password was right: earlier failures stop counting.
+        rate_limits.give_back(db, counted)
         login_throttle.record(db, account, client, "success")
         db.commit()
         raise HTTPException(
@@ -504,6 +539,7 @@ def login(
             detail="This account is inactive.",
         )
     except EmailNotVerifiedError:
+        rate_limits.give_back(db, counted)
         login_throttle.record(db, account, client, "success")
         db.commit()
         raise HTTPException(
@@ -511,6 +547,7 @@ def login(
             detail="Please verify your email address before logging in.",
         )
 
+    rate_limits.give_back(db, counted)
     login_throttle.record(db, account, client, "success")
 
     try:
@@ -532,6 +569,15 @@ def login(
         response,
         refresh_token,
         settings.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60,
+    )
+    response.set_cookie(
+        key=login_throttle.KNOWN_DEVICE_COOKIE,
+        value=login_throttle.known_device_value(str(login_data.email)),
+        httponly=True,
+        secure=settings.COOKIE_SECURE,
+        samesite="lax",
+        max_age=login_throttle.KNOWN_DEVICE_DAYS * 24 * 60 * 60,
+        path=REFRESH_COOKIE_PATH,
     )
 
     return TokenResponse(

@@ -13,6 +13,7 @@ from app.core.database import get_db
 from app.models.user import User
 from app.schemas.invitations import InvitationAccepted, InvitationAcceptNew, InvitationLookup, InvitationToken
 from app.services.auth.password_policy import password_problem
+from app.services.auth.rate_limits import limit_link_use
 from app.services.organizations import invitations as service
 
 router = APIRouter(prefix="/api/v1/invitations", tags=["Invitations"])
@@ -46,7 +47,7 @@ def _refuse(exc: Exception):
     raise exc
 
 
-@router.post("/lookup", response_model=InvitationLookup)
+@router.post("/lookup", response_model=InvitationLookup, dependencies=[Depends(limit_link_use)])
 def look_up_invitation(body: InvitationToken, db: Session = Depends(get_db)):
     try:
         summary = service.look_up(db, body.token)
@@ -69,7 +70,12 @@ def accept_invitation(
     return InvitationAccepted(message=ACCEPTED, organization_id=membership.organization_id, role=membership.role)
 
 
-@router.post("/accept-new", response_model=InvitationAccepted, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/accept-new",
+    response_model=InvitationAccepted,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(limit_link_use)],
+)
 def accept_invitation_with_new_account(body: InvitationAcceptNew, db: Session = Depends(get_db)):
     """Create the invited person's account and join. The new account's
     email is the invited address, already verified by the token."""

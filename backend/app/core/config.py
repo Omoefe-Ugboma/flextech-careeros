@@ -247,16 +247,30 @@ class Settings(BaseSettings):
     REGISTRATION_WINDOW_MINUTES: int = Field(default=60, ge=1, le=1440)
     REGISTRATION_MAX_PER_CLIENT: int = Field(default=10, ge=1, le=1000)
     REGISTRATION_MAX_GLOBAL: int = Field(default=300, ge=10, le=100000)
+    REGISTRATION_MAX_PER_CLIENT_PER_DAY: int = Field(default=20, ge=1, le=10000)
+    # Other public endpoints, per client address and hour (Phase 5;
+    # services/auth/rate_limits.py). Only when CLIENT_IP_HEADER is set.
+    EMAIL_REQUEST_MAX_PER_CLIENT: int = Field(default=20, ge=1, le=1000)
+    LINK_USE_MAX_PER_CLIENT: int = Field(default=120, ge=10, le=10000)
+    # Daily email shares, per UTC calendar day as Resend counts. The free
+    # plan allows 100 a day in all: these two leave 25 for invitations,
+    # notices and received mail. Raise them with the plan.
+    VERIFICATION_EMAILS_PER_DAY: int = Field(default=50, ge=1, le=1000000)
+    RESET_EMAILS_PER_DAY: int = Field(default=25, ge=1, le=1000000)
+    # Reset emails, and separately repeated verification emails, that one
+    # account can be sent in a day.
+    ACCOUNT_EMAILS_PER_DAY: int = Field(default=5, ge=1, le=100)
     # Recruiter invitations (Phase 4): how long a link stays valid, and
     # how many invitations one organisation may send in 24 hours.
     INVITATION_EXPIRE_HOURS: int = Field(default=72, ge=1, le=336)
     INVITATIONS_PER_ORGANIZATION_PER_DAY: int = Field(default=50, ge=1, le=1000)
-    # The header holding the real client address, set by the one proxy
-    # in front of the app, which overwrites any client-supplied copy
-    # (Fly.io with no other proxy in front: Fly-Client-IP). Unset (the
-    # default): no per-client limit. Behind Fly every request comes from
-    # the proxy, so limiting by the peer address would let one attacker
-    # lock everyone out. Never name a header a client can set freely.
+    # The header holding the visitor's address, set by the proxy in front
+    # of the app (core/client_ip.py). Only Fly-Client-IP is accepted.
+    # Unset (the default): no per-client limit. Behind Fly every request
+    # comes from the proxy, so limiting by the peer address would let one
+    # attacker lock everyone out. Before setting it, check on the live
+    # platform that a visitor cannot choose its value
+    # (docs/operations/visitor-address-and-rate-limits.md).
     CLIENT_IP_HEADER: str | None = Field(default=None, max_length=64)
     # Database pool (Phase 3; PostgreSQL only). Defaults equal
     # SQLAlchemy's, plus recycling. Per process: with N workers the server
@@ -382,6 +396,17 @@ class Settings(BaseSettings):
         if model not in {"text-embedding-3-small", "text-embedding-3-large"}:
             raise ValueError("OPENAI_EMBEDDING_MODEL must be text-embedding-3-small or text-embedding-3-large.")
         return model
+
+    @field_validator("CLIENT_IP_HEADER", mode="before")
+    @classmethod
+    def only_a_trusted_address_header(cls, value):
+        """The other address headers can be chosen by the visitor."""
+        name = (value or "").strip()
+        if not name:
+            return None
+        if name.lower() != "fly-client-ip":
+            raise ValueError("CLIENT_IP_HEADER must be Fly-Client-IP or unset.")
+        return "Fly-Client-IP"
 
     @field_validator("APP_ENV", mode="before")
     @classmethod

@@ -7,7 +7,9 @@ Three conditions raise an alert:
   ALERT_WINDOW_SECONDS, in this process (503 is excluded: it is a
   deliberate "busy" or "not configured" answer);
 * ``database_unreachable``: the readiness check failed;
-* ``email_undeliverable``: an organisation notice was given up on.
+* ``email_undeliverable``: an organisation notice was given up on;
+* ``email_share_used``: today's share of registration or password-reset
+  emails is used up (services/auth/rate_limits.py).
 
 Every alert is logged as an ``ops_alert`` ERROR line. When
 ALERT_WEBHOOK_URL is set it is also posted there as JSON with a ``text``
@@ -39,6 +41,7 @@ MESSAGES = {
     "server_errors": "CareerOS: {count} server errors in {window} s",
     "database_unreachable": "CareerOS: the readiness check cannot reach the database",
     "email_undeliverable": "CareerOS: {count} organisation notice(s) could not be delivered",
+    "email_share_used": "CareerOS: today's share of registration or password-reset emails is used up",
 }
 
 

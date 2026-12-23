@@ -16,6 +16,10 @@ export function signInError(err: unknown): { message: string; needsVerification:
     if (status === 403 && typeof detail === "string") {
       return { message: detail, needsVerification: /verif/i.test(detail) };
     }
+    // 400: the server could not verify the connection (not the password).
+    if (status === 400 && typeof detail === "string") {
+      return { message: detail, needsVerification: false };
+    }
     // 429: too many failed sign-ins from this network.
     if (status === 429) {
       return { message: typeof detail === "string" ? detail : SIGN_IN_THROTTLED, needsVerification: false };

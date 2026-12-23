@@ -11,9 +11,18 @@ window of ``LOGIN_WINDOW_MINUTES``:
   Attempts refused by the lock are recorded as "locked" and do not
   extend it, so an attacker cannot keep someone's account locked forever.
   Unknown email addresses are counted exactly like real ones.
-* Per client address, only when ``CLIENT_IP_HEADER`` names a header set
-  by a trusted proxy: after ``LOGIN_MAX_CLIENT_FAILURES`` failed or
+* Per client address, only when ``CLIENT_IP_HEADER`` is set
+  (core/client_ip.py): after ``LOGIN_MAX_CLIENT_FAILURES`` failed or
   locked attempts, that address gets 429 until the window moves on.
+  Counted in ``rate_limit_events`` (rate_limits.py): each attempt is
+  counted before the password is checked and uncounted if it was right,
+  so simultaneous guesses cannot pass the limit.
+
+People behind one office or campus address share that limit. A browser
+that has signed in to an account before holds a signed cookie that
+exempts it from the address limit for that account only, so an attacker
+on the same network cannot lock out its owner. The account limit always
+applies.
 
 Neither the email nor the address is stored: both are keyed hashes. On
 PostgreSQL, an advisory lock per account serialises the check, the
@@ -23,13 +32,13 @@ exceed the account limit.
 
 import hashlib
 import hmac
-import ipaddress
 from datetime import datetime, timedelta, timezone
 
 from fastapi import Request
 from sqlalchemy import delete, func, select, text
 from sqlalchemy.orm import Session
 
+from app.core.client_ip import AddressRefused, network_of, visitor_address
 from app.core.config import settings
 from app.models.login_attempt import LoginAttempt
 
@@ -37,12 +46,8 @@ from app.models.login_attempt import LoginAttempt
 _LOCK_NAMESPACE = 0x4C4F474E
 
 
-class ClientThrottled(Exception):
-    """Too many failed sign-ins from one client address."""
-
-    def __init__(self, retry_after_seconds: int):
-        super().__init__("Too many sign-in attempts.")
-        self.retry_after_seconds = retry_after_seconds
+KNOWN_DEVICE_COOKIE = "known_device"
+KNOWN_DEVICE_DAYS = 90
 
 
 def _now() -> datetime:
@@ -54,7 +59,11 @@ def _as_utc(value: datetime) -> datetime:
     return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
 
 
-def _window() -> timedelta:
+def now() -> datetime:
+    return _now()
+
+
+def window() -> timedelta:
     return timedelta(minutes=settings.LOGIN_WINDOW_MINUTES)
 
 
@@ -70,24 +79,44 @@ def account_key(email: str) -> str:
 
 
 def client_address(request: Request) -> str | None:
-    """The client address from the trusted proxy header, normalised, or
-    None when no header is configured, the request lacks it, or it is not
-    exactly one IP address. A list (as in X-Forwarded-For) is refused: the
-    header must be one the proxy sets to a single address."""
-    header = settings.CLIENT_IP_HEADER
-    if not header:
-        return None
-    raw = (request.headers.get(header) or "").strip()
+    """The visitor's address, or None when no trusted header is
+    configured or its value is refused (core/client_ip.py). Limited
+    endpoints answer 400 to a refused value before this is used."""
     try:
-        return str(ipaddress.ip_address(raw)) if raw else None
-    except ValueError:
+        return visitor_address(request)
+    except AddressRefused:
         return None
+
+
+def network_key(network: str) -> str:
+    return _keyed_hash("client", network)
 
 
 def client_key(request: Request) -> str | None:
-    """The keyed hash of the client address (see client_address)."""
+    """The keyed hash of the client's network (see network_of)."""
     address = client_address(request)
-    return _keyed_hash("client", address) if address else None
+    return network_key(network_of(address)) if address else None
+
+
+def _device_signature(email: str, issued: int) -> str:
+    return _keyed_hash("device", f"{account_key(email)}:{issued}")
+
+
+def known_device_value(email: str) -> str:
+    """The cookie for a browser that has just signed in to this account.
+    It names nobody and opens nothing: see the module docstring."""
+    issued = int(_now().timestamp())
+    return f"{issued}.{_device_signature(email, issued)}"
+
+
+def is_known_device(cookie: str | None, email: str) -> bool:
+    issued, _, signature = (cookie or "").partition(".")
+    if not (issued.isascii() and issued.isdigit() and len(issued) <= 12 and signature.isascii()):
+        return False
+    age = int(_now().timestamp()) - int(issued)
+    if not 0 <= age <= KNOWN_DEVICE_DAYS * 86400:
+        return False
+    return hmac.compare_digest(signature, _device_signature(email, int(issued)))
 
 
 def lock_account(db: Session, key: str) -> None:
@@ -100,32 +129,10 @@ def lock_account(db: Session, key: str) -> None:
         )
 
 
-def check_client(db: Session, key: str | None, now: datetime | None = None) -> None:
-    """Raise ClientThrottled when this client has too many recent failures."""
-    if key is None:
-        return
-    now = now or _now()
-    limit = settings.LOGIN_MAX_CLIENT_FAILURES
-    recent = db.scalars(
-        select(LoginAttempt.created_at)
-        .where(
-            LoginAttempt.client_key == key,
-            LoginAttempt.outcome.in_(("failure", "locked")),
-            LoginAttempt.created_at > now - _window(),
-        )
-        .order_by(LoginAttempt.created_at.desc())
-        .limit(limit)
-    ).all()
-    if len(recent) >= limit:
-        # Allowed again once the oldest of the latest `limit` failures expires.
-        retry = _as_utc(recent[-1]) + _window() - now
-        raise ClientThrottled(max(1, int(retry.total_seconds()) + 1))
-
-
 def account_locked(db: Session, key: str, now: datetime | None = None) -> bool:
     """True when the account has too many failures since its last success."""
     now = now or _now()
-    since = now - _window()
+    since = now - window()
     last_success = db.scalar(
         select(func.max(LoginAttempt.created_at)).where(
             LoginAttempt.account_key == key,

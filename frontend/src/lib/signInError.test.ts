@@ -33,6 +33,11 @@ describe("signInError", () => {
     expect(signInError(httpError(429, {})).message).toBe(SIGN_IN_THROTTLED);
   });
 
+  it("does not blame the password when the connection could not be verified", () => {
+    const detail = "Your connection could not be verified. Please try again.";
+    expect(signInError(httpError(400, { detail }))).toEqual({ message: detail, needsVerification: false });
+  });
+
   it("shows the browser message when sign-in is unavailable", () => {
     const err = new SignInUnavailableError();
     expect(signInError(err).message).toBe(err.message);

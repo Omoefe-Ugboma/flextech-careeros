@@ -1,6 +1,6 @@
-from collections.abc import Callable
 import hashlib
 import secrets
+from collections.abc import Callable
 
 from datetime import datetime, timedelta, timezone
 
@@ -107,9 +107,13 @@ def verify_email(
 def resend_verification_token(
     db: Session,
     email: str,
+    before_change: Callable[[], None] | None = None,
 ) -> str | None:
     """
     Generate a new verification token for an unverified user.
+
+    ``before_change`` runs once an email is due and before the earlier
+    link is cancelled; if it raises, nothing changes.
 
     Invalidates previous unused tokens and enforces a
     cooldown between resend requests.
@@ -143,6 +147,9 @@ def resend_verification_token(
 
             if elapsed_seconds < VERIFICATION_RESEND_COOLDOWN_SECONDS:
                 raise VerificationResendCooldownError("Please wait before requesting another verification email.")
+
+        if before_change is not None:
+            before_change()
 
         db.execute(
             update(EmailVerificationToken)
