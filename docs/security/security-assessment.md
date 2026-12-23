@@ -40,8 +40,8 @@ Branch `rebuild-v2`, 2026-12-22. An internal review by the development process, 
 | S-8 | Medium | No minimum signing-key length in production | Start-up guard. The operator must confirm the current key's length | COMPLETE LOCALLY |
 | S-9 | Medium | Consent history could be edited by application SQL | Append-only triggers | COMPLETE LOCALLY |
 | R-1 | High | Real-data processing could be enabled by configuration alone | Refused until a reviewed code change | COMPLETE LOCALLY |
-| D-1 | High | `pypdf` 7.0.0: crafted PDFs exhaust memory (CVE-2026-150312, GHSA-q6rc-4jr6-xr5p) | `pypdf` 7.4.2: [evidence](pypdf-memory-exhaustion.md) | COMPLETE LOCALLY; production still affected |
-| D-2 | High | `pypdf` through 7.4.2: retained streams exhaust memory (CVE-2026-156183) | No fixed release exists. Contained by the parser memory limit: [evidence](pypdf-memory-exhaustion.md) | MITIGATED, NOT FIXED; mitigation not deployed |
+| D-1 | High | `pypdf` 7.0.0: crafted PDFs exhaust memory (CVE-2026-150312, GHSA-q6rc-4jr6-xr5p) | `pypdf` 7.4.2: [evidence](pypdf-memory-exhaustion.md) | COMPLETE; live in v21 |
+| D-2 | High | `pypdf` through 7.4.2: retained streams exhaust memory (CVE-2026-156183) | No fixed release exists. Contained by the parser memory limit: [evidence](pypdf-memory-exhaustion.md) | MITIGATED, NOT FIXED; mitigation live in v21 |
 | AI-3 | Medium | Prompt injection cannot be reliably detected | Structural limits and human review; review signals improved. No real model tested | Open |
 
 ## Prompt injection: what is and is not protected

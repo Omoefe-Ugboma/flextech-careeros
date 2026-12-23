@@ -8,20 +8,24 @@ This complements [fly-neon-guide.md](fly-neon-guide.md), which has the account s
 
 ## 1. What the release contains
 
-### Pending release: security fix `f485da0` (not deployed)
+### Release record: v21, 2026-12-23 (current production)
 
-**PENDING OWNER APPROVAL.** `pypdf` 7.4.2 and the CV parser memory limit: [evidence](../security/pypdf-memory-exhaustion.md).
+Security fix, approved by the owner: `pypdf` 7.4.2 and the CV parser memory limit ([evidence](../security/pypdf-memory-exhaustion.md)). Synthetic data only. Times are UTC.
 
 | Item | Value |
 |---|---|
 | Commit | `f485da07a0ca9446d162d3d622ae31a001e52da5` (CI run 51165072591: success) |
-| Image | `careeros-rel:f485da0`, digest to push `sha256:54095397aac6cfd15b34c705ebaedd8b6d7635a152797cb2ba035bcbdef8a9ae`; Fly should report `sha256:96d2e0fed2684c34e35c294e2d00d4007d8c28ea55d8f60d4f08d45494dabdf1` |
+| Image | `careeros-rel:f485da0`, pushed as `rel-f485da0` with digest `sha256:54095397aac6cfd15b34c705ebaedd8b6d7635a152797cb2ba035bcbdef8a9ae`; Fly reports `sha256:96d2e0fed2684c34e35c294e2d00d4007d8c28ea55d8f60d4f08d45494dabdf1` |
 | Difference from v20 | `pypdf`, `text_extractor.py`, one limit in `config.py`. Same packages otherwise, same frontend apart from line endings |
-| Database | No migration: the release step reports "already at b9e4a6d2f0c5". No setting changes |
-| Smoke check | 21 of 21 on this image, and on v20 before it and after rolling back to it |
+| Encrypted backup | `prod-20261223T123302Z.dump.gpg`, production read at 12:34:02; checksum and test restore verified (34 tables) |
+| CV storage snapshot | `vs_wn597BpYwkq5s6j0X5Lpp`, status `created`, 12:35:36 |
+| Deployment | 12:38:17 to 12:38:57, exit 0. About 10 seconds of interruption, measured from outside |
+| Database | No migration: still `b9e4a6d2f0c5`, 34 tables. No setting or secret changed |
+| Checks on the live site | Smoke check 21 of 21; PDF and Word tests passed; demo mode and banner confirmed |
+| 30-minute watch | 172 of 172 readiness checks on both addresses, slowest 1.03 s; no server error, restart or out-of-memory kill |
 | Rollback | `fly machine update` to v20, `sha256:8d8cabcb2fa59cd0d0dff9980918e1a7bd890cfa26bc4bc19204b327bad0ffb8`. This brings the vulnerability back |
 
-### Release record: v20, 2026-12-22 (current production)
+### Release record: v20, 2026-12-22 (replaced by v21)
 
 Deployed and accepted for demonstration with synthetic data: [acceptance record](release-acceptance-v20.md). Commit `0ca1e90`, image `rel-0ca1e90`.
 

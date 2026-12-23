@@ -1,6 +1,6 @@
 # CV parser memory exhaustion: fix and evidence
 
-Commit `f485da0`, 2026-12-23. **Not deployed: production (v20) still runs `pypdf` 7.0.0 without a memory limit.**
+Commit `f485da0`, 2026-12-23. **Live in production since 2026-12-23 12:38 UTC (v21).** Rolling back to v20 would bring back `pypdf` 7.0.0 without a memory limit.
 
 ## Status
 
@@ -56,16 +56,24 @@ Image `careeros-rel:f485da0` with the settings in `fly.toml`, its normal start-u
 
 - All crafted files were refused. No out-of-memory kill, no restart, no traceback, no claim left behind. 397 of 397 health checks answered, the slowest in 0.23 s.
 - All seven realistic CVs were read before and after the attacks: 20 pages, 600 paragraphs, and photo CVs just under 5 MB in both formats.
-- **Safety margin:** 158 MB in the container (472 less 314). On the live machine, which also holds the operating system, the same increase of 165 MB over idle would leave about **129 MB** of the 294 MB free. If both parsers reached their full 128 MB, about 38 MB would remain, before any upload buffers.
+- **Safety margin:** 158 MB in the container (472 less 314). On the live machine, which also holds the operating system, v21 settles at **264 MB** available when idle (measured for 26 minutes; an earlier estimate used 294 MB, measured on v20). The same increase of 165 MB would leave about **99 MB**. If both parsers reached their full 128 MB, about 8 MB would remain, before any upload buffers: that case is tight and has not been observed.
 - Sampling was several times a second, so a shorter peak could be missed; the last figure is the bound that does not depend on sampling.
 
 Fly's kernel (6.12.122-fly) was checked on the live machine with a short process that limited only itself: 256 MB refused, limits could not be raised, fork refused.
+
+## On the live machine (v21, 2026-12-23)
+
+Files uploaded one at a time through the API with the synthetic demo account; the test uploads were then deleted.
+
+- Refused as unreadable, each in under a second: four crafted PDFs covering all three groups, the crafted Word file and a malformed PDF.
+- Read and processed: one normal PDF and one normal Word CV.
+- Available memory was 222 MB with the test program running and never below 166 MB. No out-of-memory kill, no restart, 57 of 57 health checks answered.
 
 ## What remains
 
 - During an attack, other people's uploads can wait up to 20 seconds and then fail as "busy". They can retry. In the test, 6 of 16 simultaneous uploads ended this way.
 - A genuine CV that needs more than 128 MB is refused as unreadable. None of the realistic files came close: they also passed at 96 MB.
-- Not run on Fly as a deployed release.
+- Two crafted files at once were tested only on the release image, not on the live machine.
 
 ## Tests
 

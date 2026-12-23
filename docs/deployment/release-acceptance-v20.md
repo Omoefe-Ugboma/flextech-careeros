@@ -66,7 +66,7 @@ Found after the release, 2026-12-22. The CI dependency audit passed at 16:05 and
 - **Effect:** a crafted PDF can make CV text extraction use a large amount of memory. The advisory describes loss of availability, not data exposure. The machine has 512 MB, so an attack could slow or restart the site.
 - **What limits it:** uploads need a signed-in account and the synthetic-data confirmation, files are at most 5 MB and 20 pages, and parsing runs in a separate process with a time limit. That process has no memory limit.
 - **v19 has the same version**, so rolling back does not help.
-- **Update, 2026-12-23:** a second issue, CVE-2026-156183, has no fixed release. `pypdf` 7.4.2 and an enforced memory limit are ready on `rebuild-v2` and **not deployed**: [evidence](../security/pypdf-memory-exhaustion.md), [pending release](release-runbook.md#pending-release-security-fix-f485da0-not-deployed).
+- **Update, 2026-12-23:** a second issue, CVE-2026-156183, has no fixed release. `pypdf` 7.4.2 and an enforced memory limit replaced v20 in production as v21: [evidence](../security/pypdf-memory-exhaustion.md), [release record](release-runbook.md#release-record-v21-2026-12-23-current-production).
 
 ## Outstanding before real candidate data
 
