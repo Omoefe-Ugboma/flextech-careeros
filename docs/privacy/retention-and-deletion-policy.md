@@ -40,6 +40,8 @@ Related: [`docs/data-retention.md`](../data-retention.md) covers the append-only
 | Job descriptions | `job_descriptions` | While published or draft; **proposal: archived jobs kept 24 months** (not implemented) | n/a | n/a | Contract |
 | Emails sent (verification, reset, invitations) | Resend (provider) | Provider's retention | n/a | n/a | **Owner to check the provider's retention setting** |
 | Registration attempts | `registration_attempts` (hashed client key, no email) | Only while the rate-limit window needs them | n/a | n/a | Abuse prevention |
+| Rate-limit counts (not released) | `rate_limit_events` (hashed network or account key, no address or email) | Two days, deleted as new actions are counted | n/a | n/a | Abuse prevention |
+| Known-browser cookie (not released) | `known_device`, in the visitor's browser: a time and a signature, no name or email. Exempts that browser from the shared-network sign-in limit | 90 days | n/a | n/a | Abuse prevention |
 | Undelivered organisation notices | `email_outbox` (ids only: no address or message) | Until sent; an undeliverable one stays, marked failed. **Owner to decide** how long | Kept | **Deleted** | Service messages |
 | Database backups | Neon point-in-time restore | **Proposal: at most 7 days** history window | Contain data until they age out | Contain data until they age out | Disaster recovery. Tell users erased data persists in backups for up to the window |
 

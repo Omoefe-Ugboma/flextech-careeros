@@ -5,7 +5,7 @@ After v21, 2026-12-23. This is the current list; older reports keep their own as
 | ID | Risk | Level now | What limits it today | Next step | Before real data |
 |---|---|---|---|---|---|
 | S-1 | The application uses the database owner role, so a fault in it could change or erase audit history | High | No known way to run SQL; append-only triggers | Restricted role ready and tested ([Phase 5](../phase-5/01-database-security-plan.md)); needs approval to apply | **Yes** |
-| S-2 | Per-address limits do not work: `CLIENT_IP_HEADER` is not set | High | Per-account lock; 300 registrations an hour in total | Check Fly's header, then set it | **Yes** |
+| S-2 | Per-address limits do not work: `CLIENT_IP_HEADER` is not set | High | Per-account lock; 300 registrations an hour in total | Built and tested locally ([guide](visitor-address-and-rate-limits.md)); needs a release, then the check on Fly | **Yes** |
 | P-2 | Nobody is told when production fails | High | Logs, Fly health check | Outside monitor and alert channel | **Yes** |
 | B-1 | Every copy of the backups is on one computer | High | Neon's 6-hour window; a Neon branch from before v20 | Copy the encrypted backup elsewhere | **Yes** |
 | D-2 | CVE-2026-156183 has no fixed release | Medium | Memory limit, live | Adopt the first fixed `pypdf` | Review |
@@ -15,7 +15,7 @@ After v21, 2026-12-23. This is the current list; older reports keep their own as
 | P-5 | A restore into Neon, or of the CV volume, was never rehearsed | Medium | Local restores verified | Restore drill | **Yes** |
 | C-1 | No AI limit across all users, and the OpenAI hard limit is not confirmed | Medium | Per-user limits; two calls at once | Set the hard limit, then build an application limit | **Yes** |
 | C-2 | Fly has no spending cap, and its alert is not confirmed | Low | One machine, no scaling | Set the alert | Yes |
-| C-3 | Sign-ups can use up Resend's 100 emails a day, so real users get no verification or reset email | Medium | Total registration limit, but it is higher | Fix S-2 and lower the limit | **Yes** |
+| C-3 | Sign-ups can use up Resend's 100 emails a day, so real users get no verification or reset email | Medium | Total registration limit, but it is higher | Daily shares built and tested locally; need a release | **Yes** |
 | AI-3 | Text hidden in a document can influence AI results | Medium | No tools, fixed output, human review. Review signals find 83%; the target is 90% | Live evaluation | **Yes** |
 | AI-4 | AI accuracy on the live model is not measured | Medium | Human review | Paid evaluation | **Yes** |
 | AI-5 | Fairness of matching is not measured | Medium | Rules only, reasons shown | Design a review with legal advice | **Yes** |

@@ -31,7 +31,7 @@ Branch `rebuild-v2`, updated 2026-12-23 for v21. An internal review by the devel
 | ID | Severity | Finding | Resolution | Status |
 |---|---|---|---|---|
 | S-1 | High | The application connects to production as the owner of the tables, which can bypass the audit guards. Confirmed in production 2026-12-23 | Role, checks and tests ready, including v21 running with it: [database-security.md](database-security.md) | COMPLETE LOCALLY; PENDING OWNER APPROVAL to apply |
-| S-2 | High | Per-address limits are off unless `CLIENT_IP_HEADER` is set. Confirmed not set in production 2026-12-23 | Header values validated in code. Fly's behaviour must be checked before it is set | PENDING EXTERNAL VERIFICATION |
+| S-2 | High | Per-address limits are off unless `CLIENT_IP_HEADER` is set. Confirmed not set in production 2026-12-23 | Strict reading of one trusted header, limits on every public account endpoint, and a script that checks the live site: [guide](../operations/visitor-address-and-rate-limits.md). Not released. What Fly does with a forged header is still unverified | COMPLETE LOCALLY; PENDING EXTERNAL VERIFICATION |
 | S-3 | Medium | Registration had no rate limit | Per-address and global limits | COMPLETE LOCALLY |
 | S-4 | Low | Access tokens from before the release carry no session id | Expires 15 minutes after the release | COMPLETE LOCALLY |
 | S-5 | Medium | Password reset and resend-verification took longer for real accounts, revealing who has one | All account work now happens after the response | COMPLETE LOCALLY |

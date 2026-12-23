@@ -35,7 +35,7 @@ Assessed 2026-12-22, in USD before tax. Prices come from the providers' own page
 | Service | In place | Missing |
 |---|---|---|
 | OpenAI | Daily limits per user (20 CVs, 50 job descriptions, 30 drafts, 10 interview preparations, 100 embeddings, 30 questions); token limits; two calls at a time | Any limit across all users. One user at every limit costs about $0.94 a day ($1.43 if every extraction is retried). OpenAI offers enforced hard limits |
-| Resend | Free plan stops at 100 a day and 3,000 a month; no payment method | Registration allows 300 an hour, so sign-ups can use up the day's emails |
+| Resend | Free plan stops at 100 a day and 3,000 a month; no payment method | In v21 registration allows 300 an hour, so sign-ups can use up the day's emails. Daily shares (50 for registration, 25 for resets) are built but not released |
 | Fly | One machine, no automatic scaling | A cap: Fly offers alerts only |
 | Neon | Free plan suspends rather than charges | None on Free. On Launch, set a spending limit |
 

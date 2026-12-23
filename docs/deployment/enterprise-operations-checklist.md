@@ -134,7 +134,7 @@ The single head was checked with `alembic heads` (it shows `b9e4a6d2f0c5`).
 | # | Decision | Default built |
 |---|---|---|
 | 10 | Registration limit values | 10 an hour per client address, 300 an hour in total (`REGISTRATION_*`) |
-| 11 | Verify how Fly sets `Fly-Client-IP` (S-2), then set `CLIENT_IP_HEADER=Fly-Client-IP` | Unset: per-address limits fall back to the global limit only |
+| 11 | After the Phase 5 release, set `CLIENT_IP_HEADER=Fly-Client-IP` and check it at once ([steps](../operations/visitor-address-and-rate-limits.md)) (S-2) | Unset: per-address limits fall back to the global limit only |
 | 12 | Apply the least-privilege role script `deploy/neon-app-role.sql` (S-1) | Not applied; the app still uses the owner role |
 | 13 | Statement timeout | Off (`DB_STATEMENT_TIMEOUT_MS=0`); 30000 is a reasonable first value |
 | 14 | Real-data release (`DATA_MODE=live`) | Refused in code until `REAL_DATA_RELEASE_APPROVED` is changed in a reviewed commit; see [real-data-release.md](real-data-release.md) |

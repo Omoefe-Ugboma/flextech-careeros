@@ -22,7 +22,7 @@ Settings live in [`fly.toml`](../../fly.toml). Secrets set: `DATABASE_URL`, `ALE
 |---|---|---|
 | `DATA_MODE` | `demo` | Synthetic data only; `REAL_DATA_RELEASE_APPROVED` is `False` |
 | `ACCOUNT_PURGE_ENABLED` | `False` | Permanent deletion is off |
-| `CLIENT_IP_HEADER` | Not set | Per-address limits do not work (S-2) |
+| `CLIENT_IP_HEADER` | Not set | Per-address limits do not work (S-2). [How to turn them on](visitor-address-and-rate-limits.md) |
 | `ALERT_WEBHOOK_URL` | Not set | Alerts are only written to the log |
 | `DB_STATEMENT_TIMEOUT_MS` | 0 | No limit on a slow query |
 | `CV_PARSE_MAX_PROCESSES` | 2 | Two CV readers of up to 128 MB each |
