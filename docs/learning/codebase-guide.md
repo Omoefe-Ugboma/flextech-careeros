@@ -36,7 +36,8 @@ The rule has exceptions. `app/api/candidates.py` runs the steps of a CV upload i
 | `app/core/security_headers.py` | Security headers on every response |
 | `app/core/client_ip.py` | The visitor's address, from one trusted header |
 | `app/core/release_controls.py` | Demonstration mode, and why real data is refused |
-| `app/core/alerts.py` | Alerts to the log and, if set, a webhook |
+| `app/core/alerts.py` | Decides when a problem deserves an alert, and delivers it: thresholds, repeats, retries, restarts |
+| `app/core/ops_watch.py` | Watches memory, disk, worker threads and background work |
 
 ### `app/services`
 

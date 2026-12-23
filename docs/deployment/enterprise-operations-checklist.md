@@ -104,7 +104,7 @@ The single head was checked with `alembic heads` (it shows `b9e4a6d2f0c5`).
 - **Deletion requests:** while the purge is locked, scheduled requests simply wait. The candidates stay hidden from organisations, and the users can cancel. Tell users this when they ask.
 - **AI spend:** user retries are capped (3 per item) and counted in AI usage limits; a lost claim refunds the reservation.
 - **New audit events:** `user.sessions_revoked`, `user.legal_hold_placed`, `user.legal_hold_released`, `job.created`, `job.updated`, `job.published`, `job.archived`.
-- **Readiness:** point an uptime monitor at `/health/ready` (503 means the instance cannot reach the database). Fly's own check stays on `/health`.
+- **Readiness:** point an uptime monitor at `/health/ready` once an hour (503 means the instance cannot reach the database). Checking every few minutes [uses up Neon's free allowance](../operations/monitoring-and-incident-response.md). Fly's own check stays on `/health`.
 - **Backups:** the Neon point-in-time window determines how long erased data persists in backups. The proposed window is 7 days (decision 1).
 
 ## 7. Rollback

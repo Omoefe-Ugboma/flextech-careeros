@@ -49,14 +49,14 @@ Gates 2 and 3 stay closed at v1.0. That does not make v1.0 incomplete: real data
 |---|---|---|
 | RR-1 | Interrupted work is recovered or clearly marked, never lost or billed without limit | Met |
 | RR-2 | AI spending has a limit for the whole application | **Built** (workstream 3) |
-| RR-3 | The application stays within its memory at its busiest supported moment | **Built** ([workstream 4](phase-5/04-memory-timeouts-and-performance.md)) |
+| RR-3 | The application stays within its memory at its busiest supported moment | **Built** ([workstream 4](phase-5/04-memory-timeouts-and-performance.md)). Crafted CVs at the busiest moment miss the 64 MB target: unresolved risk D-6 |
 | RR-4 | A slow database query is stopped | **Built** (workstream 4): 15 seconds. Off in v21 |
 
 ### Operations
 
 | ID | Requirement | State |
 |---|---|---|
-| OR-1 | A failure in production reaches the owner without anyone looking | **Built in part**: `ALERT_WEBHOOK_URL` is not set, and there is no outside monitor |
+| OR-1 | A failure in production reaches the owner without anyone looking | **Built** ([workstream 5](phase-5/05-monitoring-and-alerts.md)), **not connected**: no alert channel and no outside monitor |
 | OR-2 | The database and CV files have been restored together, and the time recorded | **Open** (workstream 6) |
 | OR-3 | A verified backup exists away from the owner's computer | **Open** (owner) |
 | OR-4 | Releases need approval and have a tested way back | Met |
@@ -69,7 +69,7 @@ This list is closed. Nothing is added to it except by the audit rule in section 
 | # | Blocker | Closes | Work left |
 |---|---|---|---|
 | 1 | ~~Memory at the busiest moment is not measured~~ | RR-3, RR-4 | Workstream 4 is complete locally; the final audit repeats the measurement on the release image |
-| 2 | Nobody is told when production fails | OR-1 | Workstream 5: prove an alert and an outage notice arrive |
+| 2 | Nobody is told when production fails | OR-1 | Workstream 5 is complete locally: alerts reach a test receiver. The owner still has to choose and approve a real channel and an outside monitor |
 | 3 | A full recovery has not been rehearsed | OR-2 | Workstream 6: restore the database and CV files together in an isolated environment |
 | 4 | The finished work has not been audited as a whole | All | Workstream 7: the acceptance tests below, one audit, one round of fixes |
 | 5 | Workstreams 1 to 7 are not in production | SR-3, SR-4, RR-2, RR-4 | **One** release, with approval |

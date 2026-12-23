@@ -44,7 +44,7 @@ Limit 472 MB; target at least 64 MB free. The peak was run three times and the 5
 | 30 people for 5 minutes, run 2 | 282 MB | 131 MB | 96 MB | 0 |
 | Peak with hostile CVs | 339 MB | 74 MB | **39 MB** | 0 |
 
-**The approved peak and the 5-minute test pass with either figure.** The hostile case is harder than the approved test. It stayed up, but passes only with the likely figure.
+**The approved peak and the 5-minute test pass with either figure.** The hostile case is harder than the approved test. It stayed up, but **it does not meet the 64 MB target**: the cautious figure is 39 MB. It is kept as an unresolved capacity risk, D-6 in the [risk register](../operations/risk-register.md).
 
 **No memory leak was found.** In the second 5-minute run the least memory in use, minute by minute, was 113, 144, 162, 172, 162 and 153 MB: it rises as the application warms up, then falls again. Five minutes cannot rule out a very slow leak; the seven days of observation after the release will.
 
@@ -82,7 +82,7 @@ With Neon each statement is also a trip over the network, so fewer statements he
 
 ## Is the machine large enough?
 
-**Yes, for v1.0. No upgrade is recommended.** By the cautious figure, the approved peak leaves at least 113 MB free and the 5-minute test 96, against a target of 64.
+**Yes, for the approved v1.0 tests; not proven for hostile CVs (D-6). No upgrade is recommended for the demonstration.** By the cautious figure, the approved peak leaves at least 113 MB free and the 5-minute test 96, against a target of 64.
 
 | Option | Cost in London | When |
 |---|---|---|
@@ -126,4 +126,5 @@ It exits with an error if the application is killed, answers with a server error
 
 - Measured on a development computer, not on Fly. The free memory on the live machine must be read once after the release.
 - Password checks run one at a time, so a flood of sign-ins delays real ones until the queue refuses them. The visitor limits from workstream 2 are the protection against that, and need `CLIENT_IP_HEADER`.
+- **At the busiest moment a large CV may not be read within its 20-second limit**, because sign-ins compete for the one CPU. In repeats on 2026-12-23, 2 of 5 timed out in each of two runs. The file is kept and its owner can try again.
 - The administrator's organisation list has no pages. It is quick with 500 organisations.

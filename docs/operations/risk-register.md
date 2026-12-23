@@ -6,10 +6,11 @@ After v21, 2026-12-23. This is the current list; older reports keep their own as
 |---|---|---|---|---|---|
 | S-1 | The application uses the database owner role, so a fault in it could change or erase audit history | High | No known way to run SQL; append-only triggers | Restricted role ready and tested ([Phase 5](../phase-5/01-database-security-plan.md)); needs approval to apply | **Yes** |
 | S-2 | Per-address limits do not work: `CLIENT_IP_HEADER` is not set | High | Per-account lock; 300 registrations an hour in total | Built and tested locally ([guide](visitor-address-and-rate-limits.md)); needs a release, then the check on Fly | **Yes** |
-| P-2 | Nobody is told when production fails | High | Logs, Fly health check | Outside monitor and alert channel | **Yes** |
+| P-2 | Nobody is told when production fails | High | Logs, Fly health check | Alerting built and tested locally ([Phase 5](../phase-5/05-monitoring-and-alerts.md)); needs a release, an alert channel and an outside monitor | **Yes** |
 | B-1 | Every copy of the backups is on one computer | High | Neon's 6-hour window; a Neon branch from before v20 | Copy the encrypted backup elsewhere | **Yes** |
 | D-2 | CVE-2026-156183 has no fixed release | Medium | Memory limit, live | Adopt the first fixed `pypdf` | Review |
 | D-4 | Little spare memory when sign-ins and CV uploads coincide | **High** | Automatic restart; visitor limits are not yet live (S-2) | Password checks now take turns: [measured](../phase-5/04-memory-timeouts-and-performance.md) and built locally; needs a release | **Yes** |
+| D-6 | **Unresolved capacity risk:** CVs crafted to use as much memory as possible, together with the busiest moment, leave only 39 MB free by the cautious estimate (74 MB by the likely one). The 64 MB target is **not met** for this case | **High** | Two CV readers of at most 128 MB each; automatic restart. The application was not killed in the one test run | A low-memory alert is built (needs a release). To close it: `CV_PARSE_MAX_PROCESSES=1` (free, slower) or a 1 GB machine ($3.41 a month more), then measure again. Owner decision | **Yes** |
 | D-5 | The only fallback, v20, is vulnerable | Medium | Emergency use only | Make the next good release the fallback | **Yes** |
 | B-2 | No scheduled database dump, and Neon keeps 6 hours | Medium | Manual dumps before releases | Weekly dump, or a longer window | **Yes** |
 | P-5 | A restore into Neon, or of the CV volume, was never rehearsed | Medium | Local restores verified | Restore drill | **Yes** |

@@ -313,7 +313,7 @@ Test a restore once, into a scratch Neon branch, before relying on it, and verif
 - **Logs:** `fly logs --app careeros-demo`. The logs are structured JSON with a request id on every line, and the client sees the same id as "Reference" on errors.
 - **Cost:** an OpenAI spending limit and alert (S-0), the per-user AI limits above, and Fly billing alerts.
 - **Alerts:** see [monitoring and incident response](../operations/monitoring-and-incident-response.md).
-- **Needed before real data:** an external uptime monitor on `https://<app>/health/ready`. Note that the machine auto-stops when idle, so the first check after idling may be slow.
+- **Needed before real data:** an external uptime monitor on `https://<app>/health/ready`. Note that the machine auto-stops when idle, so the first check after idling may be slow. Check hourly, not every few minutes, on Neon's Free plan ([why](../operations/monitoring-and-incident-response.md)).
 
 ## 8. Documentation validation checklist
 
