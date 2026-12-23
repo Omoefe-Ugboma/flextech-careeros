@@ -121,7 +121,7 @@ The commands use the names of the parts, not real addresses. Steps 4 to 9 are th
    unset P TARGET
    ```
 
-   Expected: `RESTORED`. The connection must start with `postgresql://`, without `+psycopg`, and be the direct one, not the pooled one. The role must be allowed to create the `vector` extension: Neon's owner role is; on another server an administrator must allow it.
+   Expected: `RESTORED`. The connection must start with `postgresql://`, without `+psycopg`, and be the direct one, not the pooled one. **The image's PostgreSQL version must be the server's** (18 today): newer tools fail on an older server with `unrecognized configuration parameter`. The role must be allowed to create the `vector` extension: Neon's owner role is; on another server an administrator must allow it.
 
 6. **Verify the database and files together** where both can be reached: on the machine that has the new volume.
 

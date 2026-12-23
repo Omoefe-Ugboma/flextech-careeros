@@ -63,6 +63,7 @@ All of these passed in every run, 48 checks in total with the refusals below:
 | A database restored without its CV files could be reported as verified | Only `RECOVERY VERIFIED` means complete; otherwise the answer says `DATABASE ONLY` |
 | A failed restore could leave half a database | `--single-transaction` |
 | **The runbooks said that changing the signing key signs everyone out. It does not** | Corrected in three places, with a command that does, tried here |
+| Newer restore tools fail on an older server. CI found this: its computer had other versions than the test server | The runbook says so, and CI uses the server's own tools |
 | Nothing said what a restore undoes: withdrawn consent, deletions, password changes | Listed, with what to do |
 
 No application code, migration or dependency changed. v21 is unaffected, and its existing manifests still work.

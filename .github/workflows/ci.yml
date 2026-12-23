@@ -135,6 +135,10 @@ jobs:
           cache-dependency-path: backend/requirements-dev.txt
       - run: pip install -r requirements-dev.txt
       - name: Pytest (PostgreSQL)
+        env:
+          # The server's own pg_dump and pg_restore: a newer pg_restore sends
+          # settings that an older server refuses.
+          PG_TOOLS_CONTAINER: ${{ job.services.postgres.id }}
         run: python -m pytest -q -p no:cacheprovider -m postgres --junitxml=reports/backend-postgres.xml
       - name: Summary
         if: always()
