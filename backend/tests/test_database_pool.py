@@ -42,10 +42,10 @@ def test_sqlite_takes_no_pool_sizes():
     assert "pool_size" not in options and "max_overflow" not in options
 
 
-def test_defaults_keep_sqlalchemy_behaviour_and_timeout_off(isolated_env):
+def test_defaults_keep_sqlalchemy_behaviour_and_the_time_limit_is_on(isolated_env):
     built = load_settings(_env_file=None, DATABASE_URL=PG, JWT_SECRET_KEY="k" * 40)
     assert (built.DB_POOL_SIZE, built.DB_MAX_OVERFLOW, built.DB_POOL_TIMEOUT_SECONDS) == (5, 10, 30)
-    assert built.DB_STATEMENT_TIMEOUT_MS == 0
+    assert built.DB_STATEMENT_TIMEOUT_MS == 15000
 
 
 @pytest.mark.parametrize("name, value", [("DB_POOL_SIZE", 0), ("DB_MAX_OVERFLOW", -1), ("DB_STATEMENT_TIMEOUT_MS", -5)])

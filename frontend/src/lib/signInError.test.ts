@@ -2,7 +2,7 @@ import { AxiosError, AxiosHeaders, type AxiosResponse } from "axios";
 import { describe, expect, it } from "vitest";
 
 import { SignInUnavailableError } from "./session";
-import { SIGN_IN_FAILED, SIGN_IN_THROTTLED, signInError } from "./signInError";
+import { SIGN_IN_BUSY, SIGN_IN_FAILED, SIGN_IN_THROTTLED, signInError } from "./signInError";
 
 function httpError(status: number, data: unknown): AxiosError {
   const config = { headers: new AxiosHeaders() };
@@ -36,6 +36,12 @@ describe("signInError", () => {
   it("does not blame the password when the connection could not be verified", () => {
     const detail = "Your connection could not be verified. Please try again.";
     expect(signInError(httpError(400, { detail }))).toEqual({ message: detail, needsVerification: false });
+  });
+
+  it("does not blame the password when the server was too busy to check it", () => {
+    const detail = "CareerOS is busy right now. Please try again in a moment.";
+    expect(signInError(httpError(503, { detail }))).toEqual({ message: detail, needsVerification: false });
+    expect(signInError(httpError(503, {})).message).toBe(SIGN_IN_BUSY);
   });
 
   it("shows the browser message when sign-in is unavailable", () => {

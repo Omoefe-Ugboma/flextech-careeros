@@ -3,6 +3,7 @@ import { SignInUnavailableError } from "./session";
 
 export const SIGN_IN_FAILED = "Unable to sign in. Check your email and password and try again.";
 export const SIGN_IN_THROTTLED = "Too many sign-in attempts. Please wait a few minutes and try again.";
+export const SIGN_IN_BUSY = "CareerOS is busy right now. Please try again in a moment.";
 
 /** What the sign-in page shows for a failed sign-in, and whether to
  * offer to resend the verification email. */
@@ -23,6 +24,10 @@ export function signInError(err: unknown): { message: string; needsVerification:
     // 429: too many failed sign-ins from this network.
     if (status === 429) {
       return { message: typeof detail === "string" ? detail : SIGN_IN_THROTTLED, needsVerification: false };
+    }
+    // 503: too many sign-ins at this moment; the password was not checked.
+    if (status === 503) {
+      return { message: typeof detail === "string" ? detail : SIGN_IN_BUSY, needsVerification: false };
     }
   }
   // 401 and anything else: never say which of email or password was wrong.

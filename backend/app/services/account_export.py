@@ -17,12 +17,14 @@ The export is rate limited (EXPORTS_PER_HOUR) and each one is recorded
 in the platform audit trail with counts only, never content.
 """
 
-import io
 import json
+import tempfile
 import zipfile
+from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
+from typing import IO
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -52,6 +54,7 @@ from app.services.cv.file_service import CV_STORAGE_DIR
 
 EXPORTS_PER_HOUR = 3
 FORMAT_VERSION = 1
+IN_MEMORY_BYTES = 1024 * 1024
 
 # Never exported, whatever table they appear in.
 _SECRET_COLUMNS = {"hashed_password", "processing_token", "job_snapshot_hash", "content_hash"}
@@ -150,46 +153,51 @@ def collect(db: Session, user: User) -> tuple[dict, list[tuple[str, Path]]]:
             row["file_in_archive"] = None
         cv_rows.append(row)
 
+    apps = db.scalars(
+        select(JobApplication).where(JobApplication.candidate_id == cid).order_by(JobApplication.id)
+    ).all()
+    saved = db.scalars(select(SavedJob).where(SavedJob.candidate_id == cid).order_by(SavedJob.id)).all()
+    matches = db.scalars(
+        select(CandidateJobMatch).where(CandidateJobMatch.candidate_id == cid).order_by(CandidateJobMatch.id)
+    ).all()
+
+    # One query for each kind of row, not one per application or job.
+    jobs = {
+        job.id: job
+        for job in db.execute(
+            select(JobDescription.id, JobDescription.job_title, JobDescription.organization_id).where(
+                JobDescription.id.in_({item.job_description_id for item in [*apps, *saved, *matches]})
+            )
+        )
+    }
+
     def job_label(job_id):
-        job = db.get(JobDescription, job_id)
+        job = jobs.get(job_id)
         if job is None:
             return None
         return {"job_title": job.job_title, "organization_name": org_names.get(job.organization_id)}
 
-    apps = db.scalars(
-        select(JobApplication).where(JobApplication.candidate_id == cid).order_by(JobApplication.id)
-    ).all()
     app_ids = [a.id for a in apps]
+
+    def by_application(model) -> dict[int, list]:
+        grouped = defaultdict(list)
+        for row in db.scalars(select(model).where(model.application_id.in_(app_ids)).order_by(model.id)):
+            grouped[row.application_id].append(row)
+        return grouped
+
+    tracking = by_application(ApplicationTrackingEvent)
+    events = by_application(JobApplicationEvent)
+    approvals = by_application(JobApplicationApproval)
     applications = []
     for a in apps:
         applications.append(
             {
                 **_row(a),
                 "job": job_label(a.job_description_id),
-                "tracking": _rows(
-                    db.scalars(
-                        select(ApplicationTrackingEvent)
-                        .where(ApplicationTrackingEvent.application_id == a.id)
-                        .order_by(ApplicationTrackingEvent.id)
-                    )
-                ),
+                "tracking": _rows(tracking[a.id]),
                 # Only the candidate acts on their applications; actor ids are theirs.
-                "events": _rows(
-                    db.scalars(
-                        select(JobApplicationEvent)
-                        .where(JobApplicationEvent.application_id == a.id)
-                        .order_by(JobApplicationEvent.id)
-                    ),
-                    drop={"actor_user_id_snapshot", "application_id_snapshot"},
-                ),
-                "approvals": _rows(
-                    db.scalars(
-                        select(JobApplicationApproval)
-                        .where(JobApplicationApproval.application_id == a.id)
-                        .order_by(JobApplicationApproval.id)
-                    ),
-                    drop={"actor_user_id_snapshot", "application_id_snapshot"},
-                ),
+                "events": _rows(events[a.id], drop={"actor_user_id_snapshot", "application_id_snapshot"}),
+                "approvals": _rows(approvals[a.id], drop={"actor_user_id_snapshot", "application_id_snapshot"}),
             }
         )
 
@@ -197,18 +205,8 @@ def collect(db: Session, user: User) -> tuple[dict, list[tuple[str, Path]]]:
         {
             "candidate_profile": _row(candidate),
             "cv_documents": cv_rows,
-            "saved_jobs": [
-                {**_row(s), "job": job_label(s.job_description_id)}
-                for s in db.scalars(select(SavedJob).where(SavedJob.candidate_id == cid).order_by(SavedJob.id))
-            ],
-            "job_matches": [
-                {**_row(m), "job": job_label(m.job_description_id)}
-                for m in db.scalars(
-                    select(CandidateJobMatch)
-                    .where(CandidateJobMatch.candidate_id == cid)
-                    .order_by(CandidateJobMatch.id)
-                )
-            ],
+            "saved_jobs": [{**_row(s), "job": job_label(s.job_description_id)} for s in saved],
+            "job_matches": [{**_row(m), "job": job_label(m.job_description_id)} for m in matches],
             "interview_preparations": _rows(
                 db.scalars(
                     select(InterviewPreparation)
@@ -251,13 +249,16 @@ address on the website.
 """
 
 
-def build_zip(db: Session, user: User, now: datetime | None = None) -> bytes:
+def build_zip(db: Session, user: User, now: datetime | None = None) -> IO[bytes]:
+    """The archive as an open file at its start. Beyond 1 MB it is on
+    disk, not in memory: it can hold every CV the user uploaded. The file
+    has no name anyone could open and disappears when it is closed."""
     now = now or datetime.now(timezone.utc)
     data, files = collect(db, user)
     counts = data.pop("_counts", {})
     payload = {"format_version": FORMAT_VERSION, "generated_at": now.isoformat(), **data}
 
-    buffer = io.BytesIO()
+    buffer = tempfile.SpooledTemporaryFile(max_size=IN_MEMORY_BYTES)  # noqa: SIM115 (the caller closes it)
     with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("README.txt", README.format(generated_at=now.isoformat(), version=FORMAT_VERSION))
         archive.writestr("data.json", json.dumps(payload, indent=2, ensure_ascii=False, default=str))
@@ -273,4 +274,5 @@ def build_zip(db: Session, user: User, now: datetime | None = None) -> bytes:
         now=now,
     )
     db.commit()
-    return buffer.getvalue()
+    buffer.seek(0)
+    return buffer

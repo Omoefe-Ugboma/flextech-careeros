@@ -1,5 +1,6 @@
 from app.schemas.auth import CompanyRegister
 
+from app.services.auth.password import holds_password_slot
 from app.services.auth.company_registration import (
     register_company as register_company_service,
     OrganizationEmailAlreadyRegisteredError,
@@ -201,6 +202,7 @@ def _throttle_registration(request: Request, db: Session) -> str | None:
     response_model=RegistrationAccepted,
     status_code=status.HTTP_201_CREATED,
 )
+@holds_password_slot
 def register(
     user_data: UserRegister,
     request: Request,
@@ -247,6 +249,7 @@ def register(
     response_model=RegistrationAccepted,
     status_code=status.HTTP_201_CREATED,
 )
+@holds_password_slot
 def register_company_endpoint(
     company_data: CompanyRegister,
     request: Request,
@@ -437,6 +440,7 @@ def forgot_password(
     status_code=status.HTTP_200_OK,
     dependencies=[Depends(rate_limits.limit_link_use)],
 )
+@holds_password_slot
 def reset_password(
     request_data: ResetPasswordRequest,
     db: Session = Depends(get_db),
@@ -479,6 +483,7 @@ def _invalid_credentials() -> HTTPException:
     "/login",
     response_model=TokenResponse,
 )
+@holds_password_slot
 def login(
     login_data: UserLogin,
     request: Request,
@@ -668,6 +673,7 @@ def logout(
     "/change-password",
     status_code=status.HTTP_204_NO_CONTENT,
 )
+@holds_password_slot
 def change_password(
     request_data: ChangePasswordRequest,
     response: Response,

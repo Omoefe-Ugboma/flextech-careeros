@@ -22,6 +22,8 @@ Handlers registered here cover:
 * ``RequestValidationError``: field errors without the submitted input.
 * ``AppError``: application errors that carry their own status/code.
 * ``ConfigurationError``: a feature that is not configured (503).
+* A statement stopped by the time limit, or no free database connection:
+  503 ``server_busy``.
 
 Exceptions nobody handles are caught by RequestContextMiddleware,
 which logs the traceback and returns a generic 500.
@@ -33,12 +35,16 @@ from http import HTTPStatus
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.config import AIConfigurationError, ConfigurationError
 
 
 logger = logging.getLogger("app.errors")
+
+QUERY_CANCELED = "57014"  # PostgreSQL SQLSTATE: statement_timeout
 
 INTERNAL_ERROR_MESSAGE = "An unexpected error occurred. Please try again later."
 SERVICE_UNAVAILABLE_MESSAGE = "This feature is temporarily unavailable."
@@ -92,6 +98,14 @@ class AppError(Exception):
             self.headers = headers
 
         super().__init__(self.message)
+
+
+SERVER_BUSY_MESSAGE = "CareerOS is busy right now. Please try again in a moment."
+
+
+def server_busy() -> AppError:
+    """503: the server is at a limit that protects it. Nothing was done."""
+    return AppError(SERVER_BUSY_MESSAGE, status_code=503, code="server_busy", headers={"Retry-After": "5"})
 
 
 def code_for_status(status_code: int) -> str:
@@ -224,7 +238,24 @@ async def configuration_error_handler(
     )
 
 
+async def database_busy_handler(request: Request, exc: Exception) -> Response:
+    """No free connection in time, or PostgreSQL cancelled a statement at
+    DB_STATEMENT_TIMEOUT_MS. The transaction was rolled back. Any other
+    database error is not handled here: it is an ordinary 500."""
+    if isinstance(exc, OperationalError):
+        if getattr(exc.orig, "sqlstate", None) != QUERY_CANCELED:
+            raise exc
+        reason = "statement_timeout"
+    else:
+        reason = "no_free_connection"
+    logger.error("Database busy", extra={"reason": reason, "path": request.url.path})
+    busy = server_busy()
+    return _error_response(request, busy.status_code, busy.code, busy.message, headers=busy.headers)
+
+
 def register_exception_handlers(app: FastAPI) -> None:
+    app.add_exception_handler(OperationalError, database_busy_handler)
+    app.add_exception_handler(PoolTimeoutError, database_busy_handler)
     app.add_exception_handler(StarletteHTTPException, http_exception_handler)
     app.add_exception_handler(RequestValidationError, validation_exception_handler)
     app.add_exception_handler(AppError, app_error_handler)

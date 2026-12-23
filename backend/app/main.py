@@ -153,7 +153,9 @@ logger = logging.getLogger(__name__)
 
 
 @app.get("/health")
-def health_check():
+async def health_check():
+    # async on purpose: it needs no worker thread, so a machine whose
+    # threads are all busy is slow, not "dead" (Fly would restart it).
     return {"status": "healthy"}
 
 

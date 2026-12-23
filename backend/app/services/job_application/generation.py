@@ -926,6 +926,9 @@ def generate_for_candidate(
     """
 
     try:
+        # The permission checks left a transaction open. Ending it returns
+        # the connection, so nothing is held while waiting for a slot.
+        db.commit()
         with _ai_slot_or_busy():
             claim = request_generation(
                 db,

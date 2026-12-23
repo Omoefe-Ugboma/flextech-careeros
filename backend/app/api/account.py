@@ -1,14 +1,17 @@
 """The signed-in user's own account: data export and staged deletion."""
 
 from datetime import datetime, timezone
+from os import SEEK_END
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.api.dependencies.auth import get_current_user
 from app.core.database import get_db
 from app.models.user import User
 from app.schemas.account import AIUsage, AIUsageItem, DeletionRequest, DeletionStatus
+from app.services.auth.password import holds_password_slot
 from app.services import account_deletion, account_export, ai_usage
 
 router = APIRouter(prefix="/api/v1/account", tags=["Account"])
@@ -33,12 +36,21 @@ def export_my_data(
             detail="You have exported your data several times in the last hour. Please try again later.",
             headers={"Retry-After": "3600"},
         )
-    content = account_export.build_zip(db, current_user)
+    archive = account_export.build_zip(db, current_user)
+    size = archive.seek(0, SEEK_END)
+    archive.seek(0)
+
+    def chunks():
+        with archive:
+            while chunk := archive.read(64 * 1024):
+                yield chunk
+
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d")
-    return Response(
-        content,
+    return StreamingResponse(
+        chunks(),
         media_type="application/zip",
         headers={
+            "Content-Length": str(size),
             "Content-Disposition": f'attachment; filename="careeros-data-{stamp}.zip"',
             "Cache-Control": "no-store",
             "X-Content-Type-Options": "nosniff",
@@ -71,6 +83,7 @@ def deletion_status(
 
 
 @router.post("/deletion", response_model=DeletionStatus)
+@holds_password_slot
 def request_deletion(
     body: DeletionRequest,
     db: Session = Depends(get_db),

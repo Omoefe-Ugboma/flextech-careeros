@@ -1,3 +1,4 @@
+from collections import defaultdict
 from typing import Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
@@ -35,16 +36,22 @@ def list_pending_organizations(
     """Organisations by status (default: awaiting review), oldest first."""
     organizations = service.list_organizations(db, None if status_filter == "all" else status_filter)
 
+    # One query for all their administrators, not several for each.
+    administrators = defaultdict(list)
+    for membership, user in db.execute(
+        select(OrganizationMembership, User)
+        .join(User, User.id == OrganizationMembership.user_id)
+        .where(
+            OrganizationMembership.organization_id.in_([organization.id for organization in organizations]),
+            OrganizationMembership.role == "company_admin",
+        )
+        .order_by(OrganizationMembership.id)
+    ):
+        administrators[membership.organization_id].append((membership, user))
+
     results = []
 
     for organization in organizations:
-        memberships = db.scalars(
-            select(OrganizationMembership).where(
-                OrganizationMembership.organization_id == organization.id,
-                OrganizationMembership.role == "company_admin",
-            )
-        ).all()
-
         results.append(
             {
                 "id": organization.id,
@@ -57,14 +64,13 @@ def list_pending_organizations(
                 "created_at": organization.created_at,
                 "administrators": [
                     {
-                        "user_id": membership.user_id,
-                        "email": db.get(User, membership.user_id).email,
-                        "full_name": db.get(User, membership.user_id).full_name,
+                        "user_id": user.id,
+                        "email": user.email,
+                        "full_name": user.full_name,
                         "membership_status": membership.membership_status,
-                        "email_verified": db.get(User, membership.user_id).is_verified,
+                        "email_verified": user.is_verified,
                     }
-                    for membership in memberships
-                    if db.get(User, membership.user_id) is not None
+                    for membership, user in administrators[organization.id]
                 ],
             }
         )

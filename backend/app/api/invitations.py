@@ -12,6 +12,7 @@ from app.api.dependencies.auth import get_current_user
 from app.core.database import get_db
 from app.models.user import User
 from app.schemas.invitations import InvitationAccepted, InvitationAcceptNew, InvitationLookup, InvitationToken
+from app.services.auth.password import holds_password_slot
 from app.services.auth.password_policy import password_problem
 from app.services.auth.rate_limits import limit_link_use
 from app.services.organizations import invitations as service
@@ -76,6 +77,7 @@ def accept_invitation(
     status_code=status.HTTP_201_CREATED,
     dependencies=[Depends(limit_link_use)],
 )
+@holds_password_slot
 def accept_invitation_with_new_account(body: InvitationAcceptNew, db: Session = Depends(get_db)):
     """Create the invited person's account and join. The new account's
     email is the invited address, already verified by the token."""

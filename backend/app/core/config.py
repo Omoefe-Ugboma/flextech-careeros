@@ -286,9 +286,17 @@ class Settings(BaseSettings):
     DB_MAX_OVERFLOW: int = Field(default=10, ge=0, le=100)
     DB_POOL_TIMEOUT_SECONDS: int = Field(default=30, ge=1, le=300)
     DB_POOL_RECYCLE_SECONDS: int = Field(default=1800, ge=60, le=86400)
-    # Per-transaction statement timeout in milliseconds (0: off, the
-    # default). Turning it on in production is the owner's decision.
-    DB_STATEMENT_TIMEOUT_MS: int = Field(default=0, ge=0, le=600000)
+    # The longest one SQL statement may run, waiting for a lock included,
+    # in milliseconds (0: off). PostgreSQL then cancels it and the request
+    # gets 503 server_busy. Migrations use their own connection and are
+    # not affected.
+    DB_STATEMENT_TIMEOUT_MS: int = Field(default=15000, ge=0, le=600000)
+    # Password hashing (services/auth/password.py): each needs 64 MB, so
+    # this many run at once per process; others wait, this many for at
+    # most this long, before 503 server_busy.
+    PASSWORD_HASH_MAX_CONCURRENT: int = Field(default=1, ge=1, le=16)
+    PASSWORD_HASH_MAX_WAITING: int = Field(default=20, ge=0, le=35)
+    PASSWORD_HASH_WAIT_SECONDS: float = Field(default=20.0, gt=0, le=60)
     COOKIE_SECURE: bool = False
 
     # Email. Delivery is disabled while RESEND_API_KEY is blank.
