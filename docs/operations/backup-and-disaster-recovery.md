@@ -1,17 +1,17 @@
 # Backup and disaster recovery runbook
 
-**Status, 2026-12-23:** encrypted production backups are made and verified by restoring them locally. **A restore into Neon and a CV volume restore have never been rehearsed.** Recovery targets are PENDING OWNER APPROVAL.
+**Status, 2026-12-24:** a complete recovery of the database and CV files together was [rehearsed in isolation](../phase-5/06-recovery-rehearsal.md) with synthetic data, and passed. **It has not been rehearsed on Neon or on a Fly volume.** Recovery targets are PENDING OWNER APPROVAL.
 
 ## What is backed up
 
 | Data | Backup | To confirm |
 |---|---|---|
 | Database | Neon point-in-time restore: 6 hours on Free. An encrypted dump before each release, **made by hand** | No scheduled dump: damage noticed after 6 hours goes back to the last manual dump |
-| CV files | Fly daily volume snapshots, kept 5 days | — |
+| CV files | Fly daily volume snapshots, kept 5 days | **There is no copy outside Fly**, and up to a day of uploads can be lost |
 | Application | Fly release images; Git | — |
 | Secrets | **Not backed up by CareerOS** | The owner keeps them in a password manager |
 
-The database and CV files are backed up separately, so a restore can leave a CV row without its file, or a file without a row. Restore both to the closest times.
+The database and CV files are backed up separately, so a restore can leave a CV row without its file, or a file without a row. Restore both to the closest times, then let the check below list what does not fit.
 
 ## Current backups
 
@@ -61,66 +61,132 @@ In your own terminal, with Docker running. Type the passphrase only at the scrip
 
 Only `BACKUP VERIFIED` means it can be used. Suggested: weekly, and before every release.
 
-## Recovery targets
+## Recovery point and time
 
-None are agreed, and none are promised here. Suggested starting point for the owner to change: lose at most 24 hours of CV files, minutes of database changes, and be back within 4 hours during working hours.
+None are agreed, and none are promised here.
 
-## Restoring the database
+| | Database | CV files |
+|---|---|---|
+| Most that can be lost, using Neon's 6-hour window or Fly's snapshots | Seconds | Up to 24 hours of uploads |
+| If the damage is noticed after 6 hours | Everything since the last **manual** dump | Up to 24 hours; after 5 days, everything |
+| If Neon or Fly is lost altogether | Everything since the last manual dump | **Everything** |
 
-1. Decide the restore time, and stop writes if data is being damaged: `fly scale count 0 --app careeros-demo`.
-2. In Neon, create a **new branch** from that time. Do not overwrite the original.
-3. Verify it (below).
-4. With the owner's approval, set `DATABASE_URL` and `ALEMBIC_DATABASE_URL` to the new branch, using the hidden-input commands in the release runbook.
-5. If the restricted role is in use, run `python -m scripts.database_role apply` against the new database, then `check`.
-6. Start the app, check `/health/ready`, run the smoke check.
-7. **Repeat erasures.** An account purged after the restore time is back. Compare `user.deletion_completed` audit events in the old database, and purge those accounts again. (The purge is currently locked, so there are none.)
-8. Undelivered organisation notices in the restored copy may be sent again if they are less than 72 hours old.
+The rehearsed technical steps took under 30 seconds for 200 people and 100 MB of CVs on one computer. A real recovery adds noticing the problem, deciding, creating a Neon branch and a Fly volume, network transfer and approvals: **that time has not been measured.** A suggested target for the owner to change: lose at most 24 hours of CV files, and be back within 4 hours in working hours.
 
-### From an encrypted dump
+## Who does what
 
-Use this when the damage is older than the 6-hour window. First open the backup in a temporary local database, which touches nothing else. In Git Bash, from the backup folder:
+| Person | Responsibility |
+|---|---|
+| Owner | Decides to recover and to which time; approves every production step; holds the backup passphrase and the provider accounts; decides what to tell users |
+| Operator | Runs the steps below in order, records each time and result, and stops at the first check that fails |
+
+One person does both today, so nobody else can recover the service.
+
+## Before you start
+
+- The passphrase, and access to Neon and Fly.
+- Docker, Git Bash (with `gpg`), and this repository with `backend/.venv`.
+- A **new, empty** place to restore into. Never restore over the existing database or volume: they are the evidence, and the way back.
+- The application image that matches the backup's migration revision, or a newer one.
+
+## Complete recovery, step by step
+
+The commands use the names of the parts, not real addresses. Steps 4 to 9 are the ones rehearsed.
+
+1. **Stop writes** if data is being damaged: `fly scale count 0 --app careeros-demo`. Record the time.
+2. **Choose the restore point:** just before the damage, inside Neon's window if possible.
+3. **Create the new places**, with the owner's approval: a new Neon branch from that time (then skip step 5), or a new empty Neon database; and a new Fly volume from the closest snapshot:
+
+   ```powershell
+   fly volumes snapshots list <volume-id>
+   ```
+
+   ```powershell
+   fly volumes create careeros_storage --snapshot-id <snapshot-id> --region lhr --size 1 --app careeros-demo
+   ```
+
+4. **Check the backup before using it.** In Git Bash, in its folder. Expected: `OK`. Anything else: use another backup.
+
+   ```bash
+   sha256sum -c prod-20261223T123302Z.dump.gpg.sha256
+   ```
+
+5. **Restore the database.** Set `TARGET` to the new database's owner connection in your own terminal, without showing it. `--single-transaction` means that a damaged backup leaves nothing behind instead of half a database.
+
+   ```bash
+   export MSYS_NO_PATHCONV=1; set -o pipefail
+   IFS= read -rsp "New database (owner connection): " TARGET; echo; export TARGET
+   IFS= read -rsp "Backup passphrase: " P; echo
+   gpg --batch --quiet --no-symkey-cache --pinentry-mode loopback --passphrase-fd 3 --decrypt prod-20261223T123302Z.dump.gpg 3< <(printf '%s' "$P") | docker run -i --rm -e TARGET pgvector/pgvector:pg18 sh -c 'pg_restore -d "$TARGET" --no-owner --no-comments --exit-on-error --single-transaction' && echo RESTORED || echo "FAILED: do not use this database"
+   unset P TARGET
+   ```
+
+   Expected: `RESTORED`. The connection must start with `postgresql://`, without `+psycopg`, and be the direct one, not the pooled one. The role must be allowed to create the `vector` extension: Neon's owner role is; on another server an administrator must allow it.
+
+6. **Verify the database and files together** where both can be reached: on the machine that has the new volume.
+
+   ```bash
+   python -m scripts.verify_restore verify --url-env RESTORED_DB_URL --storage storage/cvs --manifest manifest.json
+   ```
+
+   **Only `RECOVERY VERIFIED: database and CV files` is a complete recovery.** `restore verified` with `DATABASE ONLY` is half of one. For a restore point later than the manifest, add `--allow-newer-rows`: contents are then not compared.
+
+7. **Restrict the application's role** if it is in use: `python -m scripts.database_role apply`, then `check`. Backups never contain privileges, so this is always needed. On a new server the role does not exist: use `create` through `deploy/create-app-role.sh`.
+8. **Sign everyone out.** Sessions that ended after the backup are alive again. As the owner role, on the restored database only:
+
+   ```sql
+   UPDATE refresh_token_families SET revoked_at = now(), revoked_reason = 'user_revoked' WHERE revoked_at IS NULL
+   ```
+
+   **Changing `JWT_SECRET_KEY` does not do this:** the rehearsal proved that an old session still works after it.
+
+9. **Start and check.** With the owner's approval, set `DATABASE_URL` and `ALEMBIC_DATABASE_URL` with the release runbook's hidden-input commands, and start one machine on the new volume. Check `/health/ready`, run the smoke check, sign in as a synthetic candidate and download a CV. One `unclean_restart` alert is expected (from the Phase 5 release): the snapshot was taken while the application ran.
+10. **Repeat what the restore undid** (next section), record the times, and keep the old database and volume until the owner approves their removal.
+
+### What a restore undoes
+
+Everything done after the restore point is undone, including things people relied on:
+
+| Undone | Do |
+|---|---|
+| Consent a candidate **withdrew** is granted again | Compare the consent history with the old database, if it can still be read, and withdraw it again. Otherwise tell the organisations and candidates concerned |
+| Deleted CVs and purged accounts are back | Compare `user.deletion_completed` audit events, and delete again. (Purging is locked today, so there are none) |
+| A changed password is the old one again; a suspended account is active | Suspend it again. Ask those people to reset their password |
+| Used reset or verification links work again until they expire | None: they are short-lived |
+| Today's count of AI spending and rate limits goes back | At most one more day's AI limit can be spent |
+| Undelivered organisation notices younger than 72 hours may be sent twice | None |
+
+### When the check finds a problem
+
+| Message | Meaning | Do |
+|---|---|---|
+| `file missing` | The CV row is newer than the file backup | Try the next snapshot. Otherwise ask the person to upload again: the application says the file is no longer available |
+| `file(s) belong to no CV row` | The file is newer than the database backup, or its CV was deleted | Keep until reviewed. **It may be a CV someone deleted**, and nobody can see it in the application |
+| `file contents differ`, `file has … bytes` | Damaged file | Another snapshot |
+| `contents differ`, `row count differs` | Damaged or different data | Another backup. While making a backup: something changed during it, so make it again |
+| `index`, `constraint`, `trigger` or `function` `missing` or `differs` | The structure is incomplete | Do not use it: restore again into a new database |
+| `sequence behind` | New rows would collide with existing ones | The same |
+| `older manifest` | The manifest is from before 24 December 2026 and holds counts only | Accept, knowing contents were not compared |
+
+## Recording a manifest
+
+A manifest is the only proof of what a complete recovery must contain. It holds no personal data. `deploy/backup-production.sh` makes one for the **database only**. Including the CV files needs a place that has both, so on the machine, from the Phase 5 release onwards:
 
 ```bash
-export MSYS_NO_PATHCONV=1
-docker run -d --name restore-check -e POSTGRES_PASSWORD=local-only --network none --tmpfs /var/lib/postgresql:rw,size=1g pgvector/pgvector:pg18
-sleep 15; docker exec restore-check createdb -U postgres restored
-IFS= read -rsp "Backup passphrase: " P; echo
-gpg --batch --quiet --no-symkey-cache --pinentry-mode loopback --passphrase-fd 3 --decrypt prod-20261223T123302Z.dump.gpg 3< <(printf '%s' "$P") | docker exec -i restore-check pg_restore -U postgres -d restored --no-owner --exit-on-error; unset P
-docker exec restore-check psql -U postgres -d restored -c "select version_num from alembic_version"
-docker rm -f restore-check
+python -m scripts.verify_restore manifest --url-env DATABASE_URL --storage storage/cvs --out -
 ```
 
-The decrypt and restore commands were tested on a throwaway backup on 2026-12-23. Do not run this through a PowerShell pipe: it damages binary data.
+Make it at the same time as the volume snapshot. Exit codes for both commands: 0 good, 1 problems found, 2 wrong usage or no connection.
 
-To recover production, restore the same way into a **new, empty** Neon database, never over the existing one, then continue from step 3 above. This has not been rehearsed on Neon.
+## Rehearsing it again
 
-## Verifying a restore
-
-`backend/scripts/verify_restore.py` is read-only. Set each URL in your own terminal; it is never printed.
+This makes its own containers, volumes and synthetic data, removes only those, and takes about 3 minutes. It never touches production or an existing backup:
 
 ```powershell
-python -m scripts.verify_restore manifest --url-env SOURCE_DB_URL --out before.json
+python -m scripts.recovery_rehearsal --image IMAGE
 ```
 
-```powershell
-python -m scripts.verify_restore verify --url-env RESTORED_DB_URL --manifest before.json
-```
-
-It compares the migration revision, exact row counts, active triggers and extensions. It does not compare contents, indexes or grants. Exit codes: 0 match, 1 difference, 2 wrong usage. Add `--allow-newer-rows` when the restore is later than the manifest.
-
-## Restoring CV files
-
-```powershell
-fly volumes snapshots list <volume-id>
-```
-
-Create a new volume from the chosen snapshot, in the same region, and leave the old one in place:
-
-```powershell
-fly volumes create careeros_storage --snapshot-id <snapshot-id> --region lhr --size 1 --app careeros-demo
-```
-
-The machine must then be replaced by one that uses the new volume. Not rehearsed: practise it on a separate app first. The snapshot taken for v21, `vs_wn597BpYwkq5s6j0X5Lpp`, expires about 2026-12-28.
+Expected: `REHEARSAL PASSED`. For v21, add `--tools-image` with a newer image.
 
 ## Restore drill
 
@@ -128,7 +194,8 @@ Every quarter, and before real data is accepted: restore into a scratch Neon bra
 
 | Date | Restore point | Result | Time taken | Done by |
 |---|---|---|---|---|
-| Not yet done | | | | |
+| 2026-12-24 | Synthetic data, isolated containers | Passed, 3 of 3 ([record](../phase-5/06-recovery-rehearsal.md)) | 25 to 28 seconds, technical steps only | Claude, for the owner |
+| Neon and Fly: not yet done | | | | |
 
 ## Emergency rollback of the application
 

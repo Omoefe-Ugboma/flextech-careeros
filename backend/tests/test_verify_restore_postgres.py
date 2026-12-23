@@ -4,6 +4,9 @@ restore would); and copies with something lost. Opt-in through
 TEST_DATABASE_URL (needs CREATEDB). Synthetic data only."""
 
 import json
+import os
+import shutil
+import subprocess
 
 import pytest
 from alembic import command
@@ -21,6 +24,14 @@ pytestmark = [
 
 SOURCE = "careeros_restore_source_test"
 COPY = "careeros_restore_copy_test"
+
+
+def pg_tool(name):
+    """The command, from this computer or from a container that has it."""
+    container = os.environ.get("PG_TOOLS_CONTAINER")
+    if container:
+        return ["docker", "exec", "-i", container, name]
+    return [name] if shutil.which(name) else None
 
 
 def url(database):
@@ -123,6 +134,69 @@ def test_a_damaged_restore_is_refused(admin, manifest, monkeypatch, capsys, dama
     )
     assert code == 1 and "RESTORE NOT VERIFIED" in output
     assert expected in output
+
+
+@pytest.mark.parametrize(
+    "damage, expected",
+    [
+        ("UPDATE users SET full_name = 'changed' WHERE email = 'restore1@example.com'", "contents differ: users"),
+        ("DROP INDEX ix_cv_documents_candidate_id", "index missing or not valid: ix_cv_documents_candidate_id"),
+        ("ALTER TABLE cv_documents DROP CONSTRAINT cv_documents_candidate_id_fkey", "constraint missing"),
+        ("ALTER SEQUENCE users_id_seq RESTART", "sequence behind: users_id_seq"),
+        (
+            "CREATE OR REPLACE FUNCTION refuse_audit_truncate() RETURNS trigger LANGUAGE plpgsql "
+            "AS 'BEGIN RETURN NULL; END'",
+            "function differs: refuse_audit_truncate()",
+        ),
+    ],
+)
+def test_a_restore_with_the_right_counts_but_damaged_is_refused(admin, manifest, monkeypatch, capsys, damage, expected):
+    code, output = run(
+        monkeypatch, capsys, "verify", "--manifest", str(manifest), env_url=copy_of_source(admin, damage)
+    )
+    assert code == 1 and expected in output
+
+
+def test_the_contents_do_not_depend_on_the_order_or_the_session(admin, manifest, monkeypatch, capsys):
+    rewritten = "UPDATE users SET updated_at = updated_at WHERE email = 'restore0@example.com'"
+    restored = copy_of_source(admin, rewritten)
+    with admin.connect() as conn:
+        for setting in ("TimeZone = 'Asia/Tokyo'", "DateStyle = 'German'", "extra_float_digits = -5"):
+            conn.execute(text(f"ALTER DATABASE {COPY} SET {setting}"))
+    code, output = run(monkeypatch, capsys, "verify", "--manifest", str(manifest), env_url=restored)
+    assert code == 0, output
+
+
+def test_a_real_dump_and_restore_is_verified_and_a_damaged_one_leaves_nothing(
+    admin, source, manifest, monkeypatch, capsys
+):
+    """pg_dump and pg_restore rewrite some definitions; that is not damage.
+    CI sets REQUIRE_PG_TOOLS so that this can never be skipped there."""
+    dump, restore = pg_tool("pg_dump"), pg_tool("pg_restore")
+    if not dump:
+        assert not os.environ.get("REQUIRE_PG_TOOLS"), "pg_dump is required here"
+        pytest.skip("pg_dump is not available: set PG_TOOLS_CONTAINER")
+    plain = make_url(source).set(drivername="postgresql")
+    if os.environ.get("PG_TOOLS_CONTAINER"):
+        plain = plain.set(host="127.0.0.1", port=5432)
+    source_url = plain.render_as_string(hide_password=False)
+    target_url = plain.set(database=COPY).render_as_string(hide_password=False)
+    backup = subprocess.run(
+        [*dump, "--format=custom", "--no-owner", "--no-privileges", source_url], capture_output=True
+    )
+    assert backup.returncode == 0, backup.stderr.decode()[-300:]
+    options = ["--no-owner", "--no-comments", "--exit-on-error", "--single-transaction", "-d", target_url]
+
+    for content, works in ((backup.stdout[: len(backup.stdout) * 2 // 3], False), (backup.stdout, True)):
+        with admin.connect() as conn:
+            conn.execute(text(f"DROP DATABASE IF EXISTS {COPY} WITH (FORCE)"))
+            conn.execute(text(f"CREATE DATABASE {COPY}"))
+        done = subprocess.run([*restore, *options], input=content, capture_output=True)
+        assert (done.returncode == 0) is works, done.stderr.decode()[-300:]
+        code, output = run(monkeypatch, capsys, "verify", "--manifest", str(manifest), env_url=url(COPY))
+        assert (code == 0) is works, output
+        if not works:
+            assert "alembic revision is None" in output  # nothing half restored
 
 
 def test_newer_rows_need_the_point_in_time_flag(admin, manifest, monkeypatch, capsys):
