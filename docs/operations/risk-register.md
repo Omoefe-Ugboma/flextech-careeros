@@ -13,7 +13,7 @@ After v21, 2026-12-23. This is the current list; older reports keep their own as
 | D-5 | The only fallback, v20, is vulnerable | Medium | Emergency use only | Make the next good release the fallback | **Yes** |
 | B-2 | No scheduled database dump, and Neon keeps 6 hours | Medium | Manual dumps before releases | Weekly dump, or a longer window | **Yes** |
 | P-5 | A restore into Neon, or of the CV volume, was never rehearsed | Medium | Local restores verified | Restore drill | **Yes** |
-| C-1 | No AI limit across all users, and the OpenAI hard limit is not confirmed | Medium | Per-user limits; two calls at once | Set the hard limit, then build an application limit | **Yes** |
+| C-1 | No AI limit across all users, and the OpenAI hard limit is not confirmed | Medium | Per-user limits; two calls at once | Set the hard limit. The application limit ($0.50 a day, $4 a month) is built and tested locally ([Phase 5](../phase-5/03-ai-spending-controls.md)); needs a release | **Yes** |
 | C-2 | Fly has no spending cap, and its alert is not confirmed | Low | One machine, no scaling | Set the alert | Yes |
 | C-3 | Sign-ups can use up Resend's 100 emails a day, so real users get no verification or reset email | Medium | Total registration limit, but it is higher | Daily shares built and tested locally; need a release | **Yes** |
 | AI-3 | Text hidden in a document can influence AI results | Medium | No tools, fixed output, human review. Review signals find 83%; the target is 90% | Live evaluation | **Yes** |

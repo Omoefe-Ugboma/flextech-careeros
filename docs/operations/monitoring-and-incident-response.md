@@ -69,6 +69,7 @@ An app alert is always logged as `ops_alert`. It is also posted to `ALERT_WEBHOO
 | `email_undeliverable` | Resend key, sender domain or quota | Fix it. Failed rows are not retried: contact those organisations directly |
 | Many 429s on sign-in | Password guessing | Confirm the per-address limit is on (S-2) |
 | `email_share_used`, `Rate limit reached` or `Client address header refused` (after the Phase 5 release) | Mass sign-ups, or a forged or missing address header | [Visitor addresses and rate limits](visitor-address-and-rate-limits.md) |
+| `ai_budget_warning`, `ai_budget_reached` (after the Phase 5 release) | Heavy use, or abuse of AI features | `python -m scripts.ai_spend` shows where the money went. Wait for midnight UTC, or raise the limit if the use is genuine |
 | AI requests failing | OpenAI outage, spending limit, retired model | `python -m scripts.check_openai_config` (no call made) |
 
 ## Suspected breach

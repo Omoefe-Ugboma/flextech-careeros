@@ -32,6 +32,7 @@ Related: [`docs/data-retention.md`](../data-retention.md) covers the append-only
 | Roles, preferences, organisation memberships | their tables | Yes | Kept | **Deleted** | Account management |
 | Sessions, verification and reset tokens | token tables | Until expiry | **Revoked** at request time | **Deleted** | Security |
 | AI usage counters | `ai_usage_events` | 24-hour window used; rows kept | Kept | **Deleted** | Abuse prevention |
+| AI spending records (not released) | `ai_spend_events` (time, operation, model, amounts; no user, no content) | Kept: not personal data | Kept | Kept | Cost control |
 | Login attempts | `login_attempts` (hashed keys, no email) | Deleted after 24 hours by default (`LOGIN_ATTEMPT_RETENTION_HOURS`), as new sign-ins arrive | n/a | n/a | Security |
 | Personal data export audit | `audit_events` (`user.data_exported`) | 6 years (counts only) | Kept | Kept | Accountability |
 | Organisation records | `organizations` | While the organisation exists | n/a (no organisation deletion flow yet) | n/a | Contract. **Organisation closure is a separate, manual process** (see section 6) |

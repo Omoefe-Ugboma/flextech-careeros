@@ -18,7 +18,7 @@ Assessed 2026-12-22, in USD before tax. Prices come from the providers' own page
 
 ## OpenAI assumptions
 
-`gpt-6-luna`: $0.10 per million input tokens, $0.50 per million output (reasoning included). `text-embedding-3-small`: $0.02 per million.
+`gpt-6-luna`: $0.10 per million input tokens ($0.125 when written to the cache), $0.50 per million output (reasoning included). `text-embedding-3-small`: $0.02 per million.
 
 | Per active user per month | Requests | Planned tokens in / out | Planned cost each | Cost each at the limit |
 |---|---|---|---|---|
@@ -34,7 +34,7 @@ Assessed 2026-12-22, in USD before tax. Prices come from the providers' own page
 
 | Service | In place | Missing |
 |---|---|---|
-| OpenAI | Daily limits per user (20 CVs, 50 job descriptions, 30 drafts, 10 interview preparations, 100 embeddings, 30 questions); token limits; two calls at a time | Any limit across all users. One user at every limit costs about $0.94 a day ($1.43 if every extraction is retried). OpenAI offers enforced hard limits |
+| OpenAI | Daily limits per user (20 CVs, 50 job descriptions, 30 drafts, 10 interview preparations, 100 embeddings, 30 questions); token limits; two calls at a time | In v21, any limit across all users: $0.50 a day and $4 a month are built but [not released](../phase-5/03-ai-spending-controls.md). One user at every limit costs about $0.94 a day ($1.43 if every extraction is retried). OpenAI offers enforced hard limits |
 | Resend | Free plan stops at 100 a day and 3,000 a month; no payment method | In v21 registration allows 300 an hour, so sign-ups can use up the day's emails. Daily shares (50 for registration, 25 for resets) are built but not released |
 | Fly | One machine, no automatic scaling | A cap: Fly offers alerts only |
 | Neon | Free plan suspends rather than charges | None on Free. On Launch, set a spending limit |
@@ -70,4 +70,4 @@ Do this on the 1st of each month and note the figures below.
 | Resend | Free | Free | Pro, pay-as-you-go off |
 | Neon spending limit | Free | Launch, $25 | Launch, $80 |
 
-Add an application-wide daily AI limit before a pilot. When an OpenAI hard limit is reached, AI features fail until it is raised or the month ends; the rest of the application is unaffected.
+Set the application's own limits (`AI_DAILY_BUDGET_USD`, `AI_MONTHLY_BUDGET_USD`, after the Phase 5 release) so the month stays below OpenAI's hard limit: $0.50 and $4 for the demonstration, $2 and $20 for a pilot, then review. When an OpenAI hard limit is reached, AI features fail until it is raised or the month ends; the rest of the application is unaffected.
