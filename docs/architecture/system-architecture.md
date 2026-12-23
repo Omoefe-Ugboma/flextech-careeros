@@ -1,6 +1,6 @@
 # CareerOS system architecture
 
-As built on `rebuild-v2`, 2026-12-22. Production has run v20 (`rel-0ca1e90`) since 2026-12-22. Parts marked † arrived with v20.
+As built on `rebuild-v2`, updated 2026-12-23. Production runs v21. Parts marked † arrived with v20. Phase 5 parts (restricted database role, `core/client_ip`, `services/auth/rate_limits`, `integrations/ai_budget`) are built but not released. For a guided tour of the code, see the [codebase guide](../learning/codebase-guide.md).
 
 ## Overview
 
@@ -22,7 +22,7 @@ flowchart LR
 | Frontend | React 19, TypeScript, Vite | `frontend/src` (`pages`, `components`, `context`, `lib`) |
 | API | FastAPI routers, Pydantic schemas | `backend/app/api`, `app/schemas` |
 | Business rules | Plain Python services | `backend/app/services` |
-| Data | SQLAlchemy models (32 tables), Alembic | `backend/app/models`, `backend/migrations` |
+| Data | SQLAlchemy models (34 tables; 32 in v21), Alembic | `backend/app/models`, `backend/migrations` |
 | External services | OpenAI, Resend | `app/integrations/openai_client.py`, `app/services/email.py` |
 
 ## Modules

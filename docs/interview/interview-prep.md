@@ -1,5 +1,7 @@
 # CareerOS: interview prep pack
 
+Corrected 2026-12-23 to match the code. Practice questions by topic: [interview training](../learning/interview-training.md).
+
 ## 1. The 30-second pitch
 
 > CareerOS helps job seekers turn their CV into strong, honest applications.
@@ -16,7 +18,7 @@
 ```
 React 19 + Vite + TypeScript (SPA)
         │ same origin (cookie stays first-party)
-FastAPI (Python 3.12) ── SQLAlchemy 2 ── PostgreSQL 16 (Neon) / SQLite (tests)
+FastAPI (Python 3.12) ── SQLAlchemy 2 ── PostgreSQL 18 (Neon) / SQLite and PostgreSQL (tests)
    ├─ auth: JWT access token (memory) + rotating refresh cookie (token families)
    ├─ CV: upload → text extraction in a spawned child process → AI extraction → candidate review/approval
    ├─ jobs: employer posts → AI extraction → publish/archive
@@ -24,19 +26,20 @@ FastAPI (Python 3.12) ── SQLAlchemy 2 ── PostgreSQL 16 (Neon) / SQLite (
    ├─ applications: generate → evidence checks → edit → approve exact content (hash)
    ├─ recovery worker: claims + tokens; resumes abandoned processing safely
    └─ OpenAI Responses API via one choke point: parse_structured()
-Deployed: one Docker image on Fly.io (non-root, health check, volume for CVs), Neon Postgres with a restricted app role.
+Deployed: one Docker image on Fly.io (non-root, health check, volume for CVs), Neon Postgres.
+Built and tested, waiting for the v1.0 release: a restricted database role, limits by visitor address, and a total AI spending limit.
 ```
 
 ## 3. Design decisions worth talking about (with trade-offs)
 
 ### Authentication (Phase 3.7)
-- **Where the tokens live:** a short-lived **access token** in memory, plus a **refresh token** in an `HttpOnly`, `Secure`, `SameSite=Lax` cookie scoped to `/api/v1/auth`. JavaScript can't read the refresh token, and the cookie is only sent to the refresh endpoint.
+- **Where the tokens live:** a short-lived **access token** in memory, plus a **refresh token** in an `HttpOnly`, `Secure`, `SameSite=Lax` cookie scoped to `/api/v1/auth`. JavaScript can't read the refresh token, and the cookie is only sent to the authentication routes.
 - **Rotation with token families:** each refresh issues a new token and invalidates the old one. **Reuse of an old token revokes the whole family**, which detects theft. A short repeat window and a lock absorb legitimate races, for example two browser tabs refreshing at once.
 - **Trade-off:** more server state than stateless JWTs, in exchange for real revocation and theft detection.
 
 ### Audit integrity (Phase 3.8)
 - **Append-only records:** approvals and application events are made append-only by **PostgreSQL triggers**, not just application code. `UPDATE`, `DELETE` and `TRUNCATE` are refused.
-- **The guards hold only against a non-owner role.** So deployment uses a **restricted app role**, with only `INSERT` and `SELECT` on those tables, while migrations run as the owner role (`ALEMBIC_DATABASE_URL`).
+- **The guards hold only against a non-owner role.** So a **restricted app role** was built, with only `INSERT` and `SELECT` on those tables, while migrations run as the owner role (`ALEMBIC_DATABASE_URL`). **It is tested but not yet used in production**, so today the triggers protect against mistakes, not against someone holding the application's own database login.
 - **Migration safety:** the migration records a **checksum** of the legacy rows before and after. It rolls back on any difference, and takes its locks in a fixed order with a lock timeout.
 
 ### AI layer (Phases 3.9 and 4.1): the one you'll be asked about most
@@ -57,12 +60,12 @@ Deployed: one Docker image on Fly.io (non-root, health check, volume for CVs), N
 - **Safety of the content itself:**
   - fit points must cite **quotes that exist in the CV**, and the code verifies them;
   - cover letters with contact details are rejected;
-  - a **prompt-injection test** with visible and hidden white text was ignored by the model (L-5).
+  - in **one live test**, the model ignored visible and hidden injected text (L-5). That is a single run, not proof: review signals catch 83% of our test set, against a 90% target.
 - **Logging:** one allowlisted line per call: operation, model, outcome, timings, token usage including reasoning, and provider ids. **Never content.**
 - **Untrusted documents:** CV parsing runs in a **spawned child process** with time, page and character limits, because parsers are attack surface.
 
 ### Matching and F-1
-- **Deterministic and explainable:** weighted criteria. "Unknown" and "not required" criteria are **excluded** from the score rather than counted as failures, and the UI shows the calculation.
+- **Deterministic and explainable:** weighted criteria. **Missing evidence scores 0.** Only requirements that cannot be measured, or that the job does not ask for, are left out. The UI shows the calculation. The first version left out unknowns too, which let an almost empty CV score 100; version 2 fixed that.
 - **F-1 skill normalisation:**
   - The problem: AI extracts job skills verbatim, so "Strong SQL." didn't match a CV's "SQL".
   - The fix: a pure, deterministic normaliser that keeps the original text and derives a canonical key. It lifts out qualifiers and years and splits stated alternatives ("FastAPI or Django").
@@ -82,13 +85,14 @@ Deployed: one Docker image on Fly.io (non-root, health check, volume for CVs), N
   - migrations run as Fly's release step;
   - a health check on `/health`;
   - the machine auto-stops when idle, to stay in the free allowance.
-- **Database:** Neon free Postgres, with the restricted app role.
+- **Database:** Neon free Postgres. The restricted app role waits for the v1.0 release.
 
 ## 4. How I verified it (a good story for "how do you ensure quality?")
 
 - **Tests:**
-  - about 1,600 backend tests: SQLite, plus about 135 on PostgreSQL, run through a guarded runner that refuses any database but the test one;
-  - Vitest unit tests for frontend logic.
+  - on 2026-12-23: about 2,600 backend tests on SQLite and 274 on PostgreSQL;
+  - 352 frontend tests and 35 browser journeys;
+  - seven CI jobs on every push.
 - **Live verification L-1 to L-6:** each paid run had an **approval card** with a hard call limit, a maximum cost and stop conditions. Each also had an offline **dry run with a fake provider**.
   - 13 live calls cost about **$0.0046** in total.
   - They confirmed `store=false`, logging, extraction quality, generation honesty, contact-detail rejection, prompt-injection resistance, and no stored responses in the dashboard.
@@ -101,7 +105,7 @@ Deployed: one Docker image on Fly.io (non-root, health check, volume for CVs), N
    - Show the jobs and their extracted requirements.
    - Optionally post a short job (one AI call) and publish it.
 3. **(90 s) Candidate:** sign in as `demo.candidate@example.com`, then **Discover Jobs**, then **Match my CV** on Backend Python Engineer.
-   - Walk through the score table and why unknown criteria are excluded.
+   - Walk through the score table and why missing evidence scores 0.
    - Point out "FastAPI or Django" being matched (F-1).
 4. **(90 s) Prepare application → Generate.**
    - Each fit point shows the CV quote behind it.
@@ -121,12 +125,12 @@ Deployed: one Docker image on Fly.io (non-root, health check, volume for CVs), N
    - per-application generation limits;
    - concurrency slots;
    - no automatic retry for generation;
-   - an OpenAI spending limit and alert;
+   - a daily and monthly limit for the whole application (built, waiting for the v1.0 release), with OpenAI's own limit behind it;
    - for live tests: approval cards with call guards.
 4. **What happens if OpenAI is slow or down?** A hard deadline ends the wait; the request fails cleanly with a safe message. The recovery worker resumes abandoned extraction work using claim tokens, so two workers never both finish the same item.
 5. **Why store refresh tokens in a cookie rather than local storage?** `HttpOnly` cookies can't be read by injected scripts. The narrow path and `SameSite=Lax` limit where the cookie is sent. The access token lives only in memory.
-6. **What's a token family?** All refresh tokens descended from one login. Reusing an already-rotated token means it was stolen, so the whole family is revoked and the user must sign in again.
-7. **Why database triggers for audit, when the app already never updates those rows?** Defence in depth. Bugs, scripts and mistaken SQL can't rewrite history. Combined with a restricted role, even the app's own credentials can't.
+6. **What's a token family?** All refresh tokens descended from one login. Reusing an already-rotated token suggests it was copied, so the whole family is revoked and the user must sign in again.
+7. **Why database triggers for audit, when the app already never updates those rows?** Defence in depth. Bugs, scripts and mistaken SQL can't rewrite history. Combined with the restricted role (built, not yet in production), even the app's own credentials can't.
 8. **How did you handle personal data with OpenAI?**
    - `store=false` and no user identifiers;
    - allowlisted logs only;
@@ -135,12 +139,12 @@ Deployed: one Docker image on Fly.io (non-root, health check, volume for CVs), N
 9. **How did you test the AI parts without spending money?** A fake provider for every offline test and dry run. Then a small number of live runs with hard limits, each with its own approval and evidence.
 10. **What was the hardest bug?** Possibly the truncation refund. It had to return the generation allowance **exactly once** even with concurrent requests and retries. The fix is a conditional `UPDATE` fenced by the generation token and number, plus usage logging that also reads truncated responses.
 11. **How does it scale?**
-    - The API is stateless apart from the database, so it scales horizontally.
+    - Not horizontally yet: CV files are on one machine's disk, and some limits are held in memory per process.
+    - A larger machine is the first step.
     - AI concurrency is bounded per process.
     - The next steps would be a job queue for extraction and generation, object storage for CVs, and connection pooling (Neon's pooler).
 12. **What would you improve next?**
-    - P-0 completion;
-    - an automated erasure flow (today deleting a user doesn't delete the candidate profile);
+    - approval of the retention policy, so that permanent deletion can be switched on;
     - an asynchronous job queue;
     - object storage;
     - a richer skills taxonomy for F-1;
@@ -157,7 +161,8 @@ Deployed: one Docker image on Fly.io (non-root, health check, volume for CVs), N
 ## 7. Known limitations (be upfront about these)
 
 - **Real data:** P-0 isn't signed off, so the deployment is demo-only.
-- **Erasure:** needs a manual candidate deletion; the audit events' retention policy is still undecided (`docs/data-retention.md`).
+- **Erasure:** users can request deletion and lose access at once. Permanent deletion is built but locked until the retention policy is approved.
 - **Extraction recovery** may repeat a billed call. That's bounded by attempts and retries.
-- **Code defaults:** they still name the deprecated `gpt-4.1-mini` (T-1). Deployment config overrides them.
+- **Waiting for the v1.0 release:** the restricted database role, limits by visitor address, and the total AI limit.
+- **Not measured:** live AI accuracy and the fairness of matching.
 - **Single machine:** CV files live on one Fly volume.

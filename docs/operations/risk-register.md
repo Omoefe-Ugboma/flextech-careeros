@@ -27,10 +27,12 @@ After v21, 2026-12-23. This is the current list; older reports keep their own as
 | SEC-3 | Uploads are not scanned for malware | Medium | Files are read in isolation and only served as downloads | Decide on a scanner | Recommended |
 | P-1 | One machine and one process: any failure or release interrupts everyone | Medium | Automatic restart | Review after load testing | Review |
 | P-7 | Database and CV files are backed up separately and can disagree after a restore | Low | Snapshot and dump taken together at releases | Accept, or use object storage | Review |
-| P-8 | No limit on slow database queries | Low | Small database | Set a statement timeout | Yes |
+| P-8 | The limit on slow database queries is built but switched off (`DB_STATEMENT_TIMEOUT_MS` is 0) | Low | Small database | Choose a value in Phase 5, workstream 4 | Yes |
 | S-6 | Registering an existing address repeatedly answers faster | Low | Registration limits | Accepted for now | Review |
 | B-3 | Four older backups are not encrypted | Medium | Kept on the owner's computer only | Owner decides after the off-computer copy | **Yes** |
 
 "Yes" in bold marks a release condition in [real-data-release.md](../deployment/real-data-release.md) or something recommended here as equally necessary. The conditions enforced by the release list are S-1, S-2, G-1, G-2, N-1, AI-4, P-2 and P-5.
+
+What blocks v1.0, as opposed to real candidates, is decided only by the [v1.0 milestone](../V1_COMPLETION_MILESTONE.md).
 
 Review this register monthly and before every release.

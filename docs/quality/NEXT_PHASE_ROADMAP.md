@@ -1,5 +1,7 @@
 # Recommended roadmap after v21
 
+**Scope is now set by the proposed [v1.0 completion milestone](../V1_COMPLETION_MILESTONE.md).** Phases 6 to 8 below are optional, separate decisions, and are not planned work.
+
 **Phase 5 was approved on 2026-12-23 for local work only; workstreams 1 (database role), 2 (rate limits) and 3 (AI spending) are complete locally and not released. Later phases are PROPOSED.** Order: security, reliability, privacy, business value. Each phase ends with evidence and an owner decision.
 
 ## Phase 5: Production hardening (recommended next)
@@ -14,7 +16,7 @@ Makes the existing service safe to operate. No new user features.
 | 4 | Outside uptime monitor and alert channel, tested on a separate app | P-2 | Accounts and one secret | Choosing the services |
 | 5 | More room for memory: one CV reader (free, slower at busy times) or a 1 GB machine | D-4 | Production setting | Choosing cost or speed |
 | 6 | Restore drills on Neon and for the CV volume; a weekly backup routine | P-5, B-2 | Rehearsal, no production change | Agreeing recovery targets |
-| 7 | Daily AI limit across all users, a database statement timeout, and a memory warning | C-1, P-8 | Small code change | Release approval |
+| 7 | Daily AI limit across all users, a database statement timeout (already built, switched off), and a memory warning | C-1, P-8 | Small code change | Release approval |
 | 8 | Adopt the fixed `pypdf` when it is released, and make that release the new fallback | D-2, D-5 | Small code change | Release approval |
 
 **Finished when:** S-1, S-2, P-2 and P-5 have recorded evidence, a test alert has reached the owner, and a backup exists in two places.
