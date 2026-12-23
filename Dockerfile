@@ -30,6 +30,8 @@ RUN pip install -r requirements.txt
 COPY backend/ ./
 COPY --from=frontend /src/frontend/dist /app/frontend/dist
 COPY deploy/entrypoint.sh /usr/local/bin/entrypoint.sh
+# Read by scripts/database_role.py.
+COPY deploy/neon-app-role.sql /app/deploy/neon-app-role.sql
 
 # The app runs as this unprivileged user; the entrypoint only uses root
 # to give it the mounted CV volume, then drops privileges.

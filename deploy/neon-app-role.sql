@@ -6,12 +6,14 @@
 --   owner         The role that owns the schema and runs migrations
 --                 (ALEMBIC_DATABASE_URL). On Neon: neondb_owner. Run this
 --                 script connected as that role. Never used by the app.
---   careeros_app  Create it first (Neon console: Roles -> New role; the
---                 password is shown once and never committed). Used in
---                 DATABASE_URL by the app and the recovery worker.
+--   careeros_app  Used in DATABASE_URL by the app and the recovery worker.
+--                 Created with SQL by backend/scripts/database_role.py.
+--                 NEVER create it in the Neon console, CLI or API: Neon
+--                 adds those roles to neon_superuser, which can write to
+--                 every table and cannot be revoked. Refused below.
 --
--- Run AFTER migrations have been applied, and again after every release
--- that runs a migration (it is idempotent). It changes privileges only:
+-- backend/scripts/release_migrate.py runs this again after every approved
+-- migration (it is idempotent). It changes privileges only:
 -- no row, table or credential.
 --
 -- What the application role gets:
@@ -22,10 +24,33 @@
 --     Foreign-key cascades still work: they run as the table owner.
 --   * SELECT only on alembic_version.
 --   * Never TRUNCATE, TRIGGER or REFERENCES; never ownership, so it cannot
---     disable a trigger; and it is not a superuser, so it cannot set
+--     disable a trigger; no temporary tables; and it is not a superuser, so it cannot set
 --     session_replication_role to skip triggers.
 
+-- Refuse a role whose power does not come from the grants below.
+DO $$
+DECLARE app pg_roles;
+BEGIN
+  SELECT * INTO STRICT app FROM pg_roles WHERE rolname = 'careeros_app';
+  IF app.rolsuper OR app.rolcreatedb OR app.rolcreaterole OR app.rolreplication OR app.rolbypassrls THEN
+    RAISE EXCEPTION 'careeros_app has special attributes: create it with SQL, not in the Neon console';
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_auth_members WHERE member = app.oid) THEN
+    RAISE EXCEPTION 'careeros_app belongs to another role: create it with SQL, not in the Neon console';
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_shdepend WHERE refclassid = 'pg_authid'::regclass
+             AND refobjid = app.oid AND deptype = 'o') THEN
+    RAISE EXCEPTION 'careeros_app owns database objects';
+  END IF;
+END
+$$;
+
 REVOKE ALL ON SCHEMA public FROM PUBLIC;
+DO $$
+BEGIN
+  EXECUTE format('REVOKE CREATE, TEMPORARY ON DATABASE %I FROM PUBLIC, careeros_app', current_database());
+END
+$$;
 GRANT USAGE ON SCHEMA public TO careeros_app;
 DO $$
 BEGIN
@@ -54,7 +79,7 @@ BEGIN
     JOIN pg_class c ON c.oid = t.tgrelid
     WHERE NOT t.tgisinternal
       AND c.relnamespace = 'public'::regnamespace
-      AND (p.proname LIKE 'guard\_%' OR p.proname = 'refuse_audit_truncate')
+      AND (p.proname LIKE 'guard\_%' OR p.proname IN ('refuse_audit_truncate', 'refuse_audit_change'))
   LOOP
     EXECUTE format('REVOKE UPDATE, DELETE ON %s FROM careeros_app', audit_table);
   END LOOP;

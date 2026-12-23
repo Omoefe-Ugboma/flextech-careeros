@@ -4,7 +4,9 @@
 
 Steps: check the configuration is a test one, drop and re-create the
 ``*_e2e`` database, migrate it to head, seed the synthetic dataset, then
-serve the API and the built frontend from one origin with uvicorn.
+serve the API and the built frontend from one origin with uvicorn. The
+server connects as a restricted role (scripts/database_role.py), as
+production should, so a journey that needs more privilege fails here.
 
 Required environment (Playwright's config sets all of it):
 
@@ -31,6 +33,11 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 
 BACKEND = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(BACKEND))
+
+from scripts import database_role  # noqa: E402
+
+APP_ROLE = "careeros_e2e_app"
 
 
 def fail(message: str) -> None:
@@ -62,6 +69,7 @@ def main() -> None:
     admin = create_engine(target.set(database="postgres"), isolation_level="AUTOCOMMIT")
     with admin.connect() as connection:
         connection.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
+        connection.execute(text(f'DROP ROLE IF EXISTS "{APP_ROLE}"'))
         connection.execute(text(f'CREATE DATABASE "{name}"'))
     admin.dispose()
     with create_engine(url).connect() as connection:
@@ -100,6 +108,18 @@ def main() -> None:
     python = sys.executable
     subprocess.run([python, "-m", "alembic", "upgrade", "head"], cwd=BACKEND, env=env, check=True)
     subprocess.run([python, "-m", "scripts.seed_e2e"], cwd=workdir, env=env, check=True)
+
+    app_password = database_role.new_password()
+    owner = create_engine(url)
+    database_role.set_up_role(owner, app_password, role=APP_ROLE)
+    owner.dispose()
+    restricted = target.set(username=APP_ROLE, password=app_password)
+    env["DATABASE_URL"] = restricted.render_as_string(hide_password=False)
+    del env["ALEMBIC_DATABASE_URL"]
+    with create_engine(restricted).connect() as connection:
+        found = database_role.problems(connection)
+    if found:
+        fail("the application role is not restricted: " + "; ".join(found))
     print(f"e2e_server: serving on http://127.0.0.1:{port}", flush=True)
     server = [python, "-m", "uvicorn", "app.serve:app", "--host", "127.0.0.1", "--port", port, "--log-level", "warning"]
     sys.exit(subprocess.call(server, cwd=workdir, env=env))

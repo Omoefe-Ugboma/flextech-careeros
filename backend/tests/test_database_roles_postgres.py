@@ -5,7 +5,8 @@ Setup, as the test server's superuser: two throwaway roles (an owner and
 an application role, random passwords held only in memory), a scratch
 database owned by the owner, and the pgvector extension (on Neon it is
 available to the owner; here only a superuser may create it). Then, as
-the owner: every migration to head, and the role script. Then, as the
+the owner: every migration to head, and the role script. The owner may
+create roles but is no superuser, like neondb_owner on Neon. Then, as the
 application role: what it may and may not do.
 
 Teardown drops the database and both roles. Never touches the shared
@@ -25,6 +26,8 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import NullPool
 
+from app.core.config import settings
+from scripts import database_role, release_migrate
 from test_processing_postgres import TEST_DATABASE_URL, run_alembic
 
 pytestmark = [
@@ -36,6 +39,7 @@ ROLE_SCRIPT = Path(__file__).resolve().parents[2] / "deploy" / "neon-app-role.sq
 SCRATCH_DB = "careeros_roles_scratch_test"
 OWNER = "careeros_roles_test_owner"
 APP = "careeros_roles_test_app"
+CREATED = "careeros_roles_test_new"
 AUDIT_TABLES = ("audit_events", "candidate_access_audit_events", "job_application_approvals", "job_application_events")
 INSUFFICIENT_PRIVILEGE = "42501"
 
@@ -50,7 +54,7 @@ def roles():
     with admin.connect() as conn:
         if not conn.execute(text("SELECT rolsuper FROM pg_roles WHERE rolname = current_user")).scalar():
             pytest.skip("the TEST_DATABASE_URL role is not a superuser; it cannot create throwaway roles")
-        for role in (OWNER, APP):
+        for role in (OWNER, APP, CREATED):
             if conn.execute(text("SELECT 1 FROM pg_roles WHERE rolname = :r"), {"r": role}).scalar():
                 pytest.fail(f"role {role} already exists: a previous run did not clean up; drop it by hand")
     owner_password, app_password = secrets.token_urlsafe(24), secrets.token_urlsafe(24)
@@ -58,7 +62,7 @@ def roles():
     def teardown():
         with admin.connect() as conn:
             conn.execute(text(f"DROP DATABASE IF EXISTS {SCRATCH_DB} WITH (FORCE)"))
-            for role in (APP, OWNER):
+            for role in (CREATED, APP, OWNER):
                 conn.execute(text(f"DROP ROLE IF EXISTS {role}"))
         admin.dispose()
 
@@ -74,6 +78,7 @@ def roles():
                         sql.Identifier(role), sql.Literal(password)
                     )
                 )
+            conn.execute(text(f"ALTER ROLE {OWNER} CREATEROLE"))
             conn.execute(text(f"CREATE DATABASE {SCRATCH_DB} OWNER {OWNER}"))
         scratch_admin = create_engine(
             make_url(TEST_DATABASE_URL).set(database=SCRATCH_DB), poolclass=NullPool, isolation_level="AUTOCOMMIT"
@@ -89,7 +94,7 @@ def roles():
         with owner_engine.begin() as conn:
             conn.connection.driver_connection.execute(script)
         app_engine = create_engine(url_for(APP, app_password, SCRATCH_DB), poolclass=NullPool)
-        yield {"owner": owner_engine, "app": app_engine}
+        yield {"owner": owner_engine, "app": app_engine, "admin": admin}
         app_engine.dispose()
         owner_engine.dispose()
     finally:
@@ -200,6 +205,8 @@ def test_application_role_cannot_skip_triggers(roles):
     "statement",
     [
         "CREATE TABLE public.not_allowed (id int)",
+        "CREATE TEMPORARY TABLE not_allowed (id int)",
+        "CREATE SCHEMA not_allowed",
         "CREATE FUNCTION public.not_allowed() RETURNS int LANGUAGE sql AS 'SELECT 1'",
         "UPDATE alembic_version SET version_num = version_num",
         "DELETE FROM alembic_version",
@@ -289,3 +296,164 @@ def test_the_script_holds_no_credential_and_creates_no_role():
     assert "PASSWORD" not in code
     assert "CREATE ROLE" not in code and "ALTER ROLE" not in code
     assert "SUPERUSER" not in code
+
+
+# --- scripts/database_role.py: effective privileges ------------------------------------
+
+
+def role_problems(engine):
+    with engine.connect() as conn:
+        return database_role.problems(conn)
+
+
+def apply_script(roles):
+    with roles["owner"].begin() as conn:
+        database_role.apply_privileges(conn, APP)
+
+
+def test_the_check_accepts_the_restricted_role(roles):
+    assert role_problems(roles["app"]) == []
+
+
+def test_the_check_rejects_the_owner(roles):
+    found = role_problems(roles["owner"])
+    assert "owns database objects" in found
+    assert "audit_events: must not have UPDATE" in found
+
+
+def test_a_role_with_inherited_write_access_is_found_and_refused(roles):
+    """What Neon gives a role created in its console. The direct grants
+    still look right; the effective privileges are not."""
+    with roles["admin"].connect() as conn:
+        conn.execute(text(f"GRANT pg_write_all_data TO {APP}"))
+    try:
+        test_audit_tables_are_insert_and_select_only(roles)
+        found = role_problems(roles["app"])
+        assert "belongs to the role pg_write_all_data" in found
+        assert {f"{table}: must not have UPDATE" for table in AUDIT_TABLES} <= set(found)
+        with pytest.raises(Exception, match="belongs to another role"):
+            apply_script(roles)
+    finally:
+        with roles["admin"].connect() as conn:
+            conn.execute(text(f"REVOKE pg_write_all_data FROM {APP}"))
+    assert role_problems(roles["app"]) == []
+
+
+@pytest.mark.parametrize("attribute", ["CREATEROLE", "CREATEDB", "BYPASSRLS", "SUPERUSER", "REPLICATION"])
+def test_a_role_with_special_attributes_is_found_and_refused(roles, attribute):
+    with roles["admin"].connect() as conn:
+        conn.execute(text(f"ALTER ROLE {APP} {attribute}"))
+    try:
+        assert any(p.startswith("has the attribute") for p in role_problems(roles["app"]))
+        with pytest.raises(Exception, match="special attributes"):
+            apply_script(roles)
+    finally:
+        with roles["admin"].connect() as conn:
+            conn.execute(text(f"ALTER ROLE {APP} NO{attribute}"))
+
+
+def test_the_check_finds_missing_privileges_and_switched_off_guards(roles):
+    with roles["owner"].begin() as conn:
+        conn.execute(text(f"REVOKE DELETE ON saved_jobs FROM {APP}"))
+        conn.execute(text(f"GRANT UPDATE (id) ON audit_events TO {APP}"))
+        conn.execute(text("ALTER TABLE job_application_events DISABLE TRIGGER guard_job_application_events"))
+    try:
+        assert set(role_problems(roles["app"])) == {
+            "saved_jobs: needs DELETE",
+            "audit_events: must not have UPDATE",
+            "job_application_events: a trigger is switched off",
+        }
+    finally:
+        with roles["owner"].begin() as conn:
+            conn.execute(text("ALTER TABLE job_application_events ENABLE TRIGGER guard_job_application_events"))
+        apply_script(roles)
+    assert role_problems(roles["app"]) == []
+
+
+# --- The release step protects audit tables added later -------------------------------
+
+
+def test_the_release_step_restricts_a_new_audit_table(roles, monkeypatch, capsys):
+    url = roles["owner"].url.render_as_string(hide_password=False)
+    with roles["owner"].begin() as conn:
+        conn.execute(text("CREATE TABLE later_audit (id int)"))
+        conn.execute(
+            text(
+                "CREATE TRIGGER guard_later BEFORE UPDATE OR DELETE ON later_audit "
+                "FOR EACH ROW EXECUTE FUNCTION refuse_audit_change()"
+            )
+        )
+    try:
+        assert "later_audit: must not have DELETE" in role_problems(roles["app"])
+        assert release_migrate.restrict_application_role(url) is True
+        assert "not in use" in capsys.readouterr().out
+        monkeypatch.setattr(database_role, "ROLE", APP)
+        assert release_migrate.restrict_application_role(url) is True
+        assert "privileges applied" in capsys.readouterr().out
+        denied(roles["app"], "DELETE FROM later_audit")
+        assert role_problems(roles["app"]) == []
+    finally:
+        with roles["owner"].begin() as conn:
+            conn.execute(text("DROP TABLE later_audit"))
+
+
+def test_the_release_stops_when_privileges_cannot_be_applied(roles, monkeypatch, capsys):
+    monkeypatch.setattr(database_role, "ROLE", APP)
+    monkeypatch.setattr(database_role, "ROLE_SCRIPT", ROLE_SCRIPT.with_name("missing.sql"))
+    url = roles["owner"].url.render_as_string(hide_password=False)
+    assert release_migrate.restrict_application_role(url) is False
+    output = capsys.readouterr().out
+    assert "could not be applied" in output and roles["owner"].url.password not in output
+
+
+# --- Creating the role --------------------------------------------------------------------
+
+
+def test_create_makes_a_restricted_role_and_keeps_the_password_off_screen(roles, monkeypatch, capsys):
+    owner_url = roles["owner"].url.render_as_string(hide_password=False)
+    monkeypatch.setattr(database_role, "ROLE", CREATED)
+    monkeypatch.setattr(settings, "ALEMBIC_DATABASE_URL", owner_url)
+    monkeypatch.setattr(settings, "DATABASE_URL", owner_url)
+
+    def create(*options):
+        code = database_role.main(["create", *options])
+        captured = capsys.readouterr()
+        return code, captured.out.strip(), captured.err
+
+    monkeypatch.setattr("sys.stdout.isatty", lambda: True, raising=False)
+    code, out, err = create()
+    assert (code, out) == (1, "") and "keeps it off screen" in err
+    monkeypatch.setattr("sys.stdout.isatty", lambda: False, raising=False)
+
+    code, out, err = create("--new-password")
+    assert (code, out) == (1, "") and "does not exist" in err
+
+    code, out, err = create()
+    assert code == 0, err
+    assert out.startswith("DATABASE_URL=postgresql+psycopg://") and "\n" not in out
+    first = make_url(out.removeprefix("DATABASE_URL="))
+    assert first.username == CREATED and first.password not in err
+    engine = create_engine(first, poolclass=NullPool)
+    assert role_problems(engine) == []
+
+    code, out, err = create()
+    assert (code, out) == (1, "") and "already exists" in err
+
+    code, out, err = create("--new-password")
+    assert code == 0, err
+    second = make_url(out.removeprefix("DATABASE_URL="))
+    assert second.password != first.password
+    assert role_problems(create_engine(second, poolclass=NullPool)) == []
+    with pytest.raises(DBAPIError):
+        engine.connect()
+
+
+def test_check_reports_by_exit_code_without_connection_details(roles, monkeypatch, capsys):
+    for engine, expected in ((roles["app"], 0), (roles["owner"], 1)):
+        monkeypatch.setattr(settings, "DATABASE_URL", engine.url.render_as_string(hide_password=False))
+        assert database_role.main(["check"]) == expected
+        captured = capsys.readouterr()
+        assert engine.url.password not in captured.out + captured.err
+    monkeypatch.setattr(settings, "DATABASE_URL", roles["app"].url.set(password="wrong").render_as_string(False))
+    assert database_role.main(["check"]) == 1
+    assert "failed: OperationalError" in capsys.readouterr().err

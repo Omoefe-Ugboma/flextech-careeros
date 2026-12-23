@@ -22,6 +22,12 @@ if [ "$(id -u)" = "0" ]; then
     export HOME
 fi
 
+# The web application never needs the database owner's connection (only the
+# release step and the operator scripts do), so it does not get it.
+if [ "$1" = "uvicorn" ]; then
+    unset ALEMBIC_DATABASE_URL
+fi
+
 # Demo deployments only: create the synthetic demo data if missing. The
 # seed is idempotent and needs DEMO_PASSWORD; a failure never blocks start.
 if [ "${DEMO_SEED:-false}" = "true" ] && [ "$1" = "uvicorn" ]; then

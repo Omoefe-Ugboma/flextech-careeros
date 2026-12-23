@@ -10,6 +10,8 @@ exit aborts the release and the running version stays in place.
   exactly the head revision this image would migrate to. Setting that
   secret is the project owner's explicit approval, given after the
   backup and checks in docs/deployment/release-runbook.md.
+* After a migration, the restricted application role's privileges are
+  applied again if that role exists, so new audit tables are protected.
 * Anything else (no approval, approval for another revision, a database
   ahead of this image, more than one head): exit 1, nothing changed.
 
@@ -31,6 +33,7 @@ from sqlalchemy import create_engine, make_url
 from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
+from scripts import database_role
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 APPROVAL_VARIABLE = "MIGRATION_APPROVED_REVISION"
@@ -87,6 +90,20 @@ def decide(current: str | None, head: str, approved: str | None, known: set[str]
     return "migrate"
 
 
+def restrict_application_role(url: str) -> bool:
+    engine = create_engine(url, poolclass=NullPool, hide_parameters=True)
+    try:
+        used = database_role.reapply_after_migration(engine, database_role.ROLE)
+    except Exception as error:
+        # The migration is committed; the running version keeps serving.
+        print(f"application role privileges could not be applied: {type(error).__name__}")
+        return False
+    finally:
+        engine.dispose()
+    print("application role privileges applied" if used else "application role not in use: privileges unchanged")
+    return True
+
+
 def main() -> int:
     config = alembic_config()
     try:
@@ -110,6 +127,8 @@ def main() -> int:
         print(f"migration finished at {after}, expected {head}")
         return 1
     print(f"database now at {head}")
+    if not restrict_application_role(url):
+        return 1
     return 0
 
 
