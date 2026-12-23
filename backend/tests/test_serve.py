@@ -26,6 +26,7 @@ CHECKS = textwrap.dedent("""
         "/health", "/api/v1/does-not-exist", "/api/v1/jobs", "/openapi.json",
         "/../secret.txt", "/%2e%2e/secret.txt", "/assets/../../secret.txt",
         "/assets/missing-old-bundle.js",
+        "/%00", "/assets/%00", "/" + "a" * 300,
     ]}))
 """)
 
@@ -80,3 +81,10 @@ def test_api_only_when_no_frontend_is_configured(tmp_path):
     r = run_checks(tmp_path, None)
     assert r["/"][0] == 200 and "running" in r["/"][2]
     assert r["/jobs"][0] == 404
+
+
+def test_a_name_no_file_can_have_is_not_a_server_error(tmp_path):
+    """Anyone can ask for these, and a server error raises an alert."""
+    r = run_checks(tmp_path, build_dist(tmp_path))
+    assert r["/%00"][0] == r["/assets/%00"][0] == 404
+    assert r["/" + "a" * 300][0] in (200, 404)  # Windows: no such file; Linux: refused as too long

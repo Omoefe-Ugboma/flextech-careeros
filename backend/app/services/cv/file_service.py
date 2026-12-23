@@ -29,6 +29,12 @@ def save_cv_file(file: UploadFile) -> dict:
             detail="No filename provided.",
         )
 
+    if "\x00" in file.filename:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="The file name contains a character that cannot be used.",
+        )
+
     extension = Path(file.filename).suffix.lower()
 
     if extension not in ALLOWED_EXTENSIONS:

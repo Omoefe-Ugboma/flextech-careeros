@@ -53,9 +53,13 @@ if FRONTEND_DIR is not None:
         if path.startswith(API_PREFIXES):
             raise HTTPException(status_code=404, detail="Not found.")
         if path:
-            candidate = (FRONTEND_DIR / path).resolve()
-            # Only files inside the build directory; never traverse out.
-            if candidate.is_relative_to(FRONTEND_DIR) and candidate.is_file():
+            try:
+                candidate = (FRONTEND_DIR / path).resolve()
+                # Only files inside the build directory; never traverse out.
+                found = candidate.is_relative_to(FRONTEND_DIR) and candidate.is_file()
+            except (OSError, ValueError):  # a name no file can have: too long, or with a NUL
+                raise HTTPException(status_code=404, detail="Not found.")
+            if found:
                 cache = "public, max-age=31536000, immutable" if candidate.parent.name == "assets" else "no-cache"
                 return FileResponse(candidate, headers={"Cache-Control": cache})
             # A missing build file (an old bundle after a deploy) is a 404,

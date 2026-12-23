@@ -9,12 +9,14 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.core.body_limit import BodyLimitMiddleware
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.errors import register_exception_handlers
 from app.core.logging_config import configure_logging
 from app.core.request_context import REQUEST_ID_HEADER, RequestContextMiddleware
 from app.core.security_headers import SecurityHeadersMiddleware
+from app.core.unusable_text import refuse_unusable_text
 
 # Configure logging before anything else logs.
 configure_logging(settings.LOG_LEVEL, settings.LOG_FORMAT)
@@ -91,8 +93,9 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="FlexTech CareerOS",
     description="AI-powered job application and career intelligence platform",
-    version="0.1.0",
+    version="1.0.0",
     lifespan=lifespan,
+    dependencies=[Depends(refuse_unusable_text)],
     # The interactive docs and schema are for development only: a public
     # deployment does not publish its API map (or load the docs' CDN).
     docs_url=None if settings.APP_ENV == "production" else "/docs",
@@ -112,6 +115,7 @@ register_exception_handlers(app)
 # That way even its last-resort 500 response passes back through the
 # CORS middleware and the browser can read it, instead of reporting
 # a misleading CORS failure.
+app.add_middleware(BodyLimitMiddleware)  # innermost: its answers are logged like any other
 app.add_middleware(RequestContextMiddleware)
 
 # Allowed origins come from the CORS_ORIGINS setting.
@@ -156,7 +160,7 @@ app.include_router(assistant_router)
 def root():
     return {
         "message": "FlexTech CareerOS is running",
-        "version": "0.1.0",
+        "version": "1.0.0",
     }
 
 

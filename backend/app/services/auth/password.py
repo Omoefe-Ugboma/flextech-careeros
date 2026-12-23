@@ -88,6 +88,14 @@ def password_slot() -> Iterator[None]:
     try:
         yield
     finally:
+        release_password_slot()
+
+
+def release_password_slot() -> None:
+    """End this thread's turn early. An endpoint that emails calls it
+    once the hashing is done: with a slow email provider, everyone's
+    sign-in would otherwise wait for that email."""
+    if getattr(_this_thread, "holding", False):
         _this_thread.holding = False
         turns.give_back()
 

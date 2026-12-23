@@ -1,6 +1,6 @@
 from app.schemas.auth import CompanyRegister
 
-from app.services.auth.password import holds_password_slot
+from app.services.auth.password import holds_password_slot, release_password_slot
 from app.services.auth.company_registration import (
     register_company as register_company_service,
     OrganizationEmailAlreadyRegisteredError,
@@ -181,6 +181,13 @@ def _email_status_for_duplicate(notice, logger_operation: str) -> bool:
         return False
 
 
+def _before_sending(db: Session) -> None:
+    """The email provider may take many seconds: wait for it without the
+    password turn or a database connection, which others need."""
+    db.commit()
+    release_password_slot()
+
+
 def _throttle_registration(request: Request, db: Session) -> str | None:
     """Count this public registration attempt, or refuse it (429).
     Returns the visitor's address, if known."""
@@ -222,14 +229,17 @@ def register(
         )
     except EmailAlreadyRegisteredError as duplicate:
         logger.info("Registration with an existing account's address: nothing created")
+        _before_sending(db)
         sent = _email_status_for_duplicate(duplicate.notice, "duplicate_registration_notice")
         return RegistrationAccepted(message=REGISTRATION_ACCEPTED, verification_email_sent=sent)
 
+    user_id, recipient, name = user.id, user.email, display_name(user)
+    _before_sending(db)
     sent = False
     try:
         send_verification_email(
-            recipient=user.email,
-            recipient_name=display_name(user),
+            recipient=recipient,
+            recipient_name=name,
             verification_token=verification_token,
         )
         sent = True
@@ -238,7 +248,7 @@ def register(
             logger,
             "candidate_verification",
             exc,
-            user_id=user.id,
+            user_id=user_id,
         )
 
     return RegistrationAccepted(message=REGISTRATION_ACCEPTED, verification_email_sent=sent)
@@ -271,14 +281,17 @@ def register_company_endpoint(
         )
     except (EmailAlreadyRegisteredError, OrganizationEmailAlreadyRegisteredError) as duplicate:
         logger.info("Organisation registration with an existing address: nothing created")
+        _before_sending(db)
         sent = _email_status_for_duplicate(duplicate.notice, "duplicate_registration_notice")
         return RegistrationAccepted(message=REGISTRATION_ACCEPTED, verification_email_sent=sent)
 
+    user_id, recipient, name = user.id, user.email, display_name(user)
+    _before_sending(db)
     sent = False
     try:
         send_verification_email(
-            recipient=user.email,
-            recipient_name=display_name(user),
+            recipient=recipient,
+            recipient_name=name,
             verification_token=verification_token,
         )
         sent = True
@@ -287,7 +300,7 @@ def register_company_endpoint(
             logger,
             "company_admin_verification",
             exc,
-            user_id=user.id,
+            user_id=user_id,
         )
 
     return RegistrationAccepted(message=REGISTRATION_ACCEPTED, verification_email_sent=sent)

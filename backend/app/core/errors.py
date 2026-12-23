@@ -22,6 +22,8 @@ Handlers registered here cover:
 * ``RequestValidationError``: field errors without the submitted input.
 * ``AppError``: application errors that carry their own status/code.
 * ``ConfigurationError``: a feature that is not configured (503).
+* A value no database column can hold (an enormous number, or a NUL
+  character in an address): 422, not a server error.
 * A statement stopped by the time limit, or no free database connection:
   503 ``server_busy``.
 
@@ -35,7 +37,7 @@ from http import HTTPStatus
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import DataError, OperationalError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -257,7 +259,23 @@ async def database_busy_handler(request: Request, exc: Exception) -> Response:
     return _error_response(request, busy.status_code, busy.code, busy.message, headers=busy.headers)
 
 
+# Out of range, or a NUL (psycopg refuses it itself, without a SQLSTATE).
+# JSON bodies are checked earlier: core/unusable_text.py.
+_UNUSABLE_VALUE = {None, "22003", "22021"}
+
+
+async def unusable_value_handler(request: Request, exc: DataError) -> Response:
+    """The transaction was rolled back and nothing was stored. Any other
+    data error is a fault of ours and stays a 500."""
+    state = getattr(exc.orig, "sqlstate", None)
+    if state not in _UNUSABLE_VALUE:
+        raise exc
+    logger.warning("Value refused by the database", extra={"sqlstate": state})
+    return _error_response(request, 422, "validation_error", "The request contains a value that cannot be used.")
+
+
 def register_exception_handlers(app: FastAPI) -> None:
+    app.add_exception_handler(DataError, unusable_value_handler)
     app.add_exception_handler(OperationalError, database_busy_handler)
     app.add_exception_handler(PoolTimeoutError, database_busy_handler)
     app.add_exception_handler(StarletteHTTPException, http_exception_handler)
