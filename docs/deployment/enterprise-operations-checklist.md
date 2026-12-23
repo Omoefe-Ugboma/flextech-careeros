@@ -153,9 +153,7 @@ The single head was checked with `alembic heads` (it shows `b9e4a6d2f0c5`).
 
 ### 9.3 Least-privilege role (S-1), after decision 12
 
-1. After the migrations, run `deploy/neon-app-role.sql` as the owner role (it ends with a check query; every guarded table must show no UPDATE or DELETE for the app role).
-2. Create the app role's password in the Neon console, then set `DATABASE_URL` to the app role and keep `ALEMBIC_DATABASE_URL` on the owner (runbook "Entering secret values safely").
-3. **Re-run the script after every future migration** that creates a table, so the new table gets its grants.
+Follow [database security](../security/database-security.md). Do not create the role in the Neon console: it would not be restricted.
 
 See [deployment-database-roles.md](../deployment-database-roles.md).
 

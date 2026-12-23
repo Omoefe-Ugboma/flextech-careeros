@@ -39,10 +39,7 @@ Append-only guard triggers refuse direct `UPDATE`, `DELETE` and `TRUNCATE` on th
 
 ## Applying it (owner's decision; not done)
 
-1. Create `careeros_app` (Neon console: Roles → New role). The password is shown once and goes straight into the Fly secret; it is never committed.
-2. Connected as `neondb_owner`, run `deploy/neon-app-role.sql`. Its final query must show `INSERT, SELECT` for the four audit tables and `SELECT` for `alembic_version`.
-3. Set `DATABASE_URL` to the `careeros_app` pooled URL; keep `ALEMBIC_DATABASE_URL` as the owner's direct URL.
-4. **Re-run the script after every release that runs a migration.** Default privileges make new tables usable at once; re-running restricts any new audit table (the test checks that every guarded table is covered).
+Follow [security/database-security.md](security/database-security.md). **Do not create the role in the Neon console:** such a role can write to every table whatever this script does. The release step applies the script again after each approved migration.
 
 **Not for the shared test database.** The script sets default privileges tied to schema `public`, and `backend/tests/pg_cleanup.py` refuses to run while any exist (AC-39). The roles test therefore uses its own throwaway database and roles, and drops them afterwards.
 

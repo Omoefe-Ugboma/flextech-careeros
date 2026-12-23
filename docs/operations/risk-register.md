@@ -4,7 +4,7 @@ After v21, 2026-12-23. This is the current list; older reports keep their own as
 
 | ID | Risk | Level now | What limits it today | Next step | Before real data |
 |---|---|---|---|---|---|
-| S-1 | The application uses the database owner role, so a fault in it could change or erase audit history | High | No known way to run SQL; append-only triggers | Apply the restricted role | **Yes** |
+| S-1 | The application uses the database owner role, so a fault in it could change or erase audit history | High | No known way to run SQL; append-only triggers | Restricted role ready and tested ([Phase 5](../phase-5/01-database-security-plan.md)); needs approval to apply | **Yes** |
 | S-2 | Per-address limits do not work: `CLIENT_IP_HEADER` is not set | High | Per-account lock; 300 registrations an hour in total | Check Fly's header, then set it | **Yes** |
 | P-2 | Nobody is told when production fails | High | Logs, Fly health check | Outside monitor and alert channel | **Yes** |
 | B-1 | Every copy of the backups is on one computer | High | Neon's 6-hour window; a Neon branch from before v20 | Copy the encrypted backup elsewhere | **Yes** |

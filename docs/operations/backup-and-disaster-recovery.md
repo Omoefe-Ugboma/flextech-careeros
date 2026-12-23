@@ -71,7 +71,7 @@ None are agreed, and none are promised here. Suggested starting point for the ow
 2. In Neon, create a **new branch** from that time. Do not overwrite the original.
 3. Verify it (below).
 4. With the owner's approval, set `DATABASE_URL` and `ALEMBIC_DATABASE_URL` to the new branch, using the hidden-input commands in the release runbook.
-5. Run `deploy/neon-app-role.sql` again if the restricted role is in use.
+5. If the restricted role is in use, run `python -m scripts.database_role apply` against the new database, then `check`.
 6. Start the app, check `/health/ready`, run the smoke check.
 7. **Repeat erasures.** An account purged after the restore time is back. Compare `user.deletion_completed` audit events in the old database, and purge those accounts again. (The purge is currently locked, so there are none.)
 8. Undelivered organisation notices in the restored copy may be sent again if they are less than 72 hours old.

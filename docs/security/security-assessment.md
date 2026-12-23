@@ -30,7 +30,7 @@ Branch `rebuild-v2`, updated 2026-12-23 for v21. An internal review by the devel
 
 | ID | Severity | Finding | Resolution | Status |
 |---|---|---|---|---|
-| S-1 | High | The application connects to production as the owner of the tables, which can bypass the audit guards. Confirmed in production 2026-12-23 | Script and tests ready: [database-security.md](database-security.md) | PENDING OWNER APPROVAL |
+| S-1 | High | The application connects to production as the owner of the tables, which can bypass the audit guards. Confirmed in production 2026-12-23 | Role, checks and tests ready, including v21 running with it: [database-security.md](database-security.md) | COMPLETE LOCALLY; PENDING OWNER APPROVAL to apply |
 | S-2 | High | Per-address limits are off unless `CLIENT_IP_HEADER` is set. Confirmed not set in production 2026-12-23 | Header values validated in code. Fly's behaviour must be checked before it is set | PENDING EXTERNAL VERIFICATION |
 | S-3 | Medium | Registration had no rate limit | Per-address and global limits | COMPLETE LOCALLY |
 | S-4 | Low | Access tokens from before the release carry no session id | Expires 15 minutes after the release | COMPLETE LOCALLY |

@@ -56,3 +56,21 @@ Purpose: close S-1. Cost: none. Risk: a missing privilege would break a feature,
 2. Create the role with `database_role create`, which stages the new secret without restarting anything.
 3. Apply the staged secret, then run the smoke check and `database_role check`.
 4. Release the new image, so that the owner's connection leaves the application's environment.
+
+## Result, 2026-12-23: COMPLETE LOCALLY
+
+Everything in the design is built. Production is unchanged.
+
+| Check | Result |
+|---|---|
+| Role tests on PostgreSQL 16 and 18, with an owner that is not a superuser | 65 passed on each |
+| Role with inherited write access, as Neon's console gives | The direct grants still look right; the new check finds it and the script refuses it |
+| New audit table added later | Restricted by the release step; if that fails, the release stops |
+| Exact v21 image with the restricted role | Smoke check 21 of 21; seeding, CV upload and deletion, registration and password reset work; no permission errors |
+| New image with the restricted role | The same |
+| Owner's connection in the web process | v21: present. New image: absent. Operator sessions still have it |
+| Role-creation script, with stand-ins for Fly | Role created, checked and staged; neither password shown |
+| Browser journeys as the restricted role | 35 of 35 |
+| PostgreSQL suite | 266 passed |
+
+**Not tested:** Neon itself. Creating the role through Neon and connecting with it through Neon's connection pooler are first proven in production step 2, which checks the role before putting it in use and restarts nothing.
