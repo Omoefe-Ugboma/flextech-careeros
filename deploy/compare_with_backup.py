@@ -10,13 +10,16 @@ extensions. Columns (order, type, NOT NULL, default) are not in the manifest,
 so their fingerprint is printed, and compared when --columns gives the one
 read from the restored backup.
 
---require-quiet N proves that nothing writes: PostgreSQL gives every
-transaction that writes a number, and reading never takes one. The number
-after the last finished one is read, N seconds pass, the comparison runs,
-and it is read again. It must not have moved. An unfinished writer does not
-move it, so before and after, no session on the server may hold a number
-(backend_xid), no transaction may be prepared, and no other session may have any transaction open in this database: one that has
-only read so far could still write.
+--require-quiet N proves that nothing writes to this database. PostgreSQL
+counts every row inserted, updated or deleted per database, system tables
+(so CREATE, ALTER, TRUNCATE) and rolled-back work included. The counts are
+read, N seconds pass, the comparison runs, and they are read again: they
+must not have moved. They are published when a transaction ends, at most 10
+seconds late, so the last reading waits 11. Unfinished transactions are not
+in them yet, so at every reading no other session may have a transaction
+open here, not even one that has only read, and none may be prepared.
+The server's own transaction number is printed but not judged: Neon's health
+monitor writes to its separate database "postgres" every 45 seconds.
 
 It reads in READ ONLY transactions and prints names and counts, never data
 or the connection string. Exit: 0 exact match, 1 differences, 2 error.
@@ -59,15 +62,20 @@ def columns(engine) -> tuple[int, str]:
     return len(rows), hashlib.sha256(json.dumps(rows).encode()).hexdigest()
 
 
+SETTLE = 11  # seconds; PGSTAT_IDLE_INTERVAL is 10
+
 ACTIVITY = """
-    SELECT pg_snapshot_xmax(s)::text::bigint AS next_transaction,
-           (SELECT count(*) FROM pg_stat_activity WHERE pid <> pg_backend_pid() AND backend_xid IS NOT NULL)
-             + (SELECT count(*) FROM pg_prepared_xacts) AS open_writers,
+    SELECT d.tup_inserted, d.tup_updated, d.tup_deleted, d.stats_reset,
+           pg_postmaster_start_time() AS server_started,
+           (SELECT count(*) FROM pg_stat_activity
+            WHERE datname = current_database() AND pid <> pg_backend_pid() AND backend_xid IS NOT NULL) AS open_writers,
            (SELECT count(*) FROM pg_stat_activity
             WHERE datname = current_database() AND pid <> pg_backend_pid()
               AND backend_type = 'client backend' AND xact_start IS NOT NULL) AS open_transactions,
-           pg_has_role(current_user, 'pg_read_all_stats', 'USAGE') AS sees_all_sessions
-    FROM pg_current_snapshot() s"""
+           (SELECT count(*) FROM pg_prepared_xacts WHERE database = current_database()) AS prepared,
+           pg_has_role(current_user, 'pg_read_all_stats', 'USAGE') AND current_setting('track_counts')::bool AS can_see,
+           pg_snapshot_xmax(pg_current_snapshot())::text::bigint AS next_transaction
+    FROM pg_stat_database d WHERE d.datname = current_database()"""
 
 
 def activity(engine):
@@ -78,17 +86,25 @@ def activity(engine):
     return row
 
 
-def writes(before, after) -> list[str]:
+def writes(before, compared, settled) -> list[str]:
     found = []
-    if not (before.sees_all_sessions and after.sees_all_sessions):
-        found.append("writes: this role cannot see other sessions, so nothing is proven")
-    if after.next_transaction != before.next_transaction:
-        found.append(f"writes: {after.next_transaction - before.next_transaction} new writing transaction(s)")
-    for when, seen in (("before", before), ("after", after)):
-        if seen.open_writers:
-            found.append(f"writes: {seen.open_writers} writing transaction(s) open {when} the comparison")
-        if seen.open_transactions:
-            found.append(f"writes: {seen.open_transactions} other session(s) in a transaction {when} the comparison")
+    readings = {"before": before, "right after": compared, "11 seconds after": settled}
+    if not all(seen.can_see for seen in readings.values()):
+        found.append("writes: this role cannot see all activity, so nothing is proven")
+    if len({(seen.server_started, seen.stats_reset) for seen in readings.values()}) > 1:
+        found.append("writes: the server or its counts restarted, so nothing is proven")
+    for column, name in (("tup_inserted", "inserted"), ("tup_updated", "updated"), ("tup_deleted", "deleted")):
+        moved = getattr(settled, column) - getattr(before, column)
+        if moved:
+            found.append(f"writes: {moved} row(s) {name}")
+    for when, seen in readings.items():
+        for column, name in (
+            ("open_writers", "open transaction(s) that wrote"),
+            ("open_transactions", "other session(s) in a transaction"),
+            ("prepared", "prepared transaction(s)"),
+        ):
+            if getattr(seen, column):
+                found.append(f"writes: {getattr(seen, column)} {name}, {when} the comparison")
     return found
 
 
@@ -128,7 +144,10 @@ def main() -> int:
         time.sleep(args.require_quiet or 0)
         actual = vr.collect(engine)
         count, fingerprint = columns(engine)
-        after = activity(engine)
+        compared = activity(engine)
+        if args.require_quiet is not None:
+            time.sleep(SETTLE)
+        settled = activity(engine)
         engine.dispose()
     except vr.UsageError as exc:
         print(exc)
@@ -146,13 +165,12 @@ def main() -> int:
     print(f"{kinds}, {len(actual['sequences'])} sequences, {len(actual['extensions'])} extensions, {count} columns")
     print(f"columns fingerprint: {fingerprint}" + ("" if args.columns else " (not compared)"))
     if args.require_quiet is not None:
-        active = writes(before, after)
+        active = writes(before, compared, settled)
         found += active
         if not active:
-            print(
-                f"no write in {args.require_quiet} seconds and during the comparison, no open transaction"
-                f" (next transaction: {after.next_transaction})"
-            )
+            print(f"no row written in {args.require_quiet} seconds, the comparison and {SETTLE} seconds after it;")
+            elsewhere = settled.next_transaction - before.next_transaction
+            print(f"no open transaction ({elsewhere} write(s) in other databases of the server)")
     for name in found[:40]:
         print(f"  DIFFERENT {name}")
     print("EXACT MATCH" if not found else f"NOT A MATCH: {len(found)} difference(s)")
