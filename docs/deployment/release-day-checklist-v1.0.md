@@ -1,6 +1,6 @@
 # Prerequisites and release-day checklist: CareerOS v1.0
 
-**Status, 2026-12-24: the owner's target is to release today. Deployment is not approved yet.** Production stays on v21. Commands for the release itself are in the [release package](release-package-v1.0.md).
+**Status, 2026-12-24: everything needed before the deployment is confirmed, except the owner's approval. Not deployed.** Production stays on v21. Commands for the release itself are in the [release package](release-package-v1.0.md).
 
 "Confirmed" means that it was seen in the provider's own page, command or file on the date given. What someone remembers does not count.
 
@@ -17,8 +17,8 @@
 | 6 | Neon branch `before-c6e2f8a4d1b9` | **Confirmed** | Seen in Neon's console, never expires. At 10:30 UTC no production row had been added or updated since it was made |
 | 7 | Neon's allowance is enough for the outside monitor | **Moved to after the release** by the owner, 2026-12-24 | Needed for step F only: section 3 |
 | 8 | New encrypted backup | **Confirmed** | `prod-20261224T130440Z`, read 2026-12-24 13:10 UTC, `BACKUP VERIFIED`, SHA-256 `c1a8a93684299b17ef58eeb17996c39283d0570efcfd5757a77cf69fb7732ccb`. Exact match with production at 14:34 and 14:37 UTC: 34 tables, 329 rows, all contents, 146 indexes, 113 constraints, 8 triggers, 5 functions, 32 sequences. Compared once more just before deployment: section 4 |
-| 9 | Second copy, away from this computer | **Pending** | The three files are in the owner's OneDrive, seen on its website. Downloaded again from there: all three files identical to the originals, same SHA-256. **Still open: decryption** with `check-backup-copy.sh`, which needs the owner's passphrase |
-| 10 | CV snapshot | **Pending** | A new one on release day: section 4 |
+| 9 | Second copy, away from this computer | **Confirmed** | `SECOND COPY VERIFIED`, 2026-12-24 14:39 UTC. Downloaded from the owner's OneDrive website; all three files identical to the originals; decrypted with the owner's passphrase and restored in memory: `EXACT MATCH`. Columns fingerprint `28359bd2ea033cd14d490894915ee18c47337176106b6aaf438f389ca819ed79`, the same as production's |
+| 10 | CV snapshot | **Confirmed** | `vs_xygXqj3w7a8gCaaBjQDRM`, `created` 2026-12-24 14:39:46 UTC, kept 5 days. Good for a deployment that starts before 15:39 UTC; after that, a new one |
 | 11 | Written deployment approval | **Pending** | |
 | 12 | Release candidate checked again | **Confirmed** | 2026-12-24, twice: [results](release-package-v1.0.md#7-test-results). At 10:30 UTC: same digest, 18 of 18 rehearsal checks, production healthy on v21 at `b9e4a6d2f0c5`, demo mode |
 
@@ -122,7 +122,7 @@ The CV snapshot must be less than an hour old at deployment. **The database back
 - [ ] **7. Final comparison with writes blocked.** It is the first part of the deployment and **needs the same approval, because it takes the site offline**. First stage the migration approval and push the image (section 5, A and B). Then:
 
   ```powershell
-  & "C:\Program Files\Git\bin\bash.exe" deploy/compare-production.sh "C:\Users\HP\Desktop\Interview\REA\careeros-backups\prod-20261224T130440Z.manifest.json" <columns fingerprint> --block-writes
+  & "C:\Program Files\Git\bin\bash.exe" deploy/compare-production.sh "C:\Users\HP\Desktop\Interview\REA\careeros-backups\prod-20261224T130440Z.manifest.json" 28359bd2ea033cd14d490894915ee18c47337176106b6aaf438f389ca819ed79 --block-writes
   ```
 
   It turns off traffic to the only machine, stops the application, and compares. It must end with `PRODUCTION MATCHES THE BACKUP`; the site then stays offline and the deployment follows at once. On any difference it puts v21 back online by itself: stop, and make a new verified backup.
