@@ -1,6 +1,6 @@
 # Database security and role provisioning guide
 
-**Status, 2026-12-23: ready and tested locally; PENDING OWNER APPROVAL for production.** No production role, password or privilege has been created or changed. Design and evidence: [Phase 5 plan](../phase-5/01-database-security-plan.md).
+**Status, 2026-12-24: in production since v1.0.** The application connects as `careeros_app`; the check says `restricted as designed`. Design and evidence: [Phase 5 plan](../phase-5/01-database-security-plan.md).
 
 **Never create the role in the Neon console, CLI or API.** Neon adds those roles to `neon_superuser`, which can write to every table, including the audit tables, and that membership cannot be revoked with SQL ([Neon documentation](https://neon.com/docs/manage/roles), read 2026-12-23). Earlier versions of this guide were wrong on this point. The role script now refuses such a role.
 

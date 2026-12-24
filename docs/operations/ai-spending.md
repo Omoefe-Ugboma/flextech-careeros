@@ -1,6 +1,6 @@
 # AI spending: how to watch it, change it and stop it
 
-The application refuses AI requests that could take its spending past a daily or monthly limit. Reasons and evidence: [Phase 5, workstream 3](../phase-5/03-ai-spending-controls.md). **Not in production yet:** v21 has only per-user limits.
+The application refuses AI requests that could take its spending past a daily or monthly limit. Reasons and evidence: [Phase 5, workstream 3](../phase-5/03-ai-spending-controls.md). In production since 2026-12-24 (v1.0).
 
 | Setting | Default | Meaning |
 |---|---|---|

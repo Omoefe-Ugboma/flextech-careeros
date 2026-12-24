@@ -104,7 +104,7 @@ fly ssh console --app careeros-demo -C "python -m scripts.smoke_check https://fe
 & "C:\Program Files\Git\bin\bash.exe" deploy/check-release.sh
 ```
 
-It must end with `RELEASE CHECKS PASSED`. Also check: `fly image show` gives the digest in section 1; `/health/ready` is 200; `/api/v1/config` says `demo`; the banner is unchanged; an upload without the synthetic-data confirmation is refused; the database is at `c6e2f8a4d1b9` with 36 tables.
+It must end with `RELEASE CHECKS PASSED`. It includes the smoke check, run from this computer: after step D neither can sign in from inside the machine. Also check: `fly image show` gives the digest in section 1; `/health/ready` is 200; `/api/v1/config` says `demo`; the banner is unchanged; an upload without the synthetic-data confirmation is refused; the database is at `c6e2f8a4d1b9` with 36 tables.
 
 **C. Restricted role**
 
@@ -197,8 +197,9 @@ It passes only when the owner sees the message on the phone.
 
 | Setting | Value |
 |---|---|
-| Type and address | HTTP(s), `https://fextechcareeros.com/health/ready` |
-| Interval | **4 hours to start with. The default of 5 minutes would use up Neon's allowance and take the site down** |
+| Type and address | **Keyword**, `https://fextechcareeros.com/health/ready`. Not HTTP(s): on the Free plan that asks with HEAD, which this address answers with 405, so it would report the site as down ([UptimeRobot](https://uptimerobot.com/knowledge-hub/monitoring/what-is-http-monitoring/), read 2026-12-24) |
+| Keyword | `"status":"ready"`; alert when it does **not** exist |
+| Interval | **4 hours to start with. The default of 5 minutes would use up Neon's allowance and take the site down.** UptimeRobot's pages do not say whether 4 hours is offered: if it is not, do not save the monitor, and decide first |
 | Timeout | 30 seconds |
 | Notify | The owner's email, and the phone app if wanted |
 

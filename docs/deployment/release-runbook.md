@@ -4,7 +4,7 @@ This complements [fly-neon-guide.md](fly-neon-guide.md), which has the account s
 
 **Data:** synthetic only until P-0 (`docs/phase-4.1/p0-retention-checklist.md`) is signed off. Every page shows the demo banner (`VITE_DEMO_MODE=true` in the image).
 
-**Next release (v1.0):** [release package](release-package-v1.0.md).
+**Current release (v1.0, 2026-12-24):** [acceptance record](release-acceptance-v1.0.0.md), [release package](release-package-v1.0.md), [checklist and results](release-day-checklist-v1.0.md).
 
 **Related:** [checklist used for v20](enterprise-operations-checklist.md), [backup and recovery](../operations/backup-and-disaster-recovery.md), [monitoring and incidents](../operations/monitoring-and-incident-response.md), [database roles](../security/database-security.md).
 

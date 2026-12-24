@@ -2,7 +2,7 @@
 
 How the limits on public pages work, how to turn on the ones per address, and what to do when someone is refused. Reasons and evidence: [Phase 5, workstream 2](../phase-5/02-visitor-address-and-rate-limits.md).
 
-**Not in production yet.** v21 has only the account lock and the 300-an-hour registration limit.
+**In production since 2026-12-24 (v1.0).** The check from outside said `SAFE`.
 
 ## Settings
 

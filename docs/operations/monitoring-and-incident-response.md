@@ -1,6 +1,6 @@
 # Monitoring and incident response runbook
 
-**Status, 2026-12-23: nobody is told when production fails.** The live version (v21) has basic alerting code but no channel. The alerting described here is built and tested locally ([workstream 5](../phase-5/05-monitoring-and-alerts.md)) and needs a release, an alert channel and an outside monitor, each with the owner's approval. Response times and contacts are PENDING OWNER APPROVAL.
+**Status, 2026-12-24: nobody is told when production fails.** The alerting described here runs in production since v1.0, but writes only to the log until the owner connects an alert channel and an outside monitor. Response times and contacts are PENDING OWNER APPROVAL.
 
 ## How it works
 
@@ -87,7 +87,9 @@ Suggested providers, settings and commands: [release package](../deployment/rele
 
 **Outside monitor**
 
-Check `https://fextechcareeros.com/health/ready` **once an hour**, expect 200, allow 30 seconds for a sleeping machine to start, and alert after 2 failures.
+Check `https://fextechcareeros.com/health/ready` **every 4 hours** to start with (owner's decision, 2026-12-24), and allow 30 seconds for a sleeping machine to start. [Settings](../deployment/release-package-v1.0.md#5-monitoring-prepared-but-not-connected).
+
+**It must ask with GET.** The address answers HEAD with 405, which a monitor reads as down. UptimeRobot's free HTTP monitor uses HEAD; its keyword monitor uses GET.
 
 Do not check every few minutes on Neon's Free plan. Any check wakes the machine, whose background work keeps Neon awake:
 
@@ -96,7 +98,7 @@ Do not check every few minutes on Neon's Free plan. Any check wakes the machine,
 | Every 5 minutes | Always, 730 hours | About 183 | 100: **used up after about 17 days, and the site goes down** |
 | Every hour | About 15 minutes each time (estimate) | About 46, plus real visits | Enough |
 
-So an outage may take up to 2 hours to be noticed. Faster notice needs a paid Neon plan. After the first week, compare the real use in Neon's console with the estimate.
+With 4 hours, an outage may take about 4 hours to be noticed. Faster notice needs a paid Neon plan. After the first week, compare the real use in Neon's console with the estimate.
 
 ## Known limitations
 

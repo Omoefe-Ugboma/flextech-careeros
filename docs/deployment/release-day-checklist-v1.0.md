@@ -250,6 +250,7 @@ Times in UTC. Every step passed at the first attempt.
 | Smoke check; release checks | 21 passed, 0 failed; `RELEASE CHECKS PASSED`. 280 MB free, at rest |
 | Restricted role | The application connects as `careeros_app` and cannot create tables: `restricted as designed`. Both checks passed again, 283 MB free |
 | Visitor addresses | `SAFE`: 25 forged requests were counted together, the last 6 refused |
-| Sign-in from a phone on mobile data | **Pending: the owner** |
+| Sign-in from a phone on mobile data | **PASSED**, confirmed by the owner: dashboard, profile, CV processing and activity shown, warning visible |
+| Checks after step D | At 18:43 the release check stopped at the demo sign-in (400). Cause: it ran inside the machine, whose own address is not public, and the application refuses that by design. Visitors were not affected. The check now signs in from outside: 21 passed, 0 failed, `RELEASE CHECKS PASSED` |
 
 **Not done:** the rollback to v21 was not needed and stays **untested on Fly**. A successful CV upload on Fly was not tried. The alert channel, the outside monitor, the tag `v1.0.0` and the seven days are open.
