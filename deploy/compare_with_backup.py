@@ -10,6 +10,11 @@ extensions. Columns (order, type, NOT NULL, default) are not in the manifest,
 so their fingerprint is printed, and compared when --columns gives the one
 read from the restored backup.
 
+--require-quiet N proves that nothing writes: PostgreSQL gives every
+transaction that writes a new number. The next number is read, N seconds
+pass, the comparison runs, and it is read again. It must not have moved,
+and no writing transaction may be open.
+
 It reads in READ ONLY transactions and prints names and counts, never data
 or the connection string. Exit: 0 exact match, 1 differences, 2 error.
 """
@@ -18,6 +23,7 @@ import argparse
 import hashlib
 import json
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))
@@ -50,6 +56,19 @@ def columns(engine) -> tuple[int, str]:
     return len(rows), hashlib.sha256(json.dumps(rows).encode()).hexdigest()
 
 
+def next_write(engine) -> tuple[int, int]:
+    """(the next transaction number, writing transactions still open)"""
+    with engine.connect() as conn:
+        conn.execute(text("SET TRANSACTION READ ONLY"))
+        oldest, following = conn.execute(
+            text(
+                "SELECT pg_snapshot_xmin(s)::text::bigint, pg_snapshot_xmax(s)::text::bigint FROM pg_current_snapshot() s"
+            )
+        ).one()
+        conn.rollback()
+    return following, following - oldest
+
+
 def differences(expected: dict, actual: dict) -> list[str]:
     found = []
     for key in sorted((expected.keys() | actual.keys()) - {"created_at", "cv_files"}):
@@ -75,14 +94,18 @@ def main() -> int:
     parser.add_argument("--url-env", required=True)
     parser.add_argument("--manifest", required=True)
     parser.add_argument("--columns")
+    parser.add_argument("--require-quiet", type=int, metavar="SECONDS")
     args = parser.parse_args()
     try:
         expected = vr._read_manifest(args.manifest)
         if not {"contents", "definitions", "sequences"} <= expected.keys():
             raise vr.UsageError("this manifest is too old for an exact comparison")
         engine = vr._engine(args.url_env)
+        before = next_write(engine)
+        time.sleep(args.require_quiet or 0)
         actual = vr.collect(engine)
         count, fingerprint = columns(engine)
+        after = next_write(engine)
         engine.dispose()
     except vr.UsageError as exc:
         print(exc)
@@ -99,6 +122,11 @@ def main() -> int:
     )
     print(f"{kinds}, {len(actual['sequences'])} sequences, {len(actual['extensions'])} extensions, {count} columns")
     print(f"columns fingerprint: {fingerprint}" + ("" if args.columns else " (not compared)"))
+    if args.require_quiet is not None:
+        if before != after or after[1]:
+            found.append(f"writes: {after[0] - before[0]} new writing transaction(s), {after[1]} still open")
+        else:
+            print(f"no write in {args.require_quiet} seconds and during the comparison (next transaction: {after[0]})")
     for name in found[:40]:
         print(f"  DIFFERENT {name}")
     print("EXACT MATCH" if not found else f"NOT A MATCH: {len(found)} difference(s)")

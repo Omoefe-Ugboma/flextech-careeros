@@ -119,13 +119,19 @@ The CV snapshot must be less than an hour old at deployment. **The database back
 
 - [ ] **5. Neon branch.** Compare the backup's row counts and dates again. If production's data changed since 2026-12-24 08:59 UTC, make another from `production` with a new name, Auto-delete set to Never
 - [ ] **6. Approval.** The owner approves the deployment in writing, naming `a1ad5e0`
-- [ ] **7. Final comparison with writes blocked.** It is the first part of the deployment and **needs the same approval, because it takes the site offline**. First stage the migration approval and push the image (section 5, A and B). Then:
+- [ ] **7a. Offline drill** (needs approval; the site is offline for a minute or two). Fly's traffic block has only been tested against a stand-in. This proves it on the real application **before** anything else changes: offline, checked from outside, and back online on v21. It must end with `DRILL PASSED`; if not, nothing is deployed
+
+  ```powershell
+  & "C:\Program Files\Git\bin\bash.exe" deploy/compare-production.sh "C:\Users\HP\Desktop\Interview\REA\careeros-backups\prod-20261224T130440Z.manifest.json" --drill
+  ```
+
+- [ ] **7b. Final comparison with writes blocked.** It is the first part of the deployment and **needs the same approval, because it takes the site offline**. First stage the migration approval and push the image (section 5, A and B). Then:
 
   ```powershell
   & "C:\Program Files\Git\bin\bash.exe" deploy/compare-production.sh "C:\Users\HP\Desktop\Interview\REA\careeros-backups\prod-20261224T130440Z.manifest.json" 28359bd2ea033cd14d490894915ee18c47337176106b6aaf438f389ca819ed79 --block-writes
   ```
 
-  It turns off traffic to the only machine, stops the application, and compares. It must end with `PRODUCTION MATCHES THE BACKUP`; the site then stays offline and the deployment follows at once. On any difference it puts v21 back online by itself: stop, and make a new verified backup.
+  It turns off traffic to the only machine and stops the application: requests, both background workers and the start-up seed are one process there. Real requests must then fail and must not start it. For 20 seconds and during the comparison, PostgreSQL may not have numbered a single new writing transaction, and none may be open. It must end with `PRODUCTION MATCHES THE BACKUP`; the site then stays offline and the deployment follows at once. On any difference it puts v21 back online by itself: stop, and make a new verified backup.
 
   Until the deployment nobody may use Neon's SQL editor. If anything was written, or the machine was started, compare again.
 - [ ] **8. Release:** section 5
@@ -133,6 +139,12 @@ The CV snapshot must be less than an hour old at deployment. **The database back
 **When the CV snapshot must be new:** always on release day, and again if the release moves by more than an hour or a CV was uploaded or deleted since. The one from 2026-12-24 06:34 UTC (`vs_eY5Z6NPok0e5t7Kzyky9`) is a spare and expires about 29 December. Snapshots are kept 5 days, so the release-day one is gone before the seven days of observation end; Fly's daily ones continue.
 
 **Never delete or overwrite** a backup, branch or snapshot during this work.
+
+**Site does not come back** after the drill or a failed comparison, with v21's database still unchanged: deploy v21 again. This is safe only **before** the migrations.
+
+```powershell
+fly deploy --config ..\careeros-release-f485da0\fly.toml --app careeros-demo --ha=false --image registry.fly.io/careeros-demo:rel-f485da0
+```
 
 **One table is not ours.** Production has 34 tables, of which 33 belong to CareerOS v21. `playing_with_neon` (10 rows) is not made by any migration; its name is that of Neon's sample table. It is harmless, it is in the backup, and it stays. After the release: 36 tables.
 
