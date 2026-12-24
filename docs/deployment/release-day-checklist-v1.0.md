@@ -1,6 +1,6 @@
 # Prerequisites and release-day checklist: CareerOS v1.0
 
-**Status, 2026-12-24: everything needed before the deployment is confirmed, except the owner's approval. Not deployed.** Production stays on v21. Commands for the release itself are in the [release package](release-package-v1.0.md).
+**Status, 2026-12-24: **v1.0 was deployed on 2026-12-24 at 17:53 UTC**: [result](#release-result-2026-12-24).** Production stays on v21. Commands for the release itself are in the [release package](release-package-v1.0.md).
 
 "Confirmed" means that it was seen in the provider's own page, command or file on the date given. What someone remembers does not count.
 
@@ -18,8 +18,8 @@
 | 7 | Neon's allowance is enough for the outside monitor | **Moved to after the release** by the owner, 2026-12-24 | Needed for step F only: section 3 |
 | 8 | New encrypted backup | **Confirmed** | `prod-20261224T130440Z`, read 2026-12-24 13:10 UTC, `BACKUP VERIFIED`, SHA-256 `c1a8a93684299b17ef58eeb17996c39283d0570efcfd5757a77cf69fb7732ccb`. Exact match with production at 14:34 and 14:37 UTC: 34 tables, 329 rows, all contents, 146 indexes, 113 constraints, 8 triggers, 5 functions, 32 sequences. Compared once more just before deployment: section 4 |
 | 9 | Second copy, away from this computer | **Confirmed** | `SECOND COPY VERIFIED`, 2026-12-24 14:39 UTC. Downloaded from the owner's OneDrive website; all three files identical to the originals; decrypted with the owner's passphrase and restored in memory: `EXACT MATCH`. Columns fingerprint `28359bd2ea033cd14d490894915ee18c47337176106b6aaf438f389ca819ed79`, the same as production's |
-| 10 | CV snapshot | **Taken again just before the release** | It must be less than an hour old when the deployment starts. Earlier ones from 2026-12-24 are spares |
-| 11 | Written deployment approval | **Pending** | |
+| 10 | CV snapshot | **Confirmed** | `vs_VoLBz4wKJRyLTjbAApzJR`, 2026-12-24 17:42:06 UTC, 10 minutes before the deployment; kept 5 days |
+| 11 | Written deployment approval | **Confirmed** | 2026-12-24, for steps 1 to 7 |
 | 12 | Release candidate checked again | **Confirmed** | 2026-12-24, twice: [results](release-package-v1.0.md#7-test-results). At 10:30 UTC: same digest, 18 of 18 rehearsal checks, production healthy on v21 at `b9e4a6d2f0c5`, demo mode |
 
 ## 2. Spending controls
@@ -234,3 +234,22 @@ fly machine update d8d97e70f256d8 --app careeros-demo --image registry.fly.io/ca
 
 - [ ] `fly image show` reports `sha256:96d2e0fed2684c34e35c294e2d00d4007d8c28ea55d8f60d4f08d45494dabdf1`: v21, exactly what ran before the release
 - [ ] `/health/ready` is 200 and the smoke check passes on v21. Leave the new tables. **Never `fly deploy` v21:** its release step refuses the newer database
+
+## Release result, 2026-12-24
+
+Times in UTC. Every step passed at the first attempt.
+
+| Step | Result |
+|---|---|
+| Offline drill | `DRILL PASSED`, 17:47. The traffic block and the return of v21 work on Fly |
+| Image | Pushed; the registry reports `sha256:e5c5494dea8420b4952865a060aa45d008ff3e378cd0803e7fd2c5834e85df95` |
+| Migration approval | Staged; v21 did not restart |
+| Final comparison, site offline | `EXACT MATCH` with `prod-20261224T130440Z`: 34 tables, 329 rows, no write, no open transaction |
+| Deployment and migrations | 17:52:27. `b9e4a6d2f0c5` → `c6e2f8a4d1b9`, 36 tables. Before v1.0 started: everything in the backup unchanged |
+| Site online with v1.0 | 17:53:58, after about three and a half minutes offline. Fly reports `sha256:51b20166682c85e08a8fbe7dade4ebad024934e86e6a5a93fe0fbe6f35ae065c` |
+| Smoke check; release checks | 21 passed, 0 failed; `RELEASE CHECKS PASSED`. 280 MB free, at rest |
+| Restricted role | The application connects as `careeros_app` and cannot create tables: `restricted as designed`. Both checks passed again, 283 MB free |
+| Visitor addresses | `SAFE`: 25 forged requests were counted together, the last 6 refused |
+| Sign-in from a phone on mobile data | **Pending: the owner** |
+
+**Not done:** the rollback to v21 was not needed and stays **untested on Fly**. A successful CV upload on Fly was not tried. The alert channel, the outside monitor, the tag `v1.0.0` and the seven days are open.
