@@ -10,16 +10,17 @@
 |---|---|---|---|
 | 1 | CI for the release preparation | **Confirmed** | [Run 51550927089](https://github.com/Omoefe-Ugboma/flextech-careeros/actions/runs/51550927089): 7 of 7 jobs, commit `29e64de` |
 | 2 | OpenAI: $5 hard limit, $3 alert | **Confirmed** | 2026-12-24, OpenAI's Limits page: $5.00, "Limit enforced", alerts at $3, $4.80 and $5; $0.02 used this month. The live application's key belongs to that organisation and project. The account the owner signed in with is the only one marked Owner (section 2) |
-| 2a | OpenAI: who the other accounts belong to | **Pending** | One other personal account and two service accounts are **not identified**. Only the owner's explicit confirmation counts, not a familiar name. Until then no member, service account or key is changed |
+| 2a | OpenAI: who the other accounts belong to | **Not identified**: open risk, does not block a synthetic demonstration | The owner's answers, 2026-12-24: the other personal account is a member but not an owner or administrator, and whose it is is **not confirmed**; both service accounts are **not identified**. No member, service account or key is changed. The $5 limit covers whatever they use |
 | 3 | Fly: $4 alert | **Confirmed** | Created 2026-12-24 with the owner's approval; `fly billing alert` then showed $4.00, not reached. It goes to the organisation's only administrator (the owner) and its billing email. **Open: the billing email is shown only in the dashboard** |
-| 4 | Slack: workspace, private channel `careeros-alerts`, phone notification seen. No webhook yet | **Pending** | The owner confirms the phone test |
-| 5 | UptimeRobot: account, email verified, **no monitor** | **Pending** | The owner confirms that the monitor list is empty |
+| 4 | Slack: workspace, private channel `careeros-alerts`, phone notification seen. No webhook yet | **Pending: not started** | The owner's answer, 2026-12-24: workspace, channel and phone test not yet done. Needed for step E and the `v1.0.0` tag, not for steps A to D |
+| 5 | UptimeRobot: account, email verified, **no monitor** | **Pending: not started** | The owner's answer, 2026-12-24: account not yet verified, empty list not yet confirmed. Needed for step F, not for steps A to E |
 | 6 | Neon branch `before-c6e2f8a4d1b9` | **Confirmed** | Seen in Neon's console, never expires |
 | 7 | Neon's allowance is enough for the outside monitor | **Pending** | Started 2026-12-24 09:33 UTC, ends 2026-12-31: section 3 |
 | 8 | New encrypted backup | **Pending** | Release day only |
 | 9 | Second copy, away from this computer | **Blocked** until 8 is done | |
 | 10 | CV snapshot | **Pending** | A new one on release day: section 4 |
 | 11 | Written deployment approval | **Pending** | |
+| 12 | Release candidate checked again | **Confirmed** | 2026-12-24: [results](release-package-v1.0.md#7-test-results) |
 
 ## 2. Spending controls
 
@@ -170,4 +171,5 @@ Commands and way back for each step: [release package](release-package-v1.0.md#3
 fly machine update d8d97e70f256d8 --app careeros-demo --image registry.fly.io/careeros-demo@sha256:54095397aac6cfd15b34c705ebaedd8b6d7635a152797cb2ba035bcbdef8a9ae --yes
 ```
 
+- [ ] `fly image show` reports `sha256:96d2e0fed2684c34e35c294e2d00d4007d8c28ea55d8f60d4f08d45494dabdf1`: the image inside the one above
 - [ ] `/health/ready` is 200 and the smoke check passes on v21. Leave the new tables. **Never `fly deploy` v21:** its release step refuses the newer database

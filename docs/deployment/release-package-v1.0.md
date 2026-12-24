@@ -21,7 +21,7 @@
 |---|---|---|---|
 | 1 | Operational risks and recovery targets accepted, synthetic demonstration only | Done 2026-12-24 | Owner |
 | 2 | One CV at a time, measured | Done: [results](#6-evidence-for-one-cv-at-a-time) | Claude |
-| 3 | CV snapshot | Done 2026-12-24: `vs_eY5Z6NPok0e5t7Kzyky9`, `created`, kept 5 days | Claude |
+| 3 | CV snapshot | **A new one is needed within the hour before deployment.** Spare from 2026-12-24: `vs_eY5Z6NPok0e5t7Kzyky9`, kept 5 days | Claude |
 | 4 | Encrypted backup | The one from 2026-12-23 12:34 UTC passes its checksum: `prod-20261223T123302Z.dump.gpg`, `95ee1a30b520b15cc19f3be7c54a5e4f98533c1f121849b4f5497652eed4619e`. **A new one is needed on release day** | **Owner** |
 | 5 | **Second copy of that new backup, away from this computer** | **Not done. Blocks the release** | **Owner** |
 | 6 | Neon branch `before-c6e2f8a4d1b9` | Done 2026-12-24, about 08:59 UTC: `br-wild-sound-bjq2irv6`, from `production`, data and schema, never expires | Claude, approved by the owner |
@@ -51,7 +51,7 @@ A copy in a cloud folder also counts, if it survives the loss of this computer. 
 
 **Neon branch** (6). It holds the data as it was when the branch was made. If production's data changes before the release, make another from `production` with a new name; **set Auto-delete to Never, because the form suggests 1 day.**
 
-If the release is more than a day after the snapshot in item 3, take a new one:
+**CV snapshot** (3), within the hour before deployment:
 
 ```powershell
 fly volumes snapshots create vol_rklzom1gdzgz1y2v --app careeros-demo
@@ -226,5 +226,16 @@ On commit `a1ad5e0` and its image, 2026-12-24.
 | CI | Must pass 7 of 7 on the pushed commits: [runs](https://github.com/Omoefe-Ugboma/flextech-careeros/actions) |
 
 The [first CI run](https://github.com/Omoefe-Ugboma/flextech-careeros/actions/runs/51532389121) failed: a test that runs only on Linux still expected two CV readers. It now checks both settings, each with its own memory ceiling. Tests are not part of the image, so the image did not change.
+
+**Checked again later on 2026-12-24**, on a development computer, without contacting the site:
+
+| Check | Result |
+|---|---|
+| Image against commit | 267 application files, none different in content. 254 have Windows line endings, because the image was built from a Windows checkout; the start script does not. All tests above ran on this image |
+| Settings in the image | Version 1.0.0, demo mode, real data not approved, permanent deletion off, one CV at a time, AI limits $0.50 and $4.00, 15-second query limit, pypdf 7.4.2, exact demo warning present |
+| Migrations | One head, `c6e2f8a4d1b9`; two new files since v21, no old one changed |
+| `fly.toml` | The same as v21's |
+| Upgrade, both database roles, v21 on the upgraded database | 18 of 18 as expected; smoke check 21 of 21 on both versions |
+| Image to return to | Fly runs `sha256:96d2e0fe…`, which is the image inside `sha256:54095397…` in section 4 |
 
 One CI failure from the audit is still [unexplained](../V1_FINAL_AUDIT.md#test-results).
