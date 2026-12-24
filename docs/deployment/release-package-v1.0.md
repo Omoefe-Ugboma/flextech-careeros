@@ -68,7 +68,7 @@ fly volumes snapshots create vol_rklzom1gdzgz1y2v --app careeros-demo
 | C. Restricted database role | The application can no longer change audit history or tables | Creates `careeros_app`; about 10 seconds of interruption | `restricted as designed`, then the smoke check | Point `DATABASE_URL` back to the owner's pooled address ([command](release-runbook.md#entering-secret-values-safely-windows-powershell-51)) |
 | D. Visitor addresses | Limits for each visitor | About 10 seconds of interruption. People on one network share its limits | `SAFE`, then the owner signs in from a phone on mobile data | `fly secrets unset CLIENT_IP_HEADER --app careeros-demo` |
 | E. Alert channel | Problems reach the owner | About 10 seconds of interruption | The owner sees the test message | `fly secrets unset ALERT_WEBHOOK_URL --app careeros-demo` |
-| F. Outside monitor | Notices when the site is down | One visit an hour | The owner receives the provider's test message | Pause the monitor |
+| F. Outside monitor | Notices when the site is down | One visit every 4 hours | The owner receives the provider's test message | Pause the monitor |
 
 **A. Push**
 
@@ -180,13 +180,13 @@ It passes only when the owner sees the message on the phone.
 | Setting | Value |
 |---|---|
 | Type and address | HTTP(s), `https://fextechcareeros.com/health/ready` |
-| Interval | **60 minutes. The default of 5 would use up Neon's allowance in about 17 days and take the site down** |
+| Interval | **4 hours to start with. The default of 5 minutes would use up Neon's allowance and take the site down** |
 | Timeout | 30 seconds |
 | Notify | The owner's email, and the phone app if wanted |
 
-**Decide about Neon's allowance first.** On 2026-12-24 the console showed 17.86 of 100 compute hours used since 19 December. That is about 107 a month at the same rate, though it includes release work and testing. The monitor adds an estimated 46. If use does not fall in a quiet week, check every few hours instead, or move to a paid plan.
+**Neon's allowance:** the owner moved the quiet week to after the release, so 4 hours is an estimate on the safe side. [Calculation, daily readings and when to stop](release-day-checklist-v1.0.md#3-neon-compute-hours).
 
-An outage can go unnoticed for about an hour, or two if the provider waits for a second failure. In the first week, compare Neon's compute hours with the [estimate](../operations/monitoring-and-incident-response.md#connecting-a-channel-owner-not-done-needs-approval).
+An outage can go unnoticed for about 4 hours, or 8 if the provider waits for a second failure. In the first week, compare Neon's compute hours with the [estimate](../operations/monitoring-and-incident-response.md#connecting-a-channel-owner-not-done-needs-approval).
 
 ## 6. Evidence for one CV at a time
 

@@ -1,6 +1,6 @@
 # Prerequisites and release-day checklist: CareerOS v1.0
 
-**Status, 2026-12-24: NOT READY. Deployment is not approved.** Production stays on v21. Commands for the release itself are in the [release package](release-package-v1.0.md).
+**Status, 2026-12-24: the owner's target is to release today. Deployment is not approved yet.** Production stays on v21. Commands for the release itself are in the [release package](release-package-v1.0.md).
 
 "Confirmed" means that it was seen in the provider's own page, command or file on the date given. What someone remembers does not count.
 
@@ -14,13 +14,13 @@
 | 3 | Fly: $4 alert | **Confirmed** | Created 2026-12-24 with the owner's approval; `fly billing alert` then showed $4.00, not reached. It goes to the organisation's only administrator (the owner) and its billing email. **Open: the billing email is shown only in the dashboard** |
 | 4 | Slack: workspace, private channel `careeros-alerts`, phone notification seen. No webhook yet | **Pending: not started** | The owner's answer, 2026-12-24: workspace, channel and phone test not yet done. Needed for step E and the `v1.0.0` tag, not for steps A to D |
 | 5 | UptimeRobot: account, email verified, **no monitor** | **Pending: not started** | The owner's answer, 2026-12-24: account not yet verified, empty list not yet confirmed. Needed for step F, not for steps A to E |
-| 6 | Neon branch `before-c6e2f8a4d1b9` | **Confirmed** | Seen in Neon's console, never expires |
-| 7 | Neon's allowance is enough for the outside monitor | **Pending** | Started 2026-12-24 09:33 UTC, ends 2026-12-31: section 3 |
+| 6 | Neon branch `before-c6e2f8a4d1b9` | **Confirmed** | Seen in Neon's console, never expires. At 10:30 UTC no production row had been added or updated since it was made |
+| 7 | Neon's allowance is enough for the outside monitor | **Moved to after the release** by the owner, 2026-12-24 | Needed for step F only: section 3 |
 | 8 | New encrypted backup | **Pending** | Release day only |
 | 9 | Second copy, away from this computer | **Blocked** until 8 is done | |
 | 10 | CV snapshot | **Pending** | A new one on release day: section 4 |
 | 11 | Written deployment approval | **Pending** | |
-| 12 | Release candidate checked again | **Confirmed** | 2026-12-24: [results](release-package-v1.0.md#7-test-results) |
+| 12 | Release candidate checked again | **Confirmed** | 2026-12-24, twice: [results](release-package-v1.0.md#7-test-results). At 10:30 UTC: same digest, 18 of 18 rehearsal checks, production healthy on v21 at `b9e4a6d2f0c5`, demo mode |
 
 ## 2. Spending controls
 
@@ -42,40 +42,53 @@ fly billing alert
 
 Seen on 2026-12-24: December's use is $0.31, covered by a welcome credit of which $0.69 is left. **That credit expires on 26 December 2026.** Later use is charged to the card.
 
-## 3. Neon: the quiet week
+## 3. Neon: compute hours
 
 Free plan: 100 compute hours for each billing period. **When they run out, the database stops and the site is down** until the next period or a paid plan.
 
 **What uses it.** The database costs 0.25 for each hour awake. Every visit, including a bot's, wakes the machine for about 6 minutes, and Neon sleeps about 5 minutes after that. **A signed-in CareerOS page left open calls the application every minute, so nothing sleeps.**
 
-**Starting point:** 17.86 hours used from 19 to 24 December, about 3.7 a day. That period includes two releases and their testing.
+**Readings before the release, 2026-12-24:** 17.86 at 09:33 UTC, 18.38 at 10:30 UTC. That is about 3.7 a day since 19 December, a period that includes two releases and their testing.
 
-**During the seven days:** close every CareerOS tab, run no tests against the live site, and do not release. Once a day at about the same time, open the Neon console → `my-neon-project` → Usage → Compute, and write the figure here. Reading it does not wake the database; the SQL editor and the Tables page do. The figure is updated late, so read it at about the same time each day. If the total falls, a new billing period has begun: write that down and count from the new figure.
+**The owner moved the quiet week to after the release** (2026-12-24). What follows from that:
 
-| Day | Date and time | Compute hours in total | Since the day before |
-|---|---|---|---|
-| 0 | 2026-12-24 09:33 UTC | 17.86 | |
-| 1 | | | |
-| 2 | | | |
-| 3 | | | |
-| 4 | | | |
-| 5 | | | |
-| 6 | | | |
-| 7 | | | |
+- Normal use is **not known** on release day. The monitor's interval is an estimate until the week ends.
+- The quiet week and the seven days of observation run together. Release work on the first day is not normal use, so day 0 is read after the last release step.
+- The monitor's own use is known and is subtracted.
+- **At the old rate of 3.7 a day the allowance would run out in about 22 days even without a monitor.** A quiet site should use far less, but this is not measured.
 
-**Decision.** Average of the seven days × 30, plus 46 for an hourly monitor:
+**Interval, calculated from 81.6 hours left and 26 days to 19 January** (one month after the project was created; Neon's page does not show the date, so this is an assumption):
 
-| Average a day | Month with an hourly monitor | Decision |
+| Interval | Monitor uses | Left for everything else |
 |---|---|---|
-| Up to 1.1 | Up to 80 | Hourly checks |
-| 1.1 to 2.2 | About 80 with a check every 4 hours | Every 4 hours (about 12 hours of use a month) |
-| More | Over 80 | No monitor on the Free plan. Find the traffic, or consider the paid plan: $0.106 an hour, so about $16 for 150 hours (owner decision) |
+| 5 minutes (the default) | About 6 a day | **Nothing: the site would stop within about 14 days** |
+| 60 minutes | About 1.5 a day | 1.6 a day |
+| **4 hours: start with this** | About 0.4 a day | 2.7 a day |
 
-If the total passes **70** before the period ends, stop optional use and decide at once. The console's Billing page shows when the period ends; that date is not confirmed yet.
+With 4 hours, an outage can go unnoticed for about 4 hours, or 8 if the provider waits for a second failure. The application's own alerts to Slack do not depend on this interval, but they cannot report a site that does not start.
 
-**The owner chose to measure before the release**, so the earliest release is after the reading on 2026-12-31. Until then v21 keeps its known weaknesses. Any release or test on the live site restarts the week.
+**During the seven days:** close every CareerOS tab except for planned checks. Once a day, open the Neon console → `my-neon-project` → Usage → Compute, and write the figure here. That page does not wake the database; the SQL editor and the Tables page do. If the total falls, a new billing period has begun.
 
-Until the monitor is on, nobody is told when the site cannot start. v1.0 cannot be called complete before the monitor works (OR-1).
+| Day | Date and time | Compute hours in total | Since the day before | Without the monitor |
+|---|---|---|---|---|
+| 0 | After the last release step | | | |
+| 1 | | | | |
+| 2 | | | | |
+| 3 | | | | |
+| 4 | | | | |
+| 5 | | | | |
+| 6 | | | | |
+| 7 | | | | |
+
+**Decision after day 7**, from the average without the monitor:
+
+| Average a day | Decision |
+|---|---|
+| Up to 1.1 | Hourly checks are possible |
+| 1.1 to 2.2 | Stay at 4 hours |
+| More | Pause the monitor and find the traffic, or consider the paid plan: $0.106 an hour, so about $16 for 150 hours (owner decision) |
+
+**Do not wait for day 7 if** the total passes **70**, or one day without release work uses more than 3: pause the monitor and decide at once.
 
 ## 4. Release day, in order
 
@@ -104,7 +117,7 @@ Do 1 to 5 within an hour before deploying. If more than an hour passes, or anyon
   & "C:\Program Files\Git\bin\bash.exe" deploy/check-backup-copy.sh "C:\Users\HP\Desktop\Interview\REA\careeros-backups" $to
   ```
 
-- [ ] **5. Neon branch.** If production's data changed since 2026-12-24 08:59 UTC, make another from `production` with a new name, Auto-delete set to Never
+- [ ] **5. Neon branch.** Compare the backup's row counts and dates again. If production's data changed since 2026-12-24 08:59 UTC, make another from `production` with a new name, Auto-delete set to Never
 - [ ] **6. Approval.** The owner approves the deployment in writing, naming `a1ad5e0`
 - [ ] **7. Release:** section 5
 
@@ -153,9 +166,9 @@ Commands and way back for each step: [release package](release-package-v1.0.md#3
 - [ ] The owner creates the Slack webhook and types it at the hidden prompt. It is never pasted in chat
 - [ ] The test alert arrives on the owner's phone
 
-**F. Outside monitor**, only with the interval decided in section 3
+**F. Outside monitor**, starting at 4 hours (section 3)
 
-- [ ] The monitor is set to that interval, not to 5 minutes, and its test message arrives
+- [ ] The monitor is set to 4 hours, not to 5 minutes, and its test message arrives
 
 **After A to E**
 
@@ -163,7 +176,8 @@ Commands and way back for each step: [release package](release-package-v1.0.md#3
 - [ ] `python -m scripts.ai_spend` reports the limits $0.50 a day and $4.00 a month
 - [ ] Logs watched for 30 minutes: no repeated errors
 - [ ] Tag `v1.0.0` and acceptance record
-- [ ] Seven-day observation started. **Not claimed until it has passed**
+- [ ] Neon day 0 read and written in section 3
+- [ ] Seven-day observation started. **Not claimed until it has passed**, so on release day the status is "released, under observation"
 
 **Go back to v21 if** `/health/ready` fails for 5 minutes, sign-in fails, one organisation can see another's data, or server errors repeat. If step D was done, unset `CLIENT_IP_HEADER` first. Then:
 
