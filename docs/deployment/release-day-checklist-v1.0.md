@@ -131,9 +131,9 @@ The CV snapshot must be less than an hour old at deployment. **The database back
   & "C:\Program Files\Git\bin\bash.exe" deploy/compare-production.sh "C:\Users\HP\Desktop\Interview\REA\careeros-backups\prod-20261224T130440Z.manifest.json" 28359bd2ea033cd14d490894915ee18c47337176106b6aaf438f389ca819ed79 --block-writes
   ```
 
-  It turns off traffic to the only machine and stops the application: requests, both background workers and the start-up seed are one process there. Real requests must then fail and must not start it. For 20 seconds and during the comparison, PostgreSQL may not have numbered a single new writing transaction, and none may be open. It must end with `PRODUCTION MATCHES THE BACKUP`; the site then stays offline and the deployment follows at once. On any difference it puts v21 back online by itself: stop, and make a new verified backup.
+  It turns off traffic to the only machine and stops the application: requests, both background workers and the start-up seed are one process there. Real requests must then fail and must not start it. For 20 seconds and during the comparison, no transaction may write anywhere on the database server, and no other session may have a transaction open in this database, not even one that has only read so far. It must end with `PRODUCTION MATCHES THE BACKUP`; the site then stays offline and the deployment follows at once. On any difference it puts v21 back online by itself: stop, and make a new verified backup.
 
-  Until the deployment nobody may use Neon's SQL editor. If anything was written, or the machine was started, compare again.
+  The check ends with the comparison: a direct write in the short time before the migrations start would not be seen. So until the deployment nobody may use Neon's SQL editor. If anything was written, or the machine was started, compare again.
 - [ ] **8. Release:** section 5
 
 **When the CV snapshot must be new:** always on release day, and again if the release moves by more than an hour or a CV was uploaded or deleted since. The one from 2026-12-24 06:34 UTC (`vs_eY5Z6NPok0e5t7Kzyky9`) is a spare and expires about 29 December. Snapshots are kept 5 days, so the release-day one is gone before the seven days of observation end; Fly's daily ones continue.

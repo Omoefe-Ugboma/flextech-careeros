@@ -11,9 +11,12 @@ so their fingerprint is printed, and compared when --columns gives the one
 read from the restored backup.
 
 --require-quiet N proves that nothing writes: PostgreSQL gives every
-transaction that writes a new number. The next number is read, N seconds
-pass, the comparison runs, and it is read again. It must not have moved,
-and no writing transaction may be open.
+transaction that writes a number, and reading never takes one. The number
+after the last finished one is read, N seconds pass, the comparison runs,
+and it is read again. It must not have moved. An unfinished writer does not
+move it, so before and after, no session on the server may hold a number
+(backend_xid), no transaction may be prepared, and no other session may have any transaction open in this database: one that has
+only read so far could still write.
 
 It reads in READ ONLY transactions and prints names and counts, never data
 or the connection string. Exit: 0 exact match, 1 differences, 2 error.
@@ -56,17 +59,37 @@ def columns(engine) -> tuple[int, str]:
     return len(rows), hashlib.sha256(json.dumps(rows).encode()).hexdigest()
 
 
-def next_write(engine) -> tuple[int, int]:
-    """(the next transaction number, writing transactions still open)"""
+ACTIVITY = """
+    SELECT pg_snapshot_xmax(s)::text::bigint AS next_transaction,
+           (SELECT count(*) FROM pg_stat_activity WHERE pid <> pg_backend_pid() AND backend_xid IS NOT NULL)
+             + (SELECT count(*) FROM pg_prepared_xacts) AS open_writers,
+           (SELECT count(*) FROM pg_stat_activity
+            WHERE datname = current_database() AND pid <> pg_backend_pid()
+              AND backend_type = 'client backend' AND xact_start IS NOT NULL) AS open_transactions,
+           pg_has_role(current_user, 'pg_read_all_stats', 'USAGE') AS sees_all_sessions
+    FROM pg_current_snapshot() s"""
+
+
+def activity(engine):
     with engine.connect() as conn:
         conn.execute(text("SET TRANSACTION READ ONLY"))
-        oldest, following = conn.execute(
-            text(
-                "SELECT pg_snapshot_xmin(s)::text::bigint, pg_snapshot_xmax(s)::text::bigint FROM pg_current_snapshot() s"
-            )
-        ).one()
+        row = conn.execute(text(ACTIVITY)).one()
         conn.rollback()
-    return following, following - oldest
+    return row
+
+
+def writes(before, after) -> list[str]:
+    found = []
+    if not (before.sees_all_sessions and after.sees_all_sessions):
+        found.append("writes: this role cannot see other sessions, so nothing is proven")
+    if after.next_transaction != before.next_transaction:
+        found.append(f"writes: {after.next_transaction - before.next_transaction} new writing transaction(s)")
+    for when, seen in (("before", before), ("after", after)):
+        if seen.open_writers:
+            found.append(f"writes: {seen.open_writers} writing transaction(s) open {when} the comparison")
+        if seen.open_transactions:
+            found.append(f"writes: {seen.open_transactions} other session(s) in a transaction {when} the comparison")
+    return found
 
 
 def differences(expected: dict, actual: dict) -> list[str]:
@@ -101,11 +124,11 @@ def main() -> int:
         if not {"contents", "definitions", "sequences"} <= expected.keys():
             raise vr.UsageError("this manifest is too old for an exact comparison")
         engine = vr._engine(args.url_env)
-        before = next_write(engine)
+        before = activity(engine)
         time.sleep(args.require_quiet or 0)
         actual = vr.collect(engine)
         count, fingerprint = columns(engine)
-        after = next_write(engine)
+        after = activity(engine)
         engine.dispose()
     except vr.UsageError as exc:
         print(exc)
@@ -123,10 +146,13 @@ def main() -> int:
     print(f"{kinds}, {len(actual['sequences'])} sequences, {len(actual['extensions'])} extensions, {count} columns")
     print(f"columns fingerprint: {fingerprint}" + ("" if args.columns else " (not compared)"))
     if args.require_quiet is not None:
-        if before != after or after[1]:
-            found.append(f"writes: {after[0] - before[0]} new writing transaction(s), {after[1]} still open")
-        else:
-            print(f"no write in {args.require_quiet} seconds and during the comparison (next transaction: {after[0]})")
+        active = writes(before, after)
+        found += active
+        if not active:
+            print(
+                f"no write in {args.require_quiet} seconds and during the comparison, no open transaction"
+                f" (next transaction: {after.next_transaction})"
+            )
     for name in found[:40]:
         print(f"  DIFFERENT {name}")
     print("EXACT MATCH" if not found else f"NOT A MATCH: {len(found)} difference(s)")
