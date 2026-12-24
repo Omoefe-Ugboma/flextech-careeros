@@ -126,7 +126,7 @@ Each step that changes production needs approval. Stop at the first failure.
 | 4 | Stage `MIGRATION_APPROVED_REVISION=c6e2f8a4d1b9`, deploy, run the smoke check | Release |
 | 5 | Create the restricted role and switch to it: [guide](security/database-security.md) | Release |
 | 6 | Set `CLIENT_IP_HEADER=Fly-Client-IP` and check it at once: [guide](operations/visitor-address-and-rate-limits.md) | Release; owner tests by phone |
-| 7 | Set `ALERT_WEBHOOK_URL`, send a test alert, start the hourly outside monitor: [guide](operations/monitoring-and-incident-response.md) | Owner and release |
+| 7 | Set `ALERT_WEBHOOK_URL`, send a test alert, start the outside monitor (every 4 hours): [guide](operations/monitoring-and-incident-response.md) | Owner and release |
 | 8 | A-12, then the tag `v1.0.0` and an acceptance record | Release |
 | 9 | Seven consecutive stable days. **Not claimed until they have passed** | Owner |
 

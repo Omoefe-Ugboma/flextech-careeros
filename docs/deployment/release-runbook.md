@@ -10,7 +10,7 @@ This complements [fly-neon-guide.md](fly-neon-guide.md), which has the account s
 
 ## 1. What the release contains
 
-### Release record: v21, 2026-12-23 (current production)
+### Release record: v21, 2026-12-23 (replaced by v1.0)
 
 Security fix, approved by the owner: `pypdf` 7.4.2 and the CV parser memory limit ([evidence](../security/pypdf-memory-exhaustion.md)). Synthetic data only. Times are UTC. Git tag `v21`; [acceptance report](release-acceptance-v21.md).
 
