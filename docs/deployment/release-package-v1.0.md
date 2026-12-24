@@ -214,7 +214,7 @@ On commit `a1ad5e0` and its image, 2026-12-24.
 
 | Test | Result |
 |---|---|
-| Backend | 3,059 collected, 0 failed (the PostgreSQL tests run separately) |
+| Backend | 3,059 collected, 0 failed (the PostgreSQL tests run separately). With the corrected test below, complete on Linux: 2,766 passed, 0 failed |
 | PostgreSQL | 284 passed |
 | Frontend; browser | 353 passed; 35 passed |
 | Upgrade from v21's database, both database roles, v21 on the upgraded database, unapproved migration refused | All 18 checks as expected; smoke check passed on both versions |
@@ -222,5 +222,7 @@ On commit `a1ad5e0` and its image, 2026-12-24.
 | Crash alert to a test receiver | Arrived. The low-memory warning did not come first: memory ran out faster than it is read, a [known limit](../operations/monitoring-and-incident-response.md#known-limitations) |
 | Recovery of database and CV files | 48 of 48 checks, 47 seconds |
 | CI | Must pass 7 of 7 on the pushed commits: [runs](https://github.com/Omoefe-Ugboma/flextech-careeros/actions) |
+
+The [first CI run](https://github.com/Omoefe-Ugboma/flextech-careeros/actions/runs/51532389121) failed: a test that runs only on Linux still expected two CV readers. It now checks both settings, each with its own memory ceiling. Tests are not part of the image, so the image did not change.
 
 One CI failure from the audit is still [unexplained](../V1_FINAL_AUDIT.md#test-results).
