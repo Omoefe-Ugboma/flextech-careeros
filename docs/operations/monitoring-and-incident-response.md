@@ -33,13 +33,13 @@ Suspected exposure of personal data is always CRITICAL, whatever the alert says:
 |---|---|---|---|
 | `unclean_restart` | CRITICAL | The application starts and finds that the last run never shut down | `fly logs` and `fly status`. If `memory_low` came first, it ran out of memory: see that row. If it began with a release, roll back |
 | `database_unreachable` | CRITICAL | A readiness check fails, or 3 other failures in 5 minutes. Background work checks every minute, so no visitor is needed | Neon's status page and compute allowance; then whether the secret was changed (check its length, never its value) |
-| `memory_low` | CRITICAL | Less than 64 MB free | Look for many sign-ins or uploads at once. If it continues, set `CV_PARSE_MAX_PROCESSES=1` (restarts the application). See D-4 in the [risk register](risk-register.md) |
+| `memory_low` | CRITICAL | Less than 64 MB free | Look for many sign-ins or uploads at once. If it continues, the machine is too small: 1 GB costs about $3.41 a month more (owner decision). See D-4 in the [risk register](risk-register.md) |
 | `workers_exhausted` | CRITICAL | Requests waited for a free worker for about 10 seconds | Look for a high `duration_ms` and `Database busy` in the logs |
 | `server_errors` | CRITICAL | 5 server errors in 5 minutes | Search the logs for `ERROR`. Roll back if it began with a release |
 | `email_refused` | CRITICAL | Resend rejects the key, its quota is used up, or no key is set | Resend: API key, sender domain, quota. Nobody can verify an account or reset a password until it is fixed |
 | `configuration_error` | CRITICAL | A request needs a setting that is missing or wrong | Search the logs for `Configuration error`: it names the setting |
 | `server_error` | WARNING | A single unexpected error. The message names the route | Search the logs at that time. The user's error reference is the `request_id` |
-| `server_busy` | WARNING | 10 requests turned away in 5 minutes | The log says why. `Password check refused`: look for password guessing (many 429s). `Database busy`: check Neon and the slow query. Do not raise `PASSWORD_HASH_MAX_CONCURRENT` without more memory: each one needs 64 MB |
+| `server_busy` | WARNING | 10 requests turned away in 5 minutes | The log says why. `Password check refused`: look for password guessing (many 429s). `Database busy`: check Neon and the slow query. `parse_busy`: many CVs at once, because one is read at a time; their owners can retry. Do not raise `PASSWORD_HASH_MAX_CONCURRENT` without more memory: each one needs 64 MB |
 | `background_work_failing` | WARNING | 3 failed rounds in a row, 5 failures in 5 minutes, or the background thread died | Search the logs for `Processing recovery` and `Outbox`. If it says `stopped`, restart the application |
 | `storage_low` | WARNING | Less than 10% of the CV volume is free | `fly volumes list`. Enlarging it costs money: owner decision |
 | `cv_reading_failing` | WARNING | 5 CVs in a row, or in 5 minutes, could not be read | `parse_timeout` with many sign-ins at that time: the server was busy, and users can retry. One account sending many: crafted files, suspend it. Many accounts: a fault, look for a recent release |
@@ -75,6 +75,8 @@ These are not alerts, but are worth searching for: many 429s on sign-in (passwor
 | Cost | Check the provider's free plan before choosing | The same, plus the effect on Neon below |
 | Risk | The provider sees the messages, which hold no personal data. A leaked URL lets others post | Checking too often can use up Neon's allowance |
 | Way back | Remove the secret | Pause the monitor |
+
+Suggested providers, settings and commands: [release package](../deployment/release-package-v1.0.md#5-monitoring-prepared-but-not-connected).
 
 **Channel**
 

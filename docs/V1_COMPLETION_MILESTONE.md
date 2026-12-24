@@ -49,7 +49,7 @@ Gates 2 and 3 stay closed at v1.0. That does not make v1.0 incomplete: real data
 |---|---|---|
 | RR-1 | Interrupted work is recovered or clearly marked, never lost or billed without limit | Met |
 | RR-2 | AI spending has a limit for the whole application | **Built** (workstream 3) |
-| RR-3 | The application stays within its memory at its busiest supported moment | **Built** ([workstream 4](phase-5/04-memory-timeouts-and-performance.md)). Crafted CVs at the busiest moment miss the 64 MB target: unresolved risk D-6 |
+| RR-3 | The application stays within its memory at its busiest supported moment | **Built** ([workstream 4](phase-5/04-memory-timeouts-and-performance.md)). With one CV at a time, crafted CVs at the busiest moment left at least 86 MB in 3 of 3 [local runs](deployment/release-package-v1.0.md#6-evidence-for-one-cv-at-a-time); to be read once on Fly |
 | RR-4 | A slow database query is stopped | **Built** (workstream 4): 15 seconds. Off in v21 |
 
 ### Operations

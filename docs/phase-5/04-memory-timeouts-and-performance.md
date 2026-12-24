@@ -1,6 +1,6 @@
 # Phase 5, workstream 4: memory, query time limits and performance
 
-Status: **COMPLETE LOCALLY 2026-12-23, not released.** Nothing in production was changed.
+Status: **COMPLETE LOCALLY 2026-12-23, not released.** Since 2026-12-24 one CV is read at a time, by the owner's decision, and the target is met for crafted CVs too: [measurements](../deployment/release-package-v1.0.md#6-evidence-for-one-cv-at-a-time). The figures below are with two at a time. Nothing in production was changed.
 
 ## How it was measured
 
@@ -88,7 +88,7 @@ With Neon each statement is also a trip over the network, so fewer statements he
 | Option | Cost in London | When |
 |---|---|---|
 | Keep 512 MB | $4.19 a month if it never stops; today it stops when idle | **Recommended** |
-| Read one CV at a time (`CV_PARSE_MAX_PROCESSES=1`) | Free; CVs queue at busy times | If hostile uploads are ever seen |
+| Read one CV at a time (`CV_PARSE_MAX_PROCESSES=1`) | Free; CVs queue at busy times | **Chosen by the owner, 2026-12-24** |
 | 1 GB | $7.60 a month if it never stops: $3.41 more | Before real candidates, or if production's free memory falls below 64 MB |
 
 Prices from Fly's own page, read 2026-12-23, before tax.

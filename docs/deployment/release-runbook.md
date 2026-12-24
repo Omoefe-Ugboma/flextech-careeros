@@ -4,7 +4,7 @@ This complements [fly-neon-guide.md](fly-neon-guide.md), which has the account s
 
 **Data:** synthetic only until P-0 (`docs/phase-4.1/p0-retention-checklist.md`) is signed off. Every page shows the demo banner (`VITE_DEMO_MODE=true` in the image).
 
-**Next release (v1.0):** [prerequisites, order and settings](../V1_FINAL_AUDIT.md#release-prerequisites-in-order).
+**Next release (v1.0):** [release package](release-package-v1.0.md).
 
 **Related:** [checklist used for v20](enterprise-operations-checklist.md), [backup and recovery](../operations/backup-and-disaster-recovery.md), [monitoring and incidents](../operations/monitoring-and-incident-response.md), [database roles](../security/database-security.md).
 
@@ -305,7 +305,7 @@ Follow guide sections 3 to 6, then run section 5 below.
 
 Test a restore once, into a scratch Neon branch, before relying on it, and verify it with `backend/scripts/verify_restore.py`: record a read-only manifest of the source first, then compare the restored copy with it (revision, every table's row count, the append-only guard triggers, extensions). Commands: [enterprise-operations-checklist.md](enterprise-operations-checklist.md), section 9.4.
 
-**Recovery objectives (not yet agreed).** With the current setup the expected recovery point is the Neon point-in-time window (seconds of data loss, within that window) and the recovery time is how long it takes to restore a branch and switch `DATABASE_URL` (minutes, by hand). The owner should agree target values; none are promised here.
+**Recovery objectives** ([agreed for the demonstration](../operations/backup-and-disaster-recovery.md#recovery-point-and-time)). With the current setup the expected recovery point is the Neon point-in-time window (seconds of data loss, within that window) and the recovery time is how long it takes to restore a branch and switch `DATABASE_URL` (minutes, by hand).
 
 **Background work after a restart.** CV and job extractions are leases in the database: the recovery worker started with the app takes over any claim older than `PROCESSING_RECOVERY_TIMEOUT_SECONDS`, so a crash or redeploy loses no queued work (it may repeat one AI call). Application generation is never repeated automatically.
 

@@ -70,4 +70,4 @@ The production image ran with production's memory limit (472 MB) and `fly.toml` 
 - An application that is down cannot report it; only an outside monitor can. On Neon's Free plan it should check hourly, so an outage may take up to 2 hours to be noticed.
 - No real provider was tested, including whether it accepts the extra fields in the message.
 - Tested in containers, not on Fly. The first real test alert is part of the release (A-12).
-- **Crafted CVs at the busiest moment remain an unresolved capacity risk** (D-6 in the [risk register](../operations/risk-register.md)): 39 MB free by the cautious estimate, against a target of 64. The new low-memory alert would report it; it does not solve it.
+- **Crafted CVs at the busiest moment were an unresolved capacity risk when this was written; since mitigated** (D-6 in the [risk register](../operations/risk-register.md)): 39 MB free by the cautious estimate, against a target of 64. The new low-memory alert would report it; it does not solve it.

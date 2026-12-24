@@ -96,4 +96,4 @@ No application code, migration or dependency changed. v21 is unaffected, and its
 - **A restore undoes withdrawn consent and deletions** (B-5). Repeating them is manual, and needs the old database.
 - The existing production backups were not opened again here, by instruction. They hold counts-only manifests.
 - Each stored CV has no checksum in the database, so damage from **before** a backup is found only if it changes the size or type.
-- Crafted CVs at the busiest moment remain an unresolved capacity risk (D-6).
+- Crafted CVs at the busiest moment were an unresolved capacity risk (D-6) when this was written; since mitigated.

@@ -21,7 +21,7 @@ All in `backend/app/services/cv/text_extractor.py`, for PDF and Word files alike
 
 - 128 MB of address space per parser (`RLIMIT_AS`), a hard limit fixed in code, not a setting.
 - No new processes or threads (`RLIMIT_NPROC` 0), because each process would get its own allowance.
-- At most two parsers; `CV_PARSE_MAX_PROCESSES` above 2 is refused at start-up. The app runs as one process, so this covers the machine.
+- At most two parsers in v21, one from v1.0; `CV_PARSE_MAX_PROCESSES` above 2 is refused at start-up. The app runs as one process, so this covers the machine.
 - If the limits cannot be set, the document is refused, not parsed.
 - A parser that runs over 20 seconds is killed (`SIGKILL`, which cannot be ignored).
 

@@ -1,6 +1,6 @@
 # Backup and disaster recovery runbook
 
-**Status, 2026-12-24:** a complete recovery of the database and CV files together was [rehearsed in isolation](../phase-5/06-recovery-rehearsal.md) with synthetic data, and passed. **It has not been rehearsed on Neon or on a Fly volume.** Recovery targets are PENDING OWNER APPROVAL.
+**Status, 2026-12-24:** a complete recovery of the database and CV files together was [rehearsed in isolation](../phase-5/06-recovery-rehearsal.md) with synthetic data, and passed. **It has not been rehearsed on Neon or on a Fly volume.** Recovery targets are agreed for the synthetic demonstration only.
 
 ## What is backed up
 
@@ -63,7 +63,7 @@ Only `BACKUP VERIFIED` means it can be used. Suggested: weekly, and before every
 
 ## Recovery point and time
 
-None are agreed, and none are promised here.
+**Agreed by the owner on 2026-12-24, for the synthetic demonstration only:** lose at most 24 hours of CV files, and be back within 4 working hours. The second has not been proven on Neon and Fly.
 
 | | Database | CV files |
 |---|---|---|
@@ -71,7 +71,7 @@ None are agreed, and none are promised here.
 | If the damage is noticed after 6 hours | Everything since the last **manual** dump | Up to 24 hours; after 5 days, everything |
 | If Neon or Fly is lost altogether | Everything since the last manual dump | **Everything** |
 
-The rehearsed technical steps took under 30 seconds for 200 people and 100 MB of CVs on one computer. A real recovery adds noticing the problem, deciding, creating a Neon branch and a Fly volume, network transfer and approvals: **that time has not been measured.** A suggested target for the owner to change: lose at most 24 hours of CV files, and be back within 4 hours in working hours.
+The rehearsed technical steps took under 30 seconds for 200 people and 100 MB of CVs on one computer. A real recovery adds noticing the problem, deciding, creating a Neon branch and a Fly volume, network transfer and approvals: **that time has not been measured.**
 
 ## Who does what
 

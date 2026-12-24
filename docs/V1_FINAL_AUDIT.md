@@ -2,6 +2,8 @@
 
 2026-12-24. The single audit defined by the [v1.0 milestone](V1_COMPLETION_MILESTONE.md). Local work with synthetic data only. **Nothing in production was read or changed.** It is an internal review, not an independent penetration test.
 
+> **After the audit, 2026-12-24.** The owner accepted the class 2 risks and the recovery targets below, **for a synthetic-data demonstration only: not for real candidates, commercial operation or unrestricted public use.** For D-6 they chose to read one CV at a time. That changed the application, so **the release candidate is now `a1ad5e0`**, not `d6abe60`: [release package, new measurements and results](deployment/release-package-v1.0.md). The rest of this page is the audit as it was made.
+
 ## Verdict: ENGINEERING COMPLETE
 
 No development work remains inside the agreed v1.0 boundary. The defects this audit found are fixed and retested, and every acceptance test that can run before a release has passed on one image, with the two limits stated under A-6 and A-10.
