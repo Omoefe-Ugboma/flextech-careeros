@@ -16,8 +16,8 @@
 | 5 | UptimeRobot: account, email verified, **no monitor** | **Pending: not started** | The owner's answer, 2026-12-24: account not yet verified, empty list not yet confirmed. Needed for step F, not for steps A to E |
 | 6 | Neon branch `before-c6e2f8a4d1b9` | **Confirmed** | Seen in Neon's console, never expires. At 10:30 UTC no production row had been added or updated since it was made |
 | 7 | Neon's allowance is enough for the outside monitor | **Moved to after the release** by the owner, 2026-12-24 | Needed for step F only: section 3 |
-| 8 | New encrypted backup | **Pending** | Release day only |
-| 9 | Second copy, away from this computer | **Blocked** until 8 is done | |
+| 8 | New encrypted backup | **Confirmed** | `prod-20261224T130440Z`, read 2026-12-24 13:10 UTC, `BACKUP VERIFIED`, SHA-256 `c1a8a93684299b17ef58eeb17996c39283d0570efcfd5757a77cf69fb7732ccb`. Exact match with production at 14:34 and 14:37 UTC: 34 tables, 329 rows, all contents, 146 indexes, 113 constraints, 8 triggers, 5 functions, 32 sequences. Compared once more just before deployment: section 4 |
+| 9 | Second copy, away from this computer | **Pending** | The three files are in the owner's OneDrive, seen on its website. Downloaded again from there: all three files identical to the originals, same SHA-256. **Still open: decryption** with `check-backup-copy.sh`, which needs the owner's passphrase |
 | 10 | CV snapshot | **Pending** | A new one on release day: section 4 |
 | 11 | Written deployment approval | **Pending** | |
 | 12 | Release candidate checked again | **Confirmed** | 2026-12-24, twice: [results](release-package-v1.0.md#7-test-results). At 10:30 UTC: same digest, 18 of 18 rehearsal checks, production healthy on v21 at `b9e4a6d2f0c5`, demo mode |
@@ -92,7 +92,7 @@ With 4 hours, an outage can go unnoticed for about 4 hours, or 8 if the provider
 
 ## 4. Release day, in order
 
-Do 1 to 5 within an hour before deploying. If more than an hour passes, or anyone changes data, repeat 2 to 4.
+The CV snapshot must be less than an hour old at deployment. **The database backup no longer has a time limit.** On 2026-12-24 the owner replaced it with an exact comparison (step 7), on these conditions: everything is compared; nothing can be written between the comparison and the deployment; any difference stops the release and needs a new verified backup; the check of the second copy stays a separate requirement.
 
 - [ ] **1. Quiet.** Nobody uses the site. Production is still v21 and `/health/ready` is 200
 - [ ] **2. CV snapshot**, then its status must be `created`
@@ -111,7 +111,7 @@ Do 1 to 5 within an hour before deploying. If more than an hour passes, or anyon
   & "C:\Program Files\Git\bin\bash.exe" deploy/backup-production.sh "C:\Users\HP\Desktop\Interview\REA\careeros-backups"
   ```
 
-- [ ] **4. Second copy**, with the copy command in the [release package](release-package-v1.0.md#commands-for-the-owner). For a USB drive: eject it and plug it in again, so that the drive is read and not the computer's memory. For a cloud folder: wait until it says it is synchronised, and check on the provider's website that three files are there. Then check it, with the folder of the copy as the second one. It must end with `SECOND COPY VERIFIED` and count 34 tables
+- [ ] **4. Second copy**, with the copy command in the [release package](release-package-v1.0.md#commands-for-the-owner). For a USB drive: eject it and plug it in again, so that the drive is read and not the computer's memory. For a cloud folder: wait until it says it is synchronised, and check on the provider's website that three files are there. Then check it, with the folder of the copy as the second one. It restores the copy in memory and compares it with its manifest. It must end with `EXACT MATCH` and `SECOND COPY VERIFIED`. Keep the columns fingerprint that it prints
 
   ```powershell
   & "C:\Program Files\Git\bin\bash.exe" deploy/check-backup-copy.sh "C:\Users\HP\Desktop\Interview\REA\careeros-backups" $to
@@ -119,11 +119,22 @@ Do 1 to 5 within an hour before deploying. If more than an hour passes, or anyon
 
 - [ ] **5. Neon branch.** Compare the backup's row counts and dates again. If production's data changed since 2026-12-24 08:59 UTC, make another from `production` with a new name, Auto-delete set to Never
 - [ ] **6. Approval.** The owner approves the deployment in writing, naming `a1ad5e0`
-- [ ] **7. Release:** section 5
+- [ ] **7. Final comparison with writes blocked.** It is the first part of the deployment and **needs the same approval, because it takes the site offline**. First stage the migration approval and push the image (section 5, A and B). Then:
+
+  ```powershell
+  & "C:\Program Files\Git\bin\bash.exe" deploy/compare-production.sh "C:\Users\HP\Desktop\Interview\REA\careeros-backups\prod-20261224T130440Z.manifest.json" <columns fingerprint> --block-writes
+  ```
+
+  It turns off traffic to the only machine, stops the application, and compares. It must end with `PRODUCTION MATCHES THE BACKUP`; the site then stays offline and the deployment follows at once. On any difference it puts v21 back online by itself: stop, and make a new verified backup.
+
+  Until the deployment nobody may use Neon's SQL editor. If anything was written, or the machine was started, compare again.
+- [ ] **8. Release:** section 5
 
 **When the CV snapshot must be new:** always on release day, and again if the release moves by more than an hour or a CV was uploaded or deleted since. The one from 2026-12-24 06:34 UTC (`vs_eY5Z6NPok0e5t7Kzyky9`) is a spare and expires about 29 December. Snapshots are kept 5 days, so the release-day one is gone before the seven days of observation end; Fly's daily ones continue.
 
 **Never delete or overwrite** a backup, branch or snapshot during this work.
+
+**One table is not ours.** Production has 34 tables, of which 33 belong to CareerOS v21. `playing_with_neon` (10 rows) is not made by any migration; its name is that of Neon's sample table. It is harmless, it is in the backup, and it stays. After the release: 36 tables.
 
 ## 5. The release
 
@@ -144,7 +155,18 @@ Commands and way back for each step: [release package](release-package-v1.0.md#3
 **B. Deploy and migrate**
 
 - [ ] `MIGRATION_APPROVED_REVISION=c6e2f8a4d1b9` staged; no other setting changed
+- [ ] Comparison with writes blocked passed (section 4, step 7)
 - [ ] Deployment ended without an error; start and finish time written down
+- [ ] Site back online. Fly's documentation does not say whether a deployment turns traffic on again, so always run both:
+
+  ```powershell
+  fly machine uncordon d8d97e70f256d8 --app careeros-demo
+  ```
+
+  ```powershell
+  fly machine start d8d97e70f256d8 --app careeros-demo
+  ```
+
 - [ ] `fly image show` reports the digest above; `/health/ready` is 200
 - [ ] Database at `c6e2f8a4d1b9`, 36 tables
 - [ ] Smoke check: 21 passed, 0 failed
@@ -179,7 +201,7 @@ Commands and way back for each step: [release package](release-package-v1.0.md#3
 - [ ] Neon day 0 read and written in section 3
 - [ ] Seven-day observation started. **Not claimed until it has passed**, so on release day the status is "released, under observation"
 
-**Go back to v21 if** `/health/ready` fails for 5 minutes, sign-in fails, one organisation can see another's data, or server errors repeat. If step D was done, unset `CLIENT_IP_HEADER` first. Then:
+**Go back to v21 if** `/health/ready` fails for 5 minutes, sign-in fails, one organisation can see another's data, or server errors repeat. If step D was done, unset `CLIENT_IP_HEADER` first. Then run this, and the two commands that put the site back online:
 
 ```powershell
 fly machine update d8d97e70f256d8 --app careeros-demo --image registry.fly.io/careeros-demo@sha256:54095397aac6cfd15b34c705ebaedd8b6d7635a152797cb2ba035bcbdef8a9ae --yes

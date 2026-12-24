@@ -22,7 +22,7 @@
 | 1 | Operational risks and recovery targets accepted, synthetic demonstration only | Done 2026-12-24 | Owner |
 | 2 | One CV at a time, measured | Done: [results](#6-evidence-for-one-cv-at-a-time) | Claude |
 | 3 | CV snapshot | **A new one is needed within the hour before deployment.** Spare from 2026-12-24: `vs_eY5Z6NPok0e5t7Kzyky9`, kept 5 days | Claude |
-| 4 | Encrypted backup | The one from 2026-12-23 12:34 UTC passes its checksum: `prod-20261223T123302Z.dump.gpg`, `95ee1a30b520b15cc19f3be7c54a5e4f98533c1f121849b4f5497652eed4619e`. **A new one is needed on release day** | **Owner** |
+| 4 | Encrypted backup | The one from 2026-12-23 12:34 UTC passes its checksum: `prod-20261223T123302Z.dump.gpg`, `95ee1a30b520b15cc19f3be7c54a5e4f98533c1f121849b4f5497652eed4619e`. **Release-day backup: `prod-20261224T130440Z`**, verified 2026-12-24 | **Owner** |
 | 5 | **Second copy of that new backup, away from this computer** | **Not done. Blocks the release** | **Owner** |
 | 6 | Neon branch `before-c6e2f8a4d1b9` | Done 2026-12-24, about 08:59 UTC: `br-wild-sound-bjq2irv6`, from `production`, data and schema, never expires | Claude, approved by the owner |
 | 7 | OpenAI: $5 hard limit, $3 alert | Confirmed 2026-12-24 | Owner |
@@ -64,7 +64,7 @@ fly volumes snapshots create vol_rklzom1gdzgz1y2v --app careeros-demo
 | Step | Purpose | Expected effect | Check | Way back |
 |---|---|---|---|---|
 | A. Push the image | Puts it in Fly's registry | None on the site | The digest matches section 1 | None needed |
-| B. Deploy with both migrations | v1.0 | About 10 seconds of interruption. AI limits ($0.50 a day, $4 a month), 15-second query limit, size limits, one sign-in check and one CV at a time all become active | Below | Section 4 |
+| B. Deploy with both migrations | v1.0 | A few minutes offline: writes are blocked for the [final comparison](release-day-checklist-v1.0.md#4-release-day-in-order), then the version is replaced. AI limits ($0.50 a day, $4 a month), 15-second query limit, size limits, one sign-in check and one CV at a time all become active | Below | Section 4 |
 | C. Restricted database role | The application can no longer change audit history or tables | Creates `careeros_app`; about 10 seconds of interruption | `restricted as designed`, then the smoke check | Point `DATABASE_URL` back to the owner's pooled address ([command](release-runbook.md#entering-secret-values-safely-windows-powershell-51)) |
 | D. Visitor addresses | Limits for each visitor | About 10 seconds of interruption. People on one network share its limits | `SAFE`, then the owner signs in from a phone on mobile data | `fly secrets unset CLIENT_IP_HEADER --app careeros-demo` |
 | E. Alert channel | Problems reach the owner | About 10 seconds of interruption | The owner sees the test message | `fly secrets unset ALERT_WEBHOOK_URL --app careeros-demo` |
@@ -89,6 +89,8 @@ docker push registry.fly.io/careeros-demo:rel-a1ad5e0
 ```powershell
 fly secrets set --stage --app careeros-demo MIGRATION_APPROVED_REVISION=c6e2f8a4d1b9
 ```
+
+**Now the comparison with writes blocked** ([checklist](release-day-checklist-v1.0.md#4-release-day-in-order), step 7). Only if it passes:
 
 ```powershell
 fly deploy --config ..\careeros-release-a1ad5e0\fly.toml --app careeros-demo --ha=false --image registry.fly.io/careeros-demo:rel-a1ad5e0
@@ -147,7 +149,7 @@ Then return to v21:
 fly machine update d8d97e70f256d8 --app careeros-demo --image registry.fly.io/careeros-demo@sha256:54095397aac6cfd15b34c705ebaedd8b6d7635a152797cb2ba035bcbdef8a9ae --yes
 ```
 
-Then check `/health/ready` and run the smoke check. Leave the two new tables: v21 ignores them. v21 works with either database role. Both were tested locally. A rollback also brings back v21's weaknesses, so it is a short stop, not a place to stay. Restoring data is a separate decision.
+Then put the site online (`fly machine uncordon` and `fly machine start`, as in the checklist), check `/health/ready` and run the smoke check. Leave the two new tables: v21 ignores them. v21 works with either database role. Both were tested locally. A rollback also brings back v21's weaknesses, so it is a short stop, not a place to stay. Restoring data is a separate decision.
 
 ## 5. Monitoring, prepared but not connected
 
