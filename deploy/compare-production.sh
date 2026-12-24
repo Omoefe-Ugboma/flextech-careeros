@@ -40,6 +40,15 @@ import sys, json
 m = [x for x in json.load(sys.stdin) if x['config'].get('metadata', {}).get('fly_process_group') != 'fly_app_release_command']
 print(m[0]['state'], 'cordoned' if m[0].get('cordoned') else 'open', m[0]['image_ref']['digest']) if [x['id'] for x in m] == ['$MACHINE'] else print('unexpected machines')" | tr -d '\r'; }
 offline() { case "$(machine)" in "stopped cordoned "*) ;; *) return 1 ;; esac; }
+# After the deployment: v1.0 must not run before the last comparison.
+still_off() {
+  offline || { fly machine cordon "$MACHINE" --app "$APP" || true; }
+  offline && return 0
+  echo "THE NEW VERSION STARTED TOO EARLY: $(machine). Stopping it"
+  fly machine cordon "$MACHINE" --app "$APP" || true
+  fly machine stop "$MACHINE" --app "$APP" --wait-timeout 60s || true
+  echo "now $(machine)"; return 1
+}
 healthy() { for s in $SITES; do curl -fsS -m 20 "$s/health/ready" >/dev/null 2>&1 || return 1; done; }
 online() {
   echo "putting the site online"
@@ -94,8 +103,9 @@ if [ "$MODE" = release ]; then
   fi
   KEEP="the site stays OFFLINE after the migrations. Decide: roll back with section 4 of the release package, or go on"
   case "$(machine)" in *" $NEW_DIGEST") ;; *) echo "not the approved image: $(machine)"; exit 1 ;; esac
-  offline || echo "note: the machine is already $(machine)"
+  still_off || exit 1
   compare --migrated "$NEW_REVISION" || { echo "SOMETHING WAS WRITTEN between the comparison and the start"; exit 1; }
+  still_off || exit 1
   online || { KEEP="roll back with section 4 of the release package"; exit 1; }
   echo "DEPLOYED: now the checks in section 5 of the release-day checklist"
 fi

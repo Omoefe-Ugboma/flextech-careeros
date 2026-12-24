@@ -100,7 +100,11 @@ Then one command takes the site offline, compares, deploys, compares again and s
 fly ssh console --app careeros-demo -C "python -m scripts.smoke_check https://fextechcareeros.com"
 ```
 
-Also check: `fly image show` gives the digest in section 1; `/health/ready` is 200; `/api/v1/config` says `demo`; the banner is unchanged; an upload without the synthetic-data confirmation is refused; the database is at `c6e2f8a4d1b9` with 36 tables.
+```powershell
+& "C:\Program Files\Git\bin\bash.exe" deploy/check-release.sh
+```
+
+It must end with `RELEASE CHECKS PASSED`. Also check: `fly image show` gives the digest in section 1; `/health/ready` is 200; `/api/v1/config` says `demo`; the banner is unchanged; an upload without the synthetic-data confirmation is refused; the database is at `c6e2f8a4d1b9` with 36 tables.
 
 **C. Restricted role**
 

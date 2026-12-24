@@ -137,7 +137,7 @@ The CV snapshot must be less than an hour old at deployment. **The database back
   | Turns off traffic and stops the machine: requests, both background workers and the start-up seed are one process there | Fly reports `stopped` and `cordoned`; both addresses refuse requests; requests do not start it |
   | Compares production with the backup | Everything matches. For 20 seconds before, during and 11 seconds after, no row was written in this database and no other session had a transaction open |
   | Deploys at once: `fly deploy` runs the two migrations and then replaces the version. **It leaves a stopped machine stopped, without a health check** | It ends without an error, with the approved image |
-  | Compares again before the new version starts | Everything in the backup is still there unchanged. This shows a write made between the comparison and the migrations |
+  | Compares again before the new version starts | The new version is stopped and blocked, before and after this comparison. If Fly started it too early, it is stopped again and the release ends there. Everything in the backup is still there unchanged. This shows a write made between the comparison and the migrations |
   | Turns traffic on and starts v1.0 | Both addresses answer `/health/ready` |
 
   It ends with `DEPLOYED`. **Any failure stops it.** If nothing was changed, v21 goes back online by itself. After the migrations the site stays offline until the rollback (section 5) or a decision.
@@ -188,7 +188,12 @@ Commands and way back for each step: [release package](release-package-v1.0.md#3
   ```
 
 - [ ] `fly image show` reports the digest above; `/health/ready` is 200
-- [ ] Database at `c6e2f8a4d1b9`, 36 tables
+- [ ] Release checks: health check passing, 512 MB machine, at least 64 MB free, demo mode, one CV at a time, AI limits, database at `c6e2f8a4d1b9` with 36 tables, and six files that break a CV upload rule all refused. It must end with `RELEASE CHECKS PASSED`; it stores no file
+
+  ```powershell
+  & "C:\Program Files\Git\bin\bash.exe" deploy/check-release.sh
+  ```
+
 - [ ] Smoke check: 21 passed, 0 failed
 - [ ] `/api/v1/config` says `demo`; the banner reads exactly "Demo: synthetic data only. Do not upload a real CV or personal information."; an upload without the synthetic-data confirmation is refused
 
@@ -214,7 +219,7 @@ Commands and way back for each step: [release package](release-package-v1.0.md#3
 
 **After A to E**
 
-- [ ] The live machine's free memory is read once and written down (target: at least 64 MB)
+- [ ] The release checks pass once more; free memory written down (target: at least 64 MB)
 - [ ] `python -m scripts.ai_spend` reports the limits $0.50 a day and $4.00 a month
 - [ ] Logs watched for 30 minutes: no repeated errors
 - [ ] Tag `v1.0.0` and acceptance record
