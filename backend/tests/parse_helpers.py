@@ -24,7 +24,7 @@ def slow_ok(file_path, max_pages, max_chars):
 
 
 def record_overlap(file_path, max_pages, max_chars):
-    """"alone", or "overlap" if another process is in here too."""
+    """Answers "alone", or "overlap" if another process is in here too."""
     import os
 
     marker = file_path + ".busy"
