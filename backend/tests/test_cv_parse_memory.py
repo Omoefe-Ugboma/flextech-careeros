@@ -170,7 +170,9 @@ def _parser_processes() -> list[int]:
 
 
 @linux_only
-def test_concurrent_attacks_stay_within_two_limited_processes(documents):
+@pytest.mark.parametrize("readers", [1, 2])  # 1 is the default
+def test_concurrent_attacks_stay_within_the_configured_processes(documents, monkeypatch, readers):
+    monkeypatch.setattr(settings, "CV_PARSE_MAX_PROCESSES", readers)
     paths = [hostile(documents, name) for name in ("open_brackets", "to_unicode_streams", "type1_fonts")] * 2
     outcomes = []
 
@@ -190,8 +192,8 @@ def test_concurrent_attacks_stay_within_two_limited_processes(documents):
 
     assert len(outcomes) == len(paths)
     assert set(outcomes) <= REFUSED | {"parse_busy"}
-    assert max(len(sample) for sample in samples) == 2
-    assert max(sum(sample) for sample in samples) <= 2 * text_extractor.PARSER_MEMORY_LIMIT_BYTES
+    assert max(len(sample) for sample in samples) == readers
+    assert max(sum(sample) for sample in samples) <= readers * text_extractor.PARSER_MEMORY_LIMIT_BYTES
     # The slots were given back.
     good = documents("after.pdf", lambda: hostile_documents.realistic_pdf(1))
     assert "Synthetic role 1.0" in extract_cv_text(str(good))
