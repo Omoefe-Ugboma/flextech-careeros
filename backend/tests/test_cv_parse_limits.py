@@ -15,7 +15,7 @@ from docx import Document
 from pypdf import PdfWriter
 
 import parse_helpers
-from app.core.config import settings
+from app.core.config import Settings, settings
 from app.services.cv import text_extractor
 from app.services.cv.text_extractor import (
     ARCHIVE_MAX_ENTRIES,
@@ -223,6 +223,31 @@ def test_at_most_the_configured_number_of_parsers_run_at_once():
     # Each child sleeps 0.5 s; with one slot they ran one after the other.
     assert results == ["slow but fine", "slow but fine"]
     assert time.perf_counter() - started >= 1.0
+
+
+def test_one_cv_is_read_at_a_time_unless_configured_otherwise(monkeypatch, tmp_path):
+    # Risk D-6: two crafted CVs at the busiest moment left too little memory.
+    assert Settings.model_fields["CV_PARSE_MAX_PROCESSES"].default == 1
+
+    used = []
+    monkeypatch.setattr(text_extractor, "run_in_child", lambda *a, max_processes, **k: used.append(max_processes))
+    monkeypatch.setattr(settings, "CV_PARSE_MAX_PROCESSES", 1)
+    extract_cv_text(str(tmp_path / "cv.pdf"))
+    assert used == [1]
+
+
+def test_cvs_that_arrive_together_wait_their_turn_and_are_all_read(monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "CV_PARSE_MAX_PROCESSES", 1)
+    monkeypatch.setattr(text_extractor, "parse_document", parse_helpers.record_overlap)
+    results = []
+    threads = [
+        threading.Thread(target=lambda: results.append(extract_cv_text(str(tmp_path / "cv.pdf")))) for _ in range(3)
+    ]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(60)
+    assert results == ["alone"] * 3
 
 
 def test_a_slot_that_never_frees_gives_parse_busy(monkeypatch):

@@ -62,7 +62,7 @@ def in_child(target, argument="x", timeout=20):
 
 
 def test_the_memory_limit_is_the_reviewed_value():
-    # Sized for two parsers next to the API on a 512 MB machine. A change
+    # One parser runs next to the API on a 512 MB machine. A change
     # needs the measurements in the security assessment repeated.
     assert text_extractor.PARSER_MEMORY_LIMIT_BYTES == 128 * MB
 

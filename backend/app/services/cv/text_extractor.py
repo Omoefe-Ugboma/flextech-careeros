@@ -43,7 +43,7 @@ ARCHIVE_MAX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024
 ARCHIVE_MAX_RATIO = 100
 
 # Per parser process. Not a setting: it is sized for the 512 MB machine
-# with CV_PARSE_MAX_PROCESSES (at most 2) parsers next to the API.
+# with CV_PARSE_MAX_PROCESSES parsers (1 by default) next to the API.
 PARSER_MEMORY_LIMIT_BYTES = 128 * 1024 * 1024
 
 

@@ -86,7 +86,7 @@ CONDITIONS = {
     "memory_low": Condition(
         CRITICAL,
         "the machine is almost out of memory",
-        "look for many sign-ins or CV uploads at once; set CV_PARSE_MAX_PROCESSES=1 if it continues",
+        "look for many sign-ins or CV uploads at once; if it continues, the machine is too small",
     ),
     "workers_exhausted": Condition(
         CRITICAL,

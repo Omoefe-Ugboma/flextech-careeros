@@ -23,6 +23,20 @@ def slow_ok(file_path, max_pages, max_chars):
     return "slow but fine"
 
 
+def record_overlap(file_path, max_pages, max_chars):
+    """"alone", or "overlap" if another process is in here too."""
+    import os
+
+    marker = file_path + ".busy"
+    try:
+        os.close(os.open(marker, os.O_CREAT | os.O_EXCL))
+    except FileExistsError:
+        return "overlap"
+    time.sleep(0.5)
+    os.remove(marker)
+    return "alone"
+
+
 def fail_with_message(file_path, max_pages, max_chars):
     raise RuntimeError("cannot parse P41-PARSE-MARKER-71ab")
 

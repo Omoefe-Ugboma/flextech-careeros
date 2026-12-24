@@ -143,8 +143,10 @@ class Settings(BaseSettings):
     # Phase 4.1 document parsing limits (app/services/cv/text_extractor.py).
     CV_MAX_PDF_PAGES: int = Field(default=20, ge=1, le=200)
     CV_PARSE_TIMEOUT_SECONDS: float = Field(default=20.0, gt=0, le=120)
-    # At most 2: each parser may use 128 MB on the 512 MB machine.
-    CV_PARSE_MAX_PROCESSES: int = Field(default=2, ge=1, le=2)
+    # One CV is read at a time; others wait their turn. Each parser may use
+    # 128 MB, and with two, crafted CVs at the busiest moment left too
+    # little of the 512 MB machine (risk D-6). 2 needs a larger machine.
+    CV_PARSE_MAX_PROCESSES: int = Field(default=1, ge=1, le=2)
 
     # The most the whole application may spend on AI, in US dollars, per
     # UTC day and month (app/integrations/ai_budget.py). 0 stops all AI.
