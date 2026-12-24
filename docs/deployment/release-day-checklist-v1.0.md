@@ -9,8 +9,8 @@
 | # | Item | Status | Evidence |
 |---|---|---|---|
 | 1 | CI for the release preparation | **Confirmed** | [Run 51550927089](https://github.com/Omoefe-Ugboma/flextech-careeros/actions/runs/51550927089): 7 of 7 jobs, commit `29e64de` |
-| 2 | OpenAI: $5 hard limit, $3 alert | **Pending** | Not seen: OpenAI's page needs the owner's sign-in |
-| 3 | Fly: $4 alert | **Blocked: it does not exist** | On 2026-12-24 `fly billing alert` answered "has no spend alert" |
+| 2 | OpenAI: $5 hard limit, $3 alert | **Confirmed** | 2026-12-24, OpenAI's Limits page: $5.00, "Limit enforced", alerts at $3, $4.80 and $5; $0.02 used this month. The live application's key belongs to that organisation and project. **Open: who receives the alerts, and who else can use or change the account** (section 2) |
+| 3 | Fly: $4 alert | **Confirmed** | Created 2026-12-24 with the owner's approval; `fly billing alert` then showed $4.00, not reached. It goes to the organisation's only administrator (the owner) and its billing email. **Open: the billing email is shown only in the dashboard** |
 | 4 | Slack account and channel | **Pending** | |
 | 5 | UptimeRobot account, no monitor yet | **Pending** | |
 | 6 | Neon branch `before-c6e2f8a4d1b9` | **Confirmed** | Seen in Neon's console, never expires |
@@ -27,6 +27,8 @@
 1. Monthly spend limit: $5.
 2. **"Enforce a hard limit" is on.** Without it, $5 is only a notification.
 3. An alert at $3.
+
+The limit covers the whole organisation. On 2026-12-24 its project had **three members**: their use counts towards the same $5, and an administrator among them could change the limit. The owner should check Settings → Organization → People, and who receives the alerts.
 
 A small amount can still go over, because enforcement is not instant. When the limit is reached, AI features stop until the next month; everything else works.
 

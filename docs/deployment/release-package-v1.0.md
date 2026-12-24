@@ -25,8 +25,8 @@
 | 4 | Encrypted backup | The one from 2026-12-23 12:34 UTC passes its checksum: `prod-20261223T123302Z.dump.gpg`, `95ee1a30b520b15cc19f3be7c54a5e4f98533c1f121849b4f5497652eed4619e`. **A new one is needed on release day** | **Owner** |
 | 5 | **Second copy of that new backup, away from this computer** | **Not done. Blocks the release** | **Owner** |
 | 6 | Neon branch `before-c6e2f8a4d1b9` | Done 2026-12-24, about 08:59 UTC: `br-wild-sound-bjq2irv6`, from `production`, data and schema, never expires | Claude, approved by the owner |
-| 7 | OpenAI: $5 hard limit, $3 alert | **Not confirmed** | **Owner** |
-| 8 | Fly: $4 alert | **Does not exist** (read 2026-12-24) | **Owner** |
+| 7 | OpenAI: $5 hard limit, $3 alert | Confirmed 2026-12-24 | Owner |
+| 8 | Fly: $4 alert | Created and confirmed 2026-12-24 | Claude, approved by the owner |
 | 9 | Deployment approved in writing | **Not given** | **Owner** |
 
 ### Commands for the owner

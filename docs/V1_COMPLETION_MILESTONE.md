@@ -60,7 +60,7 @@ Gates 2 and 3 stay closed at v1.0. That does not make v1.0 incomplete: real data
 | OR-2 | The database and CV files have been restored together, and the time recorded | **Met in isolation** ([workstream 6](phase-5/06-recovery-rehearsal.md)); not on Neon or Fly |
 | OR-3 | A verified backup exists away from the owner's computer | **Open** (owner) |
 | OR-4 | Releases need approval and have a tested way back | Met |
-| OR-5 | Provider spending limits are set | **Open** (owner) |
+| OR-5 | Provider spending limits are set | **Met** 2026-12-24, [seen at both providers](deployment/release-day-checklist-v1.0.md#1-prerequisites) |
 
 ## 3. What blocks completion
 
@@ -73,7 +73,7 @@ This list is closed. Nothing is added to it except by the audit rule in section 
 | 3 | ~~A full recovery has not been rehearsed~~ | OR-2 | Workstream 6 is complete: 3 of 3 rehearsals passed |
 | 4 | ~~The finished work has not been audited as a whole~~ | All | Done 2026-12-24: [engineering complete](V1_FINAL_AUDIT.md). A-12 needs the release |
 | 5 | Workstreams 1 to 7 are not in production | SR-3, SR-4, RR-2, RR-4 | **One** release, with approval |
-| 6 | Three account tasks | OR-3, OR-5 | Owner: copy the encrypted backup elsewhere; set OpenAI's $5 hard limit; set Fly's $4 alert |
+| 6 | Three account tasks | OR-3, OR-5 | Owner: copy the encrypted backup elsewhere. Done: OpenAI's $5 hard limit and Fly's $4 alert |
 
 Each workstream ends when its requirement is met. Finding that something *could* be better does not extend it.
 
