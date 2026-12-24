@@ -9,7 +9,8 @@
 | # | Item | Status | Evidence |
 |---|---|---|---|
 | 1 | CI for the release preparation | **Confirmed** | [Run 51550927089](https://github.com/Omoefe-Ugboma/flextech-careeros/actions/runs/51550927089): 7 of 7 jobs, commit `29e64de` |
-| 2 | OpenAI: $5 hard limit, $3 alert | **Confirmed** | 2026-12-24, OpenAI's Limits page: $5.00, "Limit enforced", alerts at $3, $4.80 and $5; $0.02 used this month. The live application's key belongs to that organisation and project. The owner's account is the only one marked Owner (section 2) |
+| 2 | OpenAI: $5 hard limit, $3 alert | **Confirmed** | 2026-12-24, OpenAI's Limits page: $5.00, "Limit enforced", alerts at $3, $4.80 and $5; $0.02 used this month. The live application's key belongs to that organisation and project. The account the owner signed in with is the only one marked Owner (section 2) |
+| 2a | OpenAI: who the other accounts belong to | **Pending** | One other personal account and two service accounts are **not identified**. Only the owner's explicit confirmation counts, not a familiar name. Until then no member, service account or key is changed |
 | 3 | Fly: $4 alert | **Confirmed** | Created 2026-12-24 with the owner's approval; `fly billing alert` then showed $4.00, not reached. It goes to the organisation's only administrator (the owner) and its billing email. **Open: the billing email is shown only in the dashboard** |
 | 4 | Slack: workspace, private channel `careeros-alerts`, phone notification seen. No webhook yet | **Pending** | The owner confirms the phone test |
 | 5 | UptimeRobot: account, email verified, **no monitor** | **Pending** | The owner confirms that the monitor list is empty |
@@ -28,7 +29,7 @@
 2. **"Enforce a hard limit" is on.** Without it, $5 is only a notification.
 3. An alert at $3.
 
-The limit covers the whole organisation. On 2026-12-24 Settings → Organization → People showed one Owner (the project's owner), one other personal account without that mark, and two service accounts, which are keys for programs and not people. Whatever they use counts towards the same $5. The owner still has to confirm that the other personal account and both service accounts are theirs. **Nothing was changed.** The page does not say who receives the alerts.
+The limit covers the whole organisation. On 2026-12-24 Settings → Organization → People showed one Owner (the project's owner), one other personal account without that mark, and two service accounts, which are keys for programs and not people. Whatever they use counts towards the same $5. **Who the other three belong to is not known** until the owner confirms it. Nothing was changed. The page does not say who receives the alerts.
 
 A small amount can still go over, because enforcement is not instant. When the limit is reached, AI features stop until the next month; everything else works.
 
