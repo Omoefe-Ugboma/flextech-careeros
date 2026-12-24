@@ -90,10 +90,10 @@ docker push registry.fly.io/careeros-demo:rel-a1ad5e0
 fly secrets set --stage --app careeros-demo MIGRATION_APPROVED_REVISION=c6e2f8a4d1b9
 ```
 
-**Now the comparison with writes blocked** ([checklist](release-day-checklist-v1.0.md#4-release-day-in-order), step 7). Only if it passes:
+Then one command takes the site offline, compares, deploys, compares again and starts v1.0 ([what it checks](release-day-checklist-v1.0.md#4-release-day-in-order), step 7b):
 
 ```powershell
-fly deploy --config ..\careeros-release-a1ad5e0\fly.toml --app careeros-demo --ha=false --image registry.fly.io/careeros-demo:rel-a1ad5e0
+& "C:\Program Files\Git\bin\bash.exe" deploy/compare-production.sh "C:\Users\HP\Desktop\Interview\REA\careeros-backups\prod-20261224T130440Z.manifest.json" 28359bd2ea033cd14d490894915ee18c47337176106b6aaf438f389ca819ed79 --release
 ```
 
 ```powershell
@@ -134,7 +134,7 @@ Push-Location backend; .venv\Scripts\python -m scripts.check_visitor_address htt
 
 Roll back if `/health/ready` fails for 5 minutes, sign-in fails, one organisation can see another's data, or server errors repeat.
 
-- **The release step refuses, or the deployment fails before the new version starts:** v21 is still running. Check the image and database revision first.
+- **The release step refuses, or the deployment fails before the new version starts:** the script compares again; if nothing was changed it puts v21 back online. Check the image and database revision first.
 - **After the migrations:** use the commands below. **Never `fly deploy` with v21:** its release step refuses the newer database.
 
 Only if step D was done, first:
@@ -146,10 +146,22 @@ fly secrets unset CLIENT_IP_HEADER --app careeros-demo
 Then return to v21:
 
 ```powershell
-fly machine update d8d97e70f256d8 --app careeros-demo --image registry.fly.io/careeros-demo@sha256:54095397aac6cfd15b34c705ebaedd8b6d7635a152797cb2ba035bcbdef8a9ae --yes
+fly machine update d8d97e70f256d8 --app careeros-demo --image registry.fly.io/careeros-demo:rel-f485da0 --yes
 ```
 
-Then put the site online (`fly machine uncordon` and `fly machine start`, as in the checklist), check `/health/ready` and run the smoke check. Leave the two new tables: v21 ignores them. v21 works with either database role. Both were tested locally. A rollback also brings back v21's weaknesses, so it is a short stop, not a place to stay. Restoring data is a separate decision.
+It changes the image only and keeps memory, volume and automatic stop. Then turn traffic on and start it; neither does harm if it was already done:
+
+```powershell
+fly machine uncordon d8d97e70f256d8 --app careeros-demo
+```
+
+```powershell
+fly machine start d8d97e70f256d8 --app careeros-demo --wait
+```
+
+Expected: `fly image show --app careeros-demo` reports `sha256:96d2e0fed2684c34e35c294e2d00d4007d8c28ea55d8f60d4f08d45494dabdf1`, `/health/ready` is 200 and the smoke check passes.
+
+**Checked on 2026-12-24, without running it:** the tag is in Fly's registry and is exactly the image that production runs; the machine id, the syntax and the behaviour were read in the installed `fly` 0.5.38 and its source. **Not tested on Fly:** the image change itself. Leave the two new tables: v21 ignores them. v21 works with either database role. Both were tested locally. A rollback also brings back v21's weaknesses, so it is a short stop, not a place to stay. Restoring data is a separate decision.
 
 ## 5. Monitoring, prepared but not connected
 

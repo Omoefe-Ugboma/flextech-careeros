@@ -21,6 +21,11 @@ open here, not even one that has only read, and none may be prepared.
 The server's own transaction number is printed but not judged: Neon's health
 monitor writes to its separate database "postgres" every 45 seconds.
 
+--migrated REVISION is for the moment after the migrations, before the
+application starts: the database must be at that revision and may hold MORE
+than the backup (new tables), but everything in the backup must be there
+unchanged. A write that slipped in before the migrations shows up here.
+
 It reads in READ ONLY transactions and prints names and counts, never data
 or the connection string. Exit: 0 exact match, 1 differences, 2 error.
 """
@@ -108,8 +113,15 @@ def writes(before, compared, settled) -> list[str]:
     return found
 
 
-def differences(expected: dict, actual: dict) -> list[str]:
+def differences(expected: dict, actual: dict, migrated: str | None = None) -> list[str]:
     found = []
+    if migrated:
+        expected = {**expected, "alembic_revision": migrated}
+        # The revision is also the one row of alembic_version.
+        actual = {
+            **actual,
+            "contents": {**actual["contents"], "alembic_version": expected["contents"].get("alembic_version")},
+        }
     for key in sorted((expected.keys() | actual.keys()) - {"created_at", "cv_files"}):
         a, b = expected.get(key), actual.get(key)
         if a == b:
@@ -117,12 +129,18 @@ def differences(expected: dict, actual: dict) -> list[str]:
         if isinstance(a, dict) and isinstance(b, dict):
             for name in sorted(a.keys() | b.keys()):
                 x, y = a.get(name), b.get(name)
-                if x == y:
+                if x == y or (migrated and x is None):
                     continue
                 if isinstance(x, dict) and isinstance(y, dict):
-                    found += [f"{name}: {n}" for n in sorted(x.keys() | y.keys()) if x.get(n) != y.get(n)]
+                    found += [
+                        f"{name}: {n}"
+                        for n in sorted(x.keys() if migrated else x.keys() | y.keys())
+                        if x.get(n) != y.get(n)
+                    ]
                 else:
                     found.append(f"{key}: {name}")
+        elif migrated and isinstance(a, list) and isinstance(b, list):
+            found += [f"{key}: {x}" for x in a if x not in b]
         else:
             found.append(key)
     return found
@@ -133,6 +151,7 @@ def main() -> int:
     parser.add_argument("--url-env", required=True)
     parser.add_argument("--manifest", required=True)
     parser.add_argument("--columns")
+    parser.add_argument("--migrated", metavar="REVISION")
     parser.add_argument("--require-quiet", type=int, metavar="SECONDS")
     args = parser.parse_args()
     try:
@@ -155,7 +174,7 @@ def main() -> int:
     except Exception as exc:  # noqa: BLE001  (a driver's message can name the host)
         print(f"could not read the database ({type(exc).__name__})")
         return 2
-    found = differences(expected, actual)
+    found = differences(expected, actual, args.migrated)
     if args.columns and args.columns != fingerprint:
         found.append("columns: order, type, NOT NULL or default")
     kinds = ", ".join(f"{len(v)} {PLURAL[k]}" for k, v in actual["definitions"].items())
@@ -173,7 +192,8 @@ def main() -> int:
             print(f"no open transaction ({elsewhere} write(s) in other databases of the server)")
     for name in found[:40]:
         print(f"  DIFFERENT {name}")
-    print("EXACT MATCH" if not found else f"NOT A MATCH: {len(found)} difference(s)")
+    matches = "UNCHANGED: everything in the backup is still there" if args.migrated else "EXACT MATCH"
+    print(matches if not found else f"NOT A MATCH: {len(found)} difference(s)")
     return 1 if found else 0
 
 

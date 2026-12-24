@@ -18,7 +18,7 @@
 | 7 | Neon's allowance is enough for the outside monitor | **Moved to after the release** by the owner, 2026-12-24 | Needed for step F only: section 3 |
 | 8 | New encrypted backup | **Confirmed** | `prod-20261224T130440Z`, read 2026-12-24 13:10 UTC, `BACKUP VERIFIED`, SHA-256 `c1a8a93684299b17ef58eeb17996c39283d0570efcfd5757a77cf69fb7732ccb`. Exact match with production at 14:34 and 14:37 UTC: 34 tables, 329 rows, all contents, 146 indexes, 113 constraints, 8 triggers, 5 functions, 32 sequences. Compared once more just before deployment: section 4 |
 | 9 | Second copy, away from this computer | **Confirmed** | `SECOND COPY VERIFIED`, 2026-12-24 14:39 UTC. Downloaded from the owner's OneDrive website; all three files identical to the originals; decrypted with the owner's passphrase and restored in memory: `EXACT MATCH`. Columns fingerprint `28359bd2ea033cd14d490894915ee18c47337176106b6aaf438f389ca819ed79`, the same as production's |
-| 10 | CV snapshot | **Confirmed** | `vs_xygXqj3w7a8gCaaBjQDRM`, `created` 2026-12-24 14:39:46 UTC, kept 5 days. Good for a deployment that starts before 15:39 UTC; after that, a new one |
+| 10 | CV snapshot | **Taken again just before the release** | It must be less than an hour old when the deployment starts. Earlier ones from 2026-12-24 are spares |
 | 11 | Written deployment approval | **Pending** | |
 | 12 | Release candidate checked again | **Confirmed** | 2026-12-24, twice: [results](release-package-v1.0.md#7-test-results). At 10:30 UTC: same digest, 18 of 18 rehearsal checks, production healthy on v21 at `b9e4a6d2f0c5`, demo mode |
 
@@ -125,15 +125,24 @@ The CV snapshot must be less than an hour old at deployment. **The database back
   & "C:\Program Files\Git\bin\bash.exe" deploy/compare-production.sh "C:\Users\HP\Desktop\Interview\REA\careeros-backups\prod-20261224T130440Z.manifest.json" --drill
   ```
 
-- [ ] **7b. Final comparison with writes blocked.** It is the first part of the deployment and **needs the same approval, because it takes the site offline**. First stage the migration approval and push the image (section 5, A and B). Then:
+- [ ] **7b. Offline, final comparison, deployment and migrations, as one command** (same approval). First push the image and stage the migration approval (section 5, A and B). Wait 3 minutes after the drill. Then:
 
   ```powershell
-  & "C:\Program Files\Git\bin\bash.exe" deploy/compare-production.sh "C:\Users\HP\Desktop\Interview\REA\careeros-backups\prod-20261224T130440Z.manifest.json" 28359bd2ea033cd14d490894915ee18c47337176106b6aaf438f389ca819ed79 --block-writes
+  & "C:\Program Files\Git\bin\bash.exe" deploy/compare-production.sh "C:\Users\HP\Desktop\Interview\REA\careeros-backups\prod-20261224T130440Z.manifest.json" 28359bd2ea033cd14d490894915ee18c47337176106b6aaf438f389ca819ed79 --release
   ```
 
-  It turns off traffic to the only machine and stops the application: requests, both background workers and the start-up seed are one process there. Real requests must then fail and must not start it. For 20 seconds and during the comparison, no row may be inserted, updated or deleted in this database (Neon's own health monitor writes to a separate database every 45 seconds; that does not count), and no other session may have a transaction open in this database, not even one that has only read so far. It must end with `PRODUCTION MATCHES THE BACKUP`; the site then stays offline and the deployment follows at once. On any difference it puts v21 back online by itself: stop, and make a new verified backup.
+  | It does | It goes on only if |
+  |---|---|
+  | Checks the machine | There is exactly one, on v21's image |
+  | Turns off traffic and stops the machine: requests, both background workers and the start-up seed are one process there | Fly reports `stopped` and `cordoned`; both addresses refuse requests; requests do not start it |
+  | Compares production with the backup | Everything matches. For 20 seconds before, during and 11 seconds after, no row was written in this database and no other session had a transaction open |
+  | Deploys at once: `fly deploy` runs the two migrations and then replaces the version. **It leaves a stopped machine stopped, without a health check** | It ends without an error, with the approved image |
+  | Compares again before the new version starts | Everything in the backup is still there unchanged. This shows a write made between the comparison and the migrations |
+  | Turns traffic on and starts v1.0 | Both addresses answer `/health/ready` |
 
-  The check ends with the comparison: a direct write in the short time before the migrations start would not be seen. So until the deployment nobody may use Neon's SQL editor. If anything was written, or the machine was started, compare again.
+  It ends with `DEPLOYED`. **Any failure stops it.** If nothing was changed, v21 goes back online by itself. After the migrations the site stays offline until the rollback (section 5) or a decision.
+
+  **Neon rule, from the start of 7a until the owner is told that the release is finished:** nobody opens Neon's SQL editor or Tables page, resets or restores a branch, or connects any other program to the production database. Neon cannot block its owner, so this is a rule and not a lock. The comparisons detect a write; they do not prevent it.
 - [ ] **8. Release:** section 5
 
 **When the CV snapshot must be new:** always on release day, and again if the release moves by more than an hour or a CV was uploaded or deleted since. The one from 2026-12-24 06:34 UTC (`vs_eY5Z6NPok0e5t7Kzyky9`) is a spare and expires about 29 December. Snapshots are kept 5 days, so the release-day one is gone before the seven days of observation end; Fly's daily ones continue.
@@ -167,9 +176,8 @@ Commands and way back for each step: [release package](release-package-v1.0.md#3
 **B. Deploy and migrate**
 
 - [ ] `MIGRATION_APPROVED_REVISION=c6e2f8a4d1b9` staged; no other setting changed
-- [ ] Comparison with writes blocked passed (section 4, step 7)
-- [ ] Deployment ended without an error; start and finish time written down
-- [ ] Site back online. Fly's documentation does not say whether a deployment turns traffic on again, so always run both:
+- [ ] The command in section 4, step 7b, ended with `DEPLOYED`; start and finish time written down
+- [ ] `fly machine list --app careeros-demo` shows one machine. If the site is not online, these two put it back:
 
   ```powershell
   fly machine uncordon d8d97e70f256d8 --app careeros-demo
@@ -216,8 +224,8 @@ Commands and way back for each step: [release package](release-package-v1.0.md#3
 **Go back to v21 if** `/health/ready` fails for 5 minutes, sign-in fails, one organisation can see another's data, or server errors repeat. If step D was done, unset `CLIENT_IP_HEADER` first. Then run this, and the two commands that put the site back online:
 
 ```powershell
-fly machine update d8d97e70f256d8 --app careeros-demo --image registry.fly.io/careeros-demo@sha256:54095397aac6cfd15b34c705ebaedd8b6d7635a152797cb2ba035bcbdef8a9ae --yes
+fly machine update d8d97e70f256d8 --app careeros-demo --image registry.fly.io/careeros-demo:rel-f485da0 --yes
 ```
 
-- [ ] `fly image show` reports `sha256:96d2e0fed2684c34e35c294e2d00d4007d8c28ea55d8f60d4f08d45494dabdf1`: the image inside the one above
+- [ ] `fly image show` reports `sha256:96d2e0fed2684c34e35c294e2d00d4007d8c28ea55d8f60d4f08d45494dabdf1`: v21, exactly what ran before the release
 - [ ] `/health/ready` is 200 and the smoke check passes on v21. Leave the new tables. **Never `fly deploy` v21:** its release step refuses the newer database
