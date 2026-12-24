@@ -37,8 +37,8 @@ Settings live in [`fly.toml`](../../fly.toml). Secrets set: `DATABASE_URL`, `ALE
 | Application role | **The table owner.** The restricted role `careeros_app` does not exist (S-1) | 2026-12-23 |
 | Plan | Free: suspends when the allowance runs out, never charges | 2026-12-22 |
 | Restore window | 6 hours, the most Free allows | 2026-12-22 |
-| Usage | 9.97 of 100 compute hours since 19 December; 36 MB of 1 GB | 2026-12-22 |
-| Branches | `production` and `before-b9e4a6d2f0c5` (data and schema from before v20; never expires) | 2026-12-22 |
+| Usage | 17.86 of 100 compute hours since 19 December (9.97 on 2026-12-22); 37 MB of 1 GB | 2026-12-24 |
+| Branches | `production`, `before-b9e4a6d2f0c5` (from before v20) and `before-c6e2f8a4d1b9` (from before v1.0); neither copy expires | 2026-12-24 |
 
 ## Resend
 

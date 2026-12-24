@@ -24,7 +24,7 @@
 | 3 | CV snapshot | Done 2026-12-24: `vs_eY5Z6NPok0e5t7Kzyky9`, `created`, kept 5 days | Claude |
 | 4 | Encrypted backup | The one from 2026-12-23 12:34 UTC passes its checksum: `prod-20261223T123302Z.dump.gpg`, `95ee1a30b520b15cc19f3be7c54a5e4f98533c1f121849b4f5497652eed4619e`. **A new one is needed on release day** | **Owner** |
 | 5 | **Second copy of that new backup, away from this computer** | **Not done. Blocks the release** | **Owner** |
-| 6 | Neon branch `before-c6e2f8a4d1b9` | **Not done:** Neon was signed out | **Owner** |
+| 6 | Neon branch `before-c6e2f8a4d1b9` | Done 2026-12-24, about 08:59 UTC: `br-wild-sound-bjq2irv6`, from `production`, data and schema, never expires | Claude, approved by the owner |
 | 7 | OpenAI: $5 hard limit, $3 alert | **Not confirmed** | **Owner** |
 | 8 | Fly: $4 alert | **Not confirmed** | **Owner** |
 | 9 | Deployment approved in writing | **Not given** | **Owner** |
@@ -49,7 +49,7 @@ $from = "C:\Users\HP\Desktop\Interview\REA\careeros-backups"; $f = Get-ChildItem
 
 A copy in a cloud folder also counts, if it survives the loss of this computer. Keep the passphrase somewhere else: without it the copy is useless, and together they protect nothing.
 
-**Neon branch** (6). Console → the CareerOS project → Branches → Create branch. Parent `production`, name `before-c6e2f8a4d1b9`, current data and schema, no expiry. It costs nothing on the Free plan and does not affect production.
+**Neon branch** (6). It holds the data as it was when the branch was made. If production's data changes before the release, make another from `production` with a new name; **set Auto-delete to Never, because the form suggests 1 day.**
 
 If the release is more than a day after the snapshot in item 3, take a new one:
 
@@ -183,6 +183,8 @@ It passes only when the owner sees the message on the phone.
 | Interval | **60 minutes. The default of 5 would use up Neon's allowance in about 17 days and take the site down** |
 | Timeout | 30 seconds |
 | Notify | The owner's email, and the phone app if wanted |
+
+**Decide about Neon's allowance first.** On 2026-12-24 the console showed 17.86 of 100 compute hours used since 19 December. That is about 107 a month at the same rate, though it includes release work and testing. The monitor adds an estimated 46. If use does not fall in a quiet week, check every few hours instead, or move to a paid plan.
 
 An outage can go unnoticed for about an hour, or two if the provider waits for a second failure. In the first week, compare Neon's compute hours with the [estimate](../operations/monitoring-and-incident-response.md#connecting-a-channel-owner-not-done-needs-approval).
 
