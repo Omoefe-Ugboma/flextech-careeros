@@ -12,7 +12,7 @@
 | 2 | OpenAI: $5 hard limit, $3 alert | **Confirmed** | 2026-12-24, OpenAI's Limits page: $5.00, "Limit enforced", alerts at $3, $4.80 and $5; $0.02 used this month. The live application's key belongs to that organisation and project. The account the owner signed in with is the only one marked Owner (section 2) |
 | 2a | OpenAI: who the other accounts belong to | **Not identified**: open risk, does not block a synthetic demonstration | The owner's answers, 2026-12-24: the other personal account is a member but not an owner or administrator, and whose it is is **not confirmed**; both service accounts are **not identified**. No member, service account or key is changed. The $5 limit covers whatever they use |
 | 3 | Fly: $4 alert | **Confirmed** | Created 2026-12-24 with the owner's approval; `fly billing alert` then showed $4.00, not reached. It goes to the organisation's only administrator (the owner) and its billing email. **Open: the billing email is shown only in the dashboard** |
-| 4 | Slack: workspace, private channel `careeros-alerts`, phone notification seen. No webhook yet | **Pending: not started** | The owner's answer, 2026-12-24: workspace, channel and phone test not yet done. Needed for step E and the `v1.0.0` tag, not for steps A to D |
+| 4 | Slack webhook for the private channel `careeros-alerts` | **Connected**; test message pending | Set by the owner on 2026-12-24 at a hidden prompt; the application reads it in a valid format. The test alert is not approved yet. Needed for the `v1.0.0` tag |
 | 5 | UptimeRobot: account, email verified, **no monitor** | **Pending: not started** | The owner's answer, 2026-12-24: account not yet verified, empty list not yet confirmed. Needed for step F, not for steps A to E |
 | 6 | Neon branch `before-c6e2f8a4d1b9` | **Confirmed** | Seen in Neon's console, never expires. At 10:30 UTC no production row had been added or updated since it was made |
 | 7 | Neon's allowance is enough for the outside monitor | **Moved to after the release** by the owner, 2026-12-24 | Needed for step F only: section 3 |
@@ -210,7 +210,7 @@ Commands and way back for each step: [release package](release-package-v1.0.md#3
 
 **E. Alerts**
 
-- [ ] The owner creates the Slack webhook and types it at the hidden prompt. It is never pasted in chat
+- [x] The owner creates the Slack webhook and types it at the hidden prompt. It is never pasted in chat
 - [ ] The test alert arrives on the owner's phone
 
 **F. Outside monitor**, starting at 4 hours (section 3)
@@ -253,4 +253,4 @@ Times in UTC. Every step passed at the first attempt.
 | Sign-in from a phone on mobile data | **PASSED**, confirmed by the owner: dashboard, profile, CV processing and activity shown, warning visible |
 | Checks after step D | At 18:43 the release check stopped at the demo sign-in (400). Cause: it ran inside the machine, whose own address is not public, and the application refuses that by design. Visitors were not affected. The check now signs in from outside: 21 passed, 0 failed, `RELEASE CHECKS PASSED` |
 
-**Not done:** the rollback to v21 was not needed and stays **untested on Fly**. A successful CV upload on Fly was not tried. The alert channel, the outside monitor, the tag `v1.0.0` and the seven days are open.
+**Not done:** the rollback to v21 was not needed and stays **untested on Fly**. A successful CV upload on Fly was not tried. The test alert, the outside monitor, the tag `v1.0.0` and the seven days are open.

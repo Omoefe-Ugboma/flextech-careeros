@@ -1,6 +1,6 @@
 # Codebase guide
 
-How the code is organised, and what happens inside it for the requests that matter most. Paths starting `app/` are under `backend/`; paths starting `src/` are under `frontend/`. Written against commit `d666282`; to be checked again at the v1.0 tag.
+How the code is organised, and what happens inside it for the requests that matter most. Paths starting `app/` are under `backend/`; paths starting `src/` are under `frontend/`. Written against commit `d666282`; file names checked again against v1.0 on 2026-12-24.
 
 ## 1. The rule behind the folders
 

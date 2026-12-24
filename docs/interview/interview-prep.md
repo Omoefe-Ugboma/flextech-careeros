@@ -27,7 +27,7 @@ FastAPI (Python 3.12) ── SQLAlchemy 2 ── PostgreSQL 18 (Neon) / SQLite a
    ├─ recovery worker: claims + tokens; resumes abandoned processing safely
    └─ OpenAI Responses API via one choke point: parse_structured()
 Deployed: one Docker image on Fly.io (non-root, health check, volume for CVs), Neon Postgres.
-Built and tested, waiting for the v1.0 release: a restricted database role, limits by visitor address, and a total AI spending limit.
+In production since v1.0: a restricted database role, limits by visitor address, and a total AI spending limit.
 ```
 
 ## 3. Design decisions worth talking about (with trade-offs)
@@ -39,7 +39,7 @@ Built and tested, waiting for the v1.0 release: a restricted database role, limi
 
 ### Audit integrity (Phase 3.8)
 - **Append-only records:** approvals and application events are made append-only by **PostgreSQL triggers**, not just application code. `UPDATE`, `DELETE` and `TRUNCATE` are refused.
-- **The guards hold only against a non-owner role.** So a **restricted app role** was built, with only `INSERT` and `SELECT` on those tables, while migrations run as the owner role (`ALEMBIC_DATABASE_URL`). **It is tested but not yet used in production**, so today the triggers protect against mistakes, not against someone holding the application's own database login.
+- **The guards hold only against a non-owner role.** So a **restricted app role** was built, with only `INSERT` and `SELECT` on those tables, while migrations run as the owner role (`ALEMBIC_DATABASE_URL`). **In production since v1.0**, so even someone holding the application's own database login cannot change that history. The owner role still can.
 - **Migration safety:** the migration records a **checksum** of the legacy rows before and after. It rolls back on any difference, and takes its locks in a fixed order with a lock timeout.
 
 ### AI layer (Phases 3.9 and 4.1): the one you'll be asked about most

@@ -94,7 +94,7 @@ Assume it can succeed and limit what it can do. The model has no tools and canno
 
 <details><summary>How do you control cost?</summary>
 
-Limits on input and output size, calls at once, use per person each day, and total spending each day and month. The total is reserved before each request and corrected afterwards, so a crash cannot hide spending. The provider's own limit is the last layer. The total limit is built and tested, and waits for the v1.0 release.
+Limits on input and output size, calls at once, use per person each day, and total spending each day and month. The total is reserved before each request and corrected afterwards, so a crash cannot hide spending. The provider's own limit is the last layer. The total limit has been in production since v1.0.
 </details>
 
 <details><summary>Why is retrieval scoped in the query?</summary>

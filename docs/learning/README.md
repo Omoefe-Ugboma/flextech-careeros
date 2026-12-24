@@ -1,5 +1,7 @@
 # Learning CareerOS from the ground up
 
+**Start with the [16-week programme](programme.md)**, which puts these modules in a weekly order, and its [baseline assessment](baseline-assessment.md). Maps: [architecture](maps/architecture-map.md), [source code](maps/source-code-map.md), [database and API](maps/database-and-api-map.md), [one request](maps/request-lifecycle.md).
+
 Fourteen modules, from one request to defending the whole design in an interview. Each has the same four parts:
 
 - **Read**: the real files, in order.
@@ -17,7 +19,7 @@ Never experiment in the project itself. Make a separate copy on its own branch, 
 git worktree add ..\careeros-learning -b learning
 ```
 
-Then, in each new terminal, use test settings. Nothing here can reach a real database, OpenAI or email:
+Then, in **each new terminal**, use test settings, so that nothing can reach a real database, OpenAI or email. Without them the application reads the real local settings file, if there is one:
 
 ```powershell
 cd C:\Users\HP\Desktop\Interview\REA\careeros-learning\backend

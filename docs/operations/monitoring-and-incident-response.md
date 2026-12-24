@@ -1,6 +1,6 @@
 # Monitoring and incident response runbook
 
-**Status, 2026-12-24: nobody is told when production fails.** The alerting described here runs in production since v1.0, but writes only to the log until the owner connects an alert channel and an outside monitor. Response times and contacts are PENDING OWNER APPROVAL.
+**Status, 2026-12-24: connected, not proven.** The alert channel (Slack) is set in production, but no message has been sent through it. There is no outside monitor yet, so a site that is completely down tells nobody. Response times and contacts are PENDING OWNER APPROVAL.
 
 ## How it works
 
@@ -58,7 +58,7 @@ These are not alerts, but are worth searching for: many 429s on sign-in (passwor
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `ALERT_WEBHOOK_URL` | Not set | Where messages go. **A secret**: whoever has it can post to the channel |
+| `ALERT_WEBHOOK_URL` | Not set | Where messages go. Set in production since 2026-12-24. **A secret**: whoever has it can post to the channel |
 | `ALERT_5XX_THRESHOLD` | 5 | Server errors in the window before `server_errors` |
 | `ALERT_WINDOW_SECONDS` | 300 | The window |
 | `ALERT_COOLDOWN_SECONDS` | 900 | The first repeat; later ones wait 4 and 16 times as long |

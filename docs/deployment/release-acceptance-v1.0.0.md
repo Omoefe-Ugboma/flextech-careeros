@@ -30,7 +30,7 @@
 | Smoke check | PASS, 21 of 21, also from outside after the last setting |
 | Visitor address on Fly | PASS, `SAFE`; the owner signed in from a phone over mobile data |
 | Database role | PASS, `restricted as designed` |
-| One test alert reaches the owner | **PENDING**: no alert channel yet |
+| One test alert reaches the owner | **PENDING**: the Slack webhook is connected (2026-12-24, valid format, read by the application), but sending the test needs the owner's approval |
 
 Also passed: `RELEASE CHECKS PASSED` (280 to 283 MB of memory free at rest, demo mode, one CV at a time, AI limits $0.50 and $4.00, six CV upload rules, nothing stored) and the exact warning banner.
 
@@ -38,13 +38,14 @@ CI: 7 of 7 on the later commits of the branch. The first run on the release cand
 
 ## Open before the tag `v1.0.0`
 
-- [ ] Alert channel connected, and the owner sees the test alert on the phone
+- [x] Alert channel connected, 2026-12-24
+- [ ] The owner approves one test alert and sees it on the phone
 - [ ] Outside monitor running, and its test message seen
 - [ ] The owner approves the tag
 
 ## Limits of this evidence
 
-- The seven-day observation has not started. **It is not claimed until it has passed.**
+- The seven-day observation has not started; its start is to be agreed. **It is not claimed until it has passed.**
 - Not tested on Fly: the rollback to v21, a successful CV upload on v1.0, and memory under load.
 - Uploads are often not read at the first attempt when many arrive at once (D-7).
 - CVE-2026-156183 is mitigated, not fixed.

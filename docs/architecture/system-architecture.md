@@ -1,6 +1,6 @@
 # CareerOS system architecture
 
-As built on `rebuild-v2`, updated 2026-12-23. Production runs v21. Parts marked † arrived with v20. Phase 5 parts (restricted database role, `core/client_ip`, `services/auth/rate_limits`, `integrations/ai_budget`) are built but not released. For a guided tour of the code, see the [codebase guide](../learning/codebase-guide.md).
+As built for v1.0 (`a1ad5e0`), in production since 2026-12-24. Parts marked † arrived with v20. For a guided tour of the code, see the [codebase guide](../learning/codebase-guide.md) and the [architecture map](../learning/maps/architecture-map.md).
 
 ## Overview
 
@@ -14,7 +14,7 @@ flowchart LR
   A --> V[(CV files, Fly volume)]
   A -->|structured output, no tools| O[OpenAI]
   A -->|HTTPS| R[Resend email]
-  A -->|"optional https webhook †"| W[Alert channel]
+  A -->|"https webhook †"| W[Slack alert channel]
 ```
 
 | Layer | Technology | Where |
@@ -22,7 +22,7 @@ flowchart LR
 | Frontend | React 19, TypeScript, Vite | `frontend/src` (`pages`, `components`, `context`, `lib`) |
 | API | FastAPI routers, Pydantic schemas | `backend/app/api`, `app/schemas` |
 | Business rules | Plain Python services | `backend/app/services` |
-| Data | SQLAlchemy models (34 tables; 32 in v21), Alembic | `backend/app/models`, `backend/migrations` |
+| Data | SQLAlchemy models (34 tables), Alembic | `backend/app/models`, `backend/migrations` |
 | External services | OpenAI, Resend | `app/integrations/openai_client.py`, `app/services/email.py` |
 
 ## Modules

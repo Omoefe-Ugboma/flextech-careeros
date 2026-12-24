@@ -6,7 +6,7 @@ After the v1.0 release, 2026-12-24 ([acceptance record](../deployment/release-ac
 |---|---|---|---|---|---|
 | S-1 | The application could change or erase audit history if it used the database owner role | Low since v1.0 | Restricted role `careeros_app` in production, checked 2026-12-24 | Repeat the role check after each release | Done for v1.0 |
 | S-2 | Per-address limits depend on `CLIENT_IP_HEADER` | Low since v1.0 | Set; the check from outside said `SAFE`, and the owner signed in over mobile data, 2026-12-24 | Repeat the check if the address or the host changes | Done for v1.0 |
-| P-2 | Nobody is told when production fails | High | Alerting runs in v1.0 but writes only to the log | Connect the alert channel and the outside monitor (owner) | **Yes** |
+| P-2 | Nobody is told when production fails | High | Slack channel connected 2026-12-24, no message seen yet | Approve and see one test alert; start the outside monitor (owner) | **Yes** |
 | B-1 | Every copy of the backups is on one computer | High | Neon's 6-hour window; a Neon branch from before v20 | Copy the encrypted backup elsewhere | **Yes** |
 | D-2 | CVE-2026-156183 has no fixed release | Medium | Memory limit, live | Adopt the first fixed `pypdf` | Review |
 | D-4 | Little spare memory when sign-ins and CV uploads coincide | **High** | Automatic restart; visitor limits are not yet live (S-2) | Password checks now take turns: [measured](../phase-5/04-memory-timeouts-and-performance.md) and built locally; needs a release | **Yes** |
@@ -19,7 +19,7 @@ After the v1.0 release, 2026-12-24 ([acceptance record](../deployment/release-ac
 | B-5 | A restore brings back withdrawn consent, deleted CVs and old passwords | Medium | [Steps to repeat them](backup-and-disaster-recovery.md), by hand, only if the old database can still be read | Owner to accept, or decide on a record kept elsewhere | **Yes** |
 | C-1 | AI spending, and an OpenAI account shared with members whose owners are not identified | Low | $0.50 a day and $4 a month in CareerOS; OpenAI's enforced $5 | Review who else can use the OpenAI account | **Yes** |
 | C-2 | Fly has no spending cap, and its alert only warns. A $4 alert was created on 2026-12-24 | Low | One machine, no scaling | Read the bill monthly | Yes |
-| C-3 | Sign-ups can use up Resend's 100 emails a day, so real users get no verification or reset email | Medium | Total registration limit, but it is higher | Daily shares built and tested locally; need a release | **Yes** |
+| C-3 | Sign-ups can use up Resend's 100 emails a day, so real users get no verification or reset email | Low since v1.0 | Daily shares for each kind of email, in production since v1.0 | Review the shares before real use | **Yes** |
 | AI-3 | Text hidden in a document can influence AI results | Medium | No tools, fixed output, human review. Review signals find 83%; the target is 90% | Live evaluation | **Yes** |
 | AI-4 | AI accuracy on the live model is not measured | Medium | Human review | Paid evaluation | **Yes** |
 | AI-5 | Fairness of matching is not measured | Medium | Rules only, reasons shown | Design a review with legal advice | **Yes** |
@@ -31,7 +31,7 @@ After the v1.0 release, 2026-12-24 ([acceptance record](../deployment/release-ac
 | SEC-3 | Uploads are not scanned for malware | Medium | Files are read in isolation and only served as downloads | Decide on a scanner | Recommended |
 | P-1 | One machine and one process: any failure or release interrupts everyone | Medium | Automatic restart | Review after load testing | Review |
 | P-7 | Database and CV files are backed up separately and can disagree after a restore | Low | Snapshot and dump taken together at releases | Accept, or use object storage | Review |
-| F-1 to F-5 | Five defects found by the final audit, the most serious in resource use and waiting for email | High | Synthetic data only; automatic restart | [Fixed and tested](../V1_FINAL_AUDIT.md) locally; needs a release | **Yes** |
+| F-1 to F-5 | Five defects found by the final audit, the most serious in resource use and waiting for email | Closed | [Fixed and tested](../V1_FINAL_AUDIT.md), in production since v1.0 | None | Done for v1.0 |
 | P-8 | A slow database query | Low | Stopped after 15 seconds since v1.0 | None | Done for v1.0 |
 | S-6 | Registering an existing address repeatedly answers faster | Low | Registration limits | Accepted for now | Review |
 | B-3 | Four older backups are not encrypted | Medium | Kept on the owner's computer only | Owner decides after the off-computer copy | **Yes** |

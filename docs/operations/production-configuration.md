@@ -23,7 +23,7 @@ Settings live in [`fly.toml`](../../fly.toml). Secrets set: `DATABASE_URL`, `ALE
 | `DATA_MODE` | `demo` | Synthetic data only; `REAL_DATA_RELEASE_APPROVED` is `False` |
 | `ACCOUNT_PURGE_ENABLED` | `False` | Permanent deletion is off |
 | `CLIENT_IP_HEADER` | `Fly-Client-IP` | Limits for each visitor are on, checked from outside on 2026-12-24. A request whose address is not public is refused, so sign-in checks cannot run inside the machine. [Guide](visitor-address-and-rate-limits.md) |
-| `ALERT_WEBHOOK_URL` | Not set | Alerts are only written to the log. [How to connect a channel](monitoring-and-incident-response.md) |
+| `ALERT_WEBHOOK_URL` | Set (secret) | Alerts go to the owner's private Slack channel. Set and in a valid format, checked 2026-12-24. **No message has been sent or seen yet** |
 | `DB_STATEMENT_TIMEOUT_MS` | 15,000 | A query is stopped after 15 seconds |
 | `CV_PARSE_MAX_PROCESSES` | 1 | One CV is read at a time, with up to 128 MB |
 | Registration limit | 300 an hour in total | Above Resend's 100 emails a day |
