@@ -9,12 +9,12 @@
 | # | Item | Status | Evidence |
 |---|---|---|---|
 | 1 | CI for the release preparation | **Confirmed** | [Run 51550927089](https://github.com/Omoefe-Ugboma/flextech-careeros/actions/runs/51550927089): 7 of 7 jobs, commit `29e64de` |
-| 2 | OpenAI: $5 hard limit, $3 alert | **Confirmed** | 2026-12-24, OpenAI's Limits page: $5.00, "Limit enforced", alerts at $3, $4.80 and $5; $0.02 used this month. The live application's key belongs to that organisation and project. **Open: who receives the alerts, and who else can use or change the account** (section 2) |
+| 2 | OpenAI: $5 hard limit, $3 alert | **Confirmed** | 2026-12-24, OpenAI's Limits page: $5.00, "Limit enforced", alerts at $3, $4.80 and $5; $0.02 used this month. The live application's key belongs to that organisation and project. The owner's account is the only one marked Owner (section 2) |
 | 3 | Fly: $4 alert | **Confirmed** | Created 2026-12-24 with the owner's approval; `fly billing alert` then showed $4.00, not reached. It goes to the organisation's only administrator (the owner) and its billing email. **Open: the billing email is shown only in the dashboard** |
-| 4 | Slack account and channel | **Pending** | |
-| 5 | UptimeRobot account, no monitor yet | **Pending** | |
+| 4 | Slack: workspace, private channel `careeros-alerts`, phone notification seen. No webhook yet | **Pending** | The owner confirms the phone test |
+| 5 | UptimeRobot: account, email verified, **no monitor** | **Pending** | The owner confirms that the monitor list is empty |
 | 6 | Neon branch `before-c6e2f8a4d1b9` | **Confirmed** | Seen in Neon's console, never expires |
-| 7 | Neon's allowance is enough for the outside monitor | **Pending** | Quiet week not started: section 3 |
+| 7 | Neon's allowance is enough for the outside monitor | **Pending** | Started 2026-12-24 09:33 UTC, ends 2026-12-31: section 3 |
 | 8 | New encrypted backup | **Pending** | Release day only |
 | 9 | Second copy, away from this computer | **Blocked** until 8 is done | |
 | 10 | CV snapshot | **Pending** | A new one on release day: section 4 |
@@ -28,7 +28,7 @@
 2. **"Enforce a hard limit" is on.** Without it, $5 is only a notification.
 3. An alert at $3.
 
-The limit covers the whole organisation. On 2026-12-24 its project had **three members**: their use counts towards the same $5, and an administrator among them could change the limit. The owner should check Settings → Organization → People, and who receives the alerts.
+The limit covers the whole organisation. On 2026-12-24 Settings → Organization → People showed one Owner (the project's owner), one other personal account without that mark, and two service accounts, which are keys for programs and not people. Whatever they use counts towards the same $5. The owner still has to confirm that the other personal account and both service accounts are theirs. **Nothing was changed.** The page does not say who receives the alerts.
 
 A small amount can still go over, because enforcement is not instant. When the limit is reached, AI features stop until the next month; everything else works.
 
@@ -48,11 +48,11 @@ Free plan: 100 compute hours for each billing period. **When they run out, the d
 
 **Starting point:** 17.86 hours used from 19 to 24 December, about 3.7 a day. That period includes two releases and their testing.
 
-**During the seven days:** close every CareerOS tab, run no tests against the live site, and do not release. Once a day at about the same time, open the Neon console → `my-neon-project` → Usage → Compute, and write the figure here. Reading it does not wake the database; the SQL editor and the Tables page do.
+**During the seven days:** close every CareerOS tab, run no tests against the live site, and do not release. Once a day at about the same time, open the Neon console → `my-neon-project` → Usage → Compute, and write the figure here. Reading it does not wake the database; the SQL editor and the Tables page do. The figure is updated late, so read it at about the same time each day. If the total falls, a new billing period has begun: write that down and count from the new figure.
 
 | Day | Date and time | Compute hours in total | Since the day before |
 |---|---|---|---|
-| 0 | | | |
+| 0 | 2026-12-24 09:33 UTC | 17.86 | |
 | 1 | | | |
 | 2 | | | |
 | 3 | | | |
@@ -71,7 +71,9 @@ Free plan: 100 compute hours for each billing period. **When they run out, the d
 
 If the total passes **70** before the period ends, stop optional use and decide at once. The console's Billing page shows when the period ends; that date is not confirmed yet.
 
-**A quiet week and the week after a release cannot be the same measurement unless nobody tests.** Until the monitor is on, nobody is told when the site cannot start. v1.0 cannot be called complete before the monitor works (OR-1).
+**The owner chose to measure before the release**, so the earliest release is after the reading on 2026-12-31. Until then v21 keeps its known weaknesses. Any release or test on the live site restarts the week.
+
+Until the monitor is on, nobody is told when the site cannot start. v1.0 cannot be called complete before the monitor works (OR-1).
 
 ## 4. Release day, in order
 
@@ -102,8 +104,69 @@ Do 1 to 5 within an hour before deploying. If more than an hour passes, or anyon
 
 - [ ] **5. Neon branch.** If production's data changed since 2026-12-24 08:59 UTC, make another from `production` with a new name, Auto-delete set to Never
 - [ ] **6. Approval.** The owner approves the deployment in writing, naming `a1ad5e0`
-- [ ] **7. Release:** steps A to F of the [release package](release-package-v1.0.md#3-deployment-and-configuration-in-order), one approval at a time
+- [ ] **7. Release:** section 5
 
 **When the CV snapshot must be new:** always on release day, and again if the release moves by more than an hour or a CV was uploaded or deleted since. The one from 2026-12-24 06:34 UTC (`vs_eY5Z6NPok0e5t7Kzyky9`) is a spare and expires about 29 December. Snapshots are kept 5 days, so the release-day one is gone before the seven days of observation end; Fly's daily ones continue.
 
 **Never delete or overwrite** a backup, branch or snapshot during this work.
+
+## 5. The release
+
+Commands and way back for each step: [release package](release-package-v1.0.md#3-deployment-and-configuration-in-order). **One approval at a time. Stop at the first failure.**
+
+| What | Exact value |
+|---|---|
+| Commit | `a1ad5e0` |
+| Image to push | `sha256:e5c5494dea8420b4952865a060aa45d008ff3e378cd0803e7fd2c5834e85df95` |
+| Digest that Fly reports afterwards | `sha256:51b20166682c85e08a8fbe7dade4ebad024934e86e6a5a93fe0fbe6f35ae065c` |
+| Database before and after | `b9e4a6d2f0c5` → `c6e2f8a4d1b9`, through `a7d3c9e1f5b8` |
+| Image to return to (v21) | `sha256:54095397aac6cfd15b34c705ebaedd8b6d7635a152797cb2ba035bcbdef8a9ae` |
+
+**A. Image**
+
+- [ ] Pushed as `rel-a1ad5e0`; the push reports the digest above
+
+**B. Deploy and migrate**
+
+- [ ] `MIGRATION_APPROVED_REVISION=c6e2f8a4d1b9` staged; no other setting changed
+- [ ] Deployment ended without an error; start and finish time written down
+- [ ] `fly image show` reports the digest above; `/health/ready` is 200
+- [ ] Database at `c6e2f8a4d1b9`, 36 tables
+- [ ] Smoke check: 21 passed, 0 failed
+- [ ] `/api/v1/config` says `demo`; the banner reads exactly "Demo: synthetic data only. Do not upload a real CV or personal information."; an upload without the synthetic-data confirmation is refused
+
+**C. Restricted database role**
+
+- [ ] Role created and its connection staged; no password was shown
+- [ ] After the restart, the role check says `restricted as designed`
+- [ ] Smoke check again: 21 passed
+
+**D. Visitor-address limits**
+
+- [ ] `CLIENT_IP_HEADER=Fly-Client-IP` set, and the check run at once: `SAFE`
+- [ ] The owner signs in from a phone on mobile data. If it is refused, or the check says `NOT SAFE`: unset it at once
+
+**E. Alerts**
+
+- [ ] The owner creates the Slack webhook and types it at the hidden prompt. It is never pasted in chat
+- [ ] The test alert arrives on the owner's phone
+
+**F. Outside monitor**, only with the interval decided in section 3
+
+- [ ] The monitor is set to that interval, not to 5 minutes, and its test message arrives
+
+**After A to E**
+
+- [ ] The live machine's free memory is read once and written down (target: at least 64 MB)
+- [ ] `python -m scripts.ai_spend` reports the limits $0.50 a day and $4.00 a month
+- [ ] Logs watched for 30 minutes: no repeated errors
+- [ ] Tag `v1.0.0` and acceptance record
+- [ ] Seven-day observation started. **Not claimed until it has passed**
+
+**Go back to v21 if** `/health/ready` fails for 5 minutes, sign-in fails, one organisation can see another's data, or server errors repeat. If step D was done, unset `CLIENT_IP_HEADER` first. Then:
+
+```powershell
+fly machine update d8d97e70f256d8 --app careeros-demo --image registry.fly.io/careeros-demo@sha256:54095397aac6cfd15b34c705ebaedd8b6d7635a152797cb2ba035bcbdef8a9ae --yes
+```
+
+- [ ] `/health/ready` is 200 and the smoke check passes on v21. Leave the new tables. **Never `fly deploy` v21:** its release step refuses the newer database
