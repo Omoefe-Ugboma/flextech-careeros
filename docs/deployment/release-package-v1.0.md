@@ -1,6 +1,6 @@
 # Release package: CareerOS v1.0 (`a1ad5e0`)
 
-**Status, 2026-12-24: PREPARED, NOT DEPLOYED. Waiting for the owner's explicit deployment approval.** Production still runs v21. Synthetic data only. Basis: the [final audit](../V1_FINAL_AUDIT.md). Run every command from the repository root, in PowerShell.
+**Status, 2026-12-24: PREPARED, NOT DEPLOYED. Waiting for the owner's explicit deployment approval.** Production still runs v21. Synthetic data only. Basis: the [final audit](../V1_FINAL_AUDIT.md). Run every command from the repository root, in PowerShell. **Current status of each prerequisite: [checklist](release-day-checklist-v1.0.md).**
 
 ## 1. What will be released
 
@@ -26,7 +26,7 @@
 | 5 | **Second copy of that new backup, away from this computer** | **Not done. Blocks the release** | **Owner** |
 | 6 | Neon branch `before-c6e2f8a4d1b9` | Done 2026-12-24, about 08:59 UTC: `br-wild-sound-bjq2irv6`, from `production`, data and schema, never expires | Claude, approved by the owner |
 | 7 | OpenAI: $5 hard limit, $3 alert | **Not confirmed** | **Owner** |
-| 8 | Fly: $4 alert | **Not confirmed** | **Owner** |
+| 8 | Fly: $4 alert | **Does not exist** (read 2026-12-24) | **Owner** |
 | 9 | Deployment approved in writing | **Not given** | **Owner** |
 
 ### Commands for the owner
