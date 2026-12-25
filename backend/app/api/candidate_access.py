@@ -1,5 +1,6 @@
 from fastapi import (
     APIRouter,
+    BackgroundTasks,
     Depends,
     HTTPException,
     Query,
@@ -18,9 +19,6 @@ from app.schemas.candidate_access import (
     CandidateAccessRequestCreate,
     CandidateAccessRequestRead,
 )
-from app.services.candidate_access_service import (
-    create_candidate_access_request,
-)
 
 
 from app.api.dependencies.auth import get_current_user
@@ -30,6 +28,7 @@ from app.schemas.candidate_access import (
     CandidateAccessRequestByEmail,
     CandidateAccessRequestForCandidate,
     CandidateAccessRequestSent,
+    CandidateAccessRequestSentAgain,
     CandidateRecruiterRead,
     OrganizationAccessRequestRead,
 )
@@ -39,16 +38,18 @@ from app.services.candidate_access_service import (
     update_candidate_access_decision,
     get_candidate_for_organization,
     get_approved_cvs_for_organization,
-    AccessRequestLimitReached,
     list_organization_access_requests,
     organization_names,
     request_access_by_email,
+    request_access_by_id,
+    take_access_request,
 )
 
 from datetime import datetime
 
 from app.schemas.consent_history import CandidateConsentHistory, OrganizationConsentHistory
 from app.services import consent_history
+from app.services.auth import rate_limits
 
 router = APIRouter(
     prefix="/api/v1/candidate-access",
@@ -56,40 +57,39 @@ router = APIRouter(
 )
 
 
+def _count_request(organization_id: int, db: Session) -> None:
+    try:
+        take_access_request(db, organization_id)
+    except rate_limits.RateLimited as limited:
+        raise rate_limits.too_many(
+            limited, "Your organisation has reached today's limit for access requests. Try again tomorrow."
+        )
+
+
 @router.post(
     "/requests",
-    response_model=CandidateAccessRequestRead,
-    status_code=status.HTTP_201_CREATED,
+    response_model=CandidateAccessRequestSentAgain,
+    status_code=status.HTTP_202_ACCEPTED,
 )
 def request_candidate_access(
     request_data: CandidateAccessRequestCreate,
+    background: BackgroundTasks,
     organization_id: int = Query(gt=0),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_verified_organization_role(["company_admin", "recruiter"])),
 ):
-    try:
-        access_request = create_candidate_access_request(
-            db,
-            candidate_id=request_data.candidate_id,
-            organization_id=organization_id,
-            requested_by_user_id=current_user.id,
-        )
-
-        return access_request
-
-    except ValueError as exc:
-        message = str(exc)
-
-        if message == "Candidate not found.":
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=message,
-            )
-
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=message,
-        )
+    """Ask a candidate who once shared with this organisation to share
+    again. Any other number gets the same answer and does nothing."""
+    user_id = current_user.id
+    _count_request(organization_id, db)
+    background.add_task(
+        request_access_by_id,
+        db,
+        candidate_id=request_data.candidate_id,
+        organization_id=organization_id,
+        requested_by_user_id=user_id,
+    )
+    return CandidateAccessRequestSentAgain()
 
 
 @router.get(
@@ -121,24 +121,22 @@ def get_my_candidate_access_requests(
 )
 def request_candidate_access_by_email(
     request_data: CandidateAccessRequestByEmail,
+    background: BackgroundTasks,
     organization_id: int = Query(gt=0),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_verified_organization_role(["company_admin", "recruiter"])),
 ):
     """Ask the candidate who uses this email to share their profile. The
     answer is the same whether or not such a candidate exists."""
-    try:
-        request_access_by_email(
-            db,
-            email=str(request_data.email),
-            organization_id=organization_id,
-            requested_by_user_id=current_user.id,
-        )
-    except AccessRequestLimitReached:
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Your organisation has reached today's limit for access requests. Try again tomorrow.",
-        )
+    user_id = current_user.id
+    _count_request(organization_id, db)
+    background.add_task(
+        request_access_by_email,
+        db,
+        email=str(request_data.email),
+        organization_id=organization_id,
+        requested_by_user_id=user_id,
+    )
     return CandidateAccessRequestSent()
 
 

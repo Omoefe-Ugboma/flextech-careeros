@@ -178,12 +178,14 @@ def test_candidates_and_unapproved_organisations_cannot_request(client, world, w
     assert access_rows(world["test_db"]) == 0
 
 
-def test_daily_cap_counts_only_requests_that_reach_a_candidate(client, world, monkeypatch):
-    monkeypatch.setattr(candidate_access_service, "ACCESS_REQUESTS_PER_ORGANIZATION_PER_DAY", 1)
+def test_daily_limit_counts_every_request(client, world, monkeypatch):
+    """Counting only those that reach someone would reveal which did."""
+    monkeypatch.setattr(candidate_access_service, "ACCESS_REQUESTS_PER_ORGANIZATION_PER_DAY", 2)
     assert ask(client, world, "rex", "nobody@example.com").status_code == 202
     assert ask(client, world, "rex", "cal@example.com").status_code == 202
-    assert ask(client, world, "rex", "dee@example.com").status_code == 429
-    assert access_rows(world["test_db"]) == 1
+    assert ask(client, world, "ada", "dee@example.com").status_code == 429  # the organisation's limit, not the person's
+    assert ask(client, world, "bob", "dee@example.com", org="b").status_code == 202
+    assert access_rows(world["test_db"]) == 2
 
 
 # --- Insights -----------------------------------------------------------

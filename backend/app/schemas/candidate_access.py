@@ -5,7 +5,8 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
 class CandidateAccessRequestCreate(BaseModel):
-    candidate_id: int = Field(gt=0)
+    # At most what the column holds, so every accepted number is treated alike.
+    candidate_id: int = Field(gt=0, le=2_147_483_647)
 
 
 class CandidateAccessRequestRead(BaseModel):
@@ -67,6 +68,13 @@ class CandidateAccessRequestSent(BaseModel):
     message: str = (
         "If a CareerOS candidate uses this address, they have been asked to share their profile with your organisation."
     )
+
+
+class CandidateAccessRequestSentAgain(BaseModel):
+    """The same answer whatever the number."""
+
+    status: Literal["sent"] = "sent"
+    message: str = "If this candidate has shared with your organisation before, they have been asked to share again."
 
 
 class CandidateAccessRequestForCandidate(CandidateAccessRequestRead):

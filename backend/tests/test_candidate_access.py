@@ -65,6 +65,24 @@ def create_candidate(
     return candidate
 
 
+def shared_before(test_db, candidate, organization):
+    """The candidate once granted this organisation access."""
+    test_db.add(
+        CandidateAccessAuditEvent(
+            candidate_id=candidate.id,
+            organization_id=organization.id,
+            actor_user_id=candidate.user_id,
+            candidate_id_snapshot=candidate.id,
+            organization_id_snapshot=organization.id,
+            actor_user_id_snapshot=candidate.user_id or 1,
+            event_type="granted",
+            previous_status="pending",
+            new_status="granted",
+        )
+    )
+    test_db.commit()
+
+
 def test_recruiter_can_request_candidate_access(
     client,
     test_db,
@@ -86,6 +104,8 @@ def test_recruiter_can_request_candidate_access(
         user_id=candidate_user.id,
     )
 
+    shared_before(test_db, candidate, organization)
+
     response = client.post(
         "/api/v1/candidate-access/requests",
         params={"organization_id": organization.id},
@@ -93,14 +113,8 @@ def test_recruiter_can_request_candidate_access(
         headers=headers,
     )
 
-    assert response.status_code == 201
-
-    data = response.json()
-
-    assert data["candidate_id"] == candidate.id
-    assert data["organization_id"] == organization.id
-    assert data["requested_by_user_id"] == user.id
-    assert data["access_status"] == "pending"
+    assert response.status_code == 202
+    assert set(response.json()) == {"status", "message"}
 
     access_record = test_db.scalar(
         select(CandidateOrganizationAccess).where(
@@ -111,21 +125,22 @@ def test_recruiter_can_request_candidate_access(
 
     assert access_record is not None
     assert access_record.access_status == "pending"
+    assert access_record.requested_by_user_id == user.id
 
     audit_event = test_db.scalar(
         select(CandidateAccessAuditEvent).where(
             CandidateAccessAuditEvent.candidate_id_snapshot == candidate.id,
             CandidateAccessAuditEvent.organization_id_snapshot == organization.id,
+            CandidateAccessAuditEvent.event_type == "requested",
         )
     )
 
     assert audit_event is not None
-    assert audit_event.event_type == "requested"
     assert audit_event.new_status == "pending"
     assert audit_event.actor_user_id_snapshot == user.id
 
 
-def test_duplicate_pending_access_request_returns_conflict(
+def test_duplicate_pending_access_request_adds_nothing_and_says_nothing(
     client,
     test_db,
     authenticated_client,
@@ -149,6 +164,8 @@ def test_duplicate_pending_access_request_returns_conflict(
     payload = {"candidate_id": candidate.id}
     params = {"organization_id": organization.id}
 
+    shared_before(test_db, candidate, organization)
+
     first_response = client.post(
         "/api/v1/candidate-access/requests",
         params=params,
@@ -163,8 +180,8 @@ def test_duplicate_pending_access_request_returns_conflict(
         headers=headers,
     )
 
-    assert first_response.status_code == 201
-    assert second_response.status_code == 409
+    assert first_response.status_code == second_response.status_code == 202
+    assert first_response.json() == second_response.json()
 
     access_records = test_db.scalars(
         select(CandidateOrganizationAccess).where(
@@ -177,6 +194,7 @@ def test_duplicate_pending_access_request_returns_conflict(
         select(CandidateAccessAuditEvent).where(
             CandidateAccessAuditEvent.candidate_id_snapshot == candidate.id,
             CandidateAccessAuditEvent.organization_id_snapshot == organization.id,
+            CandidateAccessAuditEvent.event_type == "requested",
         )
     ).all()
 
@@ -316,7 +334,7 @@ def test_unauthenticated_user_cannot_request_candidate_access(
     assert response.status_code == 401
 
 
-def test_missing_candidate_returns_404(
+def test_missing_candidate_gets_the_ordinary_answer(
     client,
     test_db,
     authenticated_client,
@@ -335,7 +353,8 @@ def test_missing_candidate_returns_404(
         headers=headers,
     )
 
-    assert response.status_code == 404
+    assert response.status_code == 202
+    assert test_db.scalar(select(CandidateOrganizationAccess)) is None
 
 
 def test_candidate_without_account_owner_cannot_receive_access_request(
@@ -352,6 +371,8 @@ def test_candidate_without_account_owner_cannot_receive_access_request(
 
     candidate = create_candidate(test_db)
 
+    shared_before(test_db, candidate, organization)
+
     response = client.post(
         "/api/v1/candidate-access/requests",
         params={"organization_id": organization.id},
@@ -359,8 +380,7 @@ def test_candidate_without_account_owner_cannot_receive_access_request(
         headers=headers,
     )
 
-    assert response.status_code == 409
-    assert response.json()["detail"] == ("This candidate does not have an account owner who can approve access.")
+    assert response.status_code == 202
 
     access_record = test_db.scalar(
         select(CandidateOrganizationAccess).where(
@@ -373,6 +393,7 @@ def test_candidate_without_account_owner_cannot_receive_access_request(
         select(CandidateAccessAuditEvent).where(
             CandidateAccessAuditEvent.candidate_id_snapshot == candidate.id,
             CandidateAccessAuditEvent.organization_id_snapshot == organization.id,
+            CandidateAccessAuditEvent.event_type == "requested",
         )
     )
 
@@ -411,6 +432,8 @@ def test_rejected_access_request_can_be_submitted_again(
     test_db.add(existing_access)
     test_db.commit()
 
+    shared_before(test_db, candidate, organization)
+
     response = client.post(
         "/api/v1/candidate-access/requests",
         params={"organization_id": organization.id},
@@ -418,14 +441,7 @@ def test_rejected_access_request_can_be_submitted_again(
         headers=headers,
     )
 
-    assert response.status_code == 201
-
-    data = response.json()
-
-    assert data["access_status"] == "pending"
-    assert data["candidate_id"] == candidate.id
-    assert data["organization_id"] == organization.id
-    assert data["requested_by_user_id"] == recruiter.id
+    assert response.status_code == 202
 
     access_records = test_db.scalars(
         select(CandidateOrganizationAccess).where(
@@ -448,6 +464,7 @@ def test_rejected_access_request_can_be_submitted_again(
         .where(
             CandidateAccessAuditEvent.candidate_id_snapshot == candidate.id,
             CandidateAccessAuditEvent.organization_id_snapshot == organization.id,
+            CandidateAccessAuditEvent.event_type == "requested",
         )
         .order_by(CandidateAccessAuditEvent.id)
     ).all()
@@ -491,6 +508,8 @@ def test_revoked_access_request_can_be_submitted_again(
     test_db.add(existing_access)
     test_db.commit()
 
+    shared_before(test_db, candidate, organization)
+
     response = client.post(
         "/api/v1/candidate-access/requests",
         params={"organization_id": organization.id},
@@ -498,13 +517,7 @@ def test_revoked_access_request_can_be_submitted_again(
         headers=headers,
     )
 
-    assert response.status_code == 201
-
-    data = response.json()
-
-    assert data["access_status"] == "pending"
-    assert data["candidate_id"] == candidate.id
-    assert data["organization_id"] == organization.id
+    assert response.status_code == 202
 
     access_records = test_db.scalars(
         select(CandidateOrganizationAccess).where(
@@ -526,6 +539,7 @@ def test_revoked_access_request_can_be_submitted_again(
         select(CandidateAccessAuditEvent).where(
             CandidateAccessAuditEvent.candidate_id_snapshot == candidate.id,
             CandidateAccessAuditEvent.organization_id_snapshot == organization.id,
+            CandidateAccessAuditEvent.event_type == "requested",
         )
     )
 

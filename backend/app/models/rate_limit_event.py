@@ -11,8 +11,8 @@ class RateLimitEvent(Base):
     (services/auth/rate_limits.py).
 
     Holds no email and no IP address: ``key`` is a keyed hash
-    (HMAC-SHA256) of the account or network, or "all" for a limit shared
-    by everyone. Rows are deleted after two days.
+    (HMAC-SHA256) of the account or network, an organisation number, or "all"
+    for a limit shared by everyone. Rows are deleted after two days.
     """
 
     __tablename__ = "rate_limit_events"

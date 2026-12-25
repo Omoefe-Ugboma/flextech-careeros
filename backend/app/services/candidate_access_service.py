@@ -1,3 +1,4 @@
+import logging
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, or_, select
@@ -12,7 +13,9 @@ from app.models import (
     Organization,
     User,
 )
+from app.services.auth import rate_limits
 
+logger = logging.getLogger(__name__)
 
 DUPLICATE_REQUEST_MESSAGE = "An active or pending access request already exists."
 
@@ -367,13 +370,29 @@ def get_approved_cvs_for_organization(
     return [cv_document for _, cv_document in rows if cv_document is not None]
 
 
-# --- Requests by email and the organisation's own list ------------------
+# --- An organisation asking for access -----------------------------------
+#
+# Both routes answer before a candidate is looked for (the work runs after
+# the response), so neither the answer nor its speed says whether one
+# exists, was already asked, or is paused.
 
 ACCESS_REQUESTS_PER_ORGANIZATION_PER_DAY = 30
 
 
-class AccessRequestLimitReached(Exception):
-    """The organisation has made too many access requests today."""
+def take_access_request(db: Session, organization_id: int) -> None:
+    """Count one request, by email or by number, or raise RateLimited.
+
+    Every attempt counts, whether or not it reaches anyone: a limit on
+    successful ones only would itself reveal which succeeded. It also
+    bounds what an organisation can learn from its own request list.
+    """
+    limit = rate_limits.Limit(
+        "candidate_access_request",
+        f"organization:{organization_id}",
+        ACCESS_REQUESTS_PER_ORGANIZATION_PER_DAY,
+        timedelta(days=1),
+    )
+    rate_limits.take(db, [limit])
 
 
 def request_access_by_email(
@@ -383,30 +402,11 @@ def request_access_by_email(
     organization_id: int,
     requested_by_user_id: int,
 ) -> None:
-    """Ask the candidate who uses this email for access.
-
-    The caller gets the same outcome whether or not such a candidate
-    exists, or already has a request from this organisation, so the
-    endpoint cannot be used to test addresses. Only requests that
-    actually reach a candidate count towards the daily cap, which bounds
-    what an organisation can learn from its own request list.
-    """
-    since = datetime.now(timezone.utc) - timedelta(days=1)
-    made_today = db.scalar(
-        select(func.count())
-        .select_from(CandidateAccessAuditEvent)
-        .where(
-            CandidateAccessAuditEvent.organization_id_snapshot == organization_id,
-            CandidateAccessAuditEvent.event_type == "requested",
-            CandidateAccessAuditEvent.occurred_at >= since,
-        )
-    )
-    if made_today >= ACCESS_REQUESTS_PER_ORGANIZATION_PER_DAY:
-        raise AccessRequestLimitReached()
-
+    """Ask the candidate who uses this email for access. After the response."""
     address = email.strip().lower()
-    candidate = db.scalar(
-        select(Candidate)
+    _ask_after_response(
+        db,
+        select(Candidate.id)
         .outerjoin(User, User.id == Candidate.user_id)
         .where(
             Candidate.user_id.is_not(None),
@@ -414,21 +414,58 @@ def request_access_by_email(
             or_(func.lower(Candidate.email) == address, func.lower(User.email) == address),
         )
         .order_by(Candidate.id)
-        .limit(1)
+        .limit(1),
+        organization_id,
+        requested_by_user_id,
     )
-    if candidate is None:
-        return
-    try:
-        create_candidate_access_request(
-            db,
-            candidate_id=candidate.id,
-            organization_id=organization_id,
-            requested_by_user_id=requested_by_user_id,
+
+
+def request_access_by_id(
+    db: Session,
+    *,
+    candidate_id: int,
+    organization_id: int,
+    requested_by_user_id: int,
+) -> None:
+    """Ask a candidate who once shared with this organisation to do so
+    again. After the response.
+
+    An organisation is only ever shown the number of a candidate who
+    granted it access. Any other number was guessed, and does nothing:
+    asking would add a line to the organisation's request list, which
+    would reveal that the number is in use.
+    """
+    _ask_after_response(
+        db,
+        select(CandidateAccessAuditEvent.candidate_id_snapshot)
+        .where(
+            CandidateAccessAuditEvent.candidate_id_snapshot == candidate_id,
+            CandidateAccessAuditEvent.organization_id_snapshot == organization_id,
+            CandidateAccessAuditEvent.event_type == "granted",
         )
+        .limit(1),
+        organization_id,
+        requested_by_user_id,
+    )
+
+
+def _ask_after_response(db: Session, find_candidate, organization_id: int, requested_by_user_id: int) -> None:
+    """Nobody is left to tell about a failure, so none is raised."""
+    try:
+        candidate_id = db.scalar(find_candidate)
+        if candidate_id is not None:
+            create_candidate_access_request(
+                db,
+                candidate_id=candidate_id,
+                organization_id=organization_id,
+                requested_by_user_id=requested_by_user_id,
+            )
     except ValueError:
-        # Already pending or granted, or no owner: nothing to add, and
-        # the caller must not learn which.
-        return
+        # Paused, already asked or sharing, or no owner: nothing to add.
+        db.rollback()
+    except Exception as exc:  # noqa: BLE001
+        db.rollback()
+        logger.exception("Candidate access request failed", extra={"error_type": type(exc).__name__})
 
 
 def list_organization_access_requests(db: Session, *, organization_id: int) -> list[dict]:

@@ -103,6 +103,8 @@ function Candidates({ organizationId }: { organizationId: number }) {
       const sent = await requestAccessByEmail(organizationId, email);
       setNotice(sent.message);
       setEmail("");
+      // The request is recorded just after the answer, so its speed says nothing.
+      await new Promise((done) => setTimeout(done, 700));
       await requests.reload();
     } catch (err) {
       setFormError(consentErrorMessage(err, "We could not send the request. Please try again."));

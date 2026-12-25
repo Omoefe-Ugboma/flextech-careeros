@@ -159,7 +159,7 @@ def test_a_paused_candidate_cannot_be_reached_by_new_requests(client, world, cal
         params={"organization_id": world["b"]},
         json={"candidate_id": world["cal_id"]},
     )
-    assert by_id.status_code == 404
+    assert by_id.status_code == 202
     assert world["test_db"].scalar(select(func.count()).select_from(CandidateOrganizationAccess)) == 0
 
 

@@ -3,10 +3,11 @@
 # the machine; then the smoke check and release_checks.py from this computer,
 # as a visitor. The demo candidate's password is read into memory for that and
 # never printed or written. Changes no setting and stores no file.
+#   bash deploy/check-release.sh [digest Fly must report; default: v1.0]
 set -euo pipefail
 export MSYS_NO_PATHCONV=1
 APP=careeros-demo; SITE=https://fextechcareeros.com
-DIGEST=sha256:51b20166682c85e08a8fbe7dade4ebad024934e86e6a5a93fe0fbe6f35ae065c
+DIGEST=${1:-sha256:51b20166682c85e08a8fbe7dade4ebad024934e86e6a5a93fe0fbe6f35ae065c}
 HERE=$(cd "$(dirname "$0")" && pwd)
 curl -fsS -m 60 "$SITE/health" >/dev/null # wakes the machine
 for _ in $(seq 12); do
