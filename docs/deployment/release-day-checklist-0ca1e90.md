@@ -36,7 +36,7 @@ Commands are for PowerShell, in the repository folder. "Owner" items cannot be d
 - [x] CV volume snapshot created
 
   ```powershell
-  fly volumes snapshots create vol_rklzom1gdzgz1y2v --app careeros-demo
+  fly volumes snapshots create <volume-id> --app careeros-demo
   ```
 
 **No deployment or migration unless both mandatory gates are ticked, even with approval.** If more than an hour passes after the backup, take it again.
@@ -105,7 +105,7 @@ Uploading a CV with the confirmation, or drafting an application, makes a paid O
 - [ ] Return to v19 (about 19 seconds in rehearsal)
 
   ```powershell
-  fly machine update d8d97e70f256d8 --app careeros-demo --image registry.fly.io/careeros-demo@sha256:2826337898fffd6cea29d77b09fb06aa626b7a80714a5bf9aa1b289ee2f07bd2 --yes
+  fly machine update <machine-id> --app careeros-demo --image registry.fly.io/careeros-demo@sha256:2826337898fffd6cea29d77b09fb06aa626b7a80714a5bf9aa1b289ee2f07bd2 --yes
   ```
 
 - [ ] Fly reports the v19 digest; `/health` 200; smoke check 21 of 21. v19 has no `/health/ready` or `/api/v1/config`

@@ -21,10 +21,10 @@
 |---|---|---|---|
 | 1 | Operational risks and recovery targets accepted, synthetic demonstration only | Done 2026-12-24 | Owner |
 | 2 | One CV at a time, measured | Done: [results](#6-evidence-for-one-cv-at-a-time) | Claude |
-| 3 | CV snapshot | **A new one is needed within the hour before deployment.** Spare from 2026-12-24: `vs_eY5Z6NPok0e5t7Kzyky9`, kept 5 days | Claude |
+| 3 | CV snapshot | **A new one is needed within the hour before deployment.** Spare from 2026-12-24: `<snapshot-id>`, kept 5 days | Claude |
 | 4 | Encrypted backup | The one from 2026-12-23 12:34 UTC passes its checksum: `prod-20261223T123302Z.dump.gpg`, `95ee1a30b520b15cc19f3be7c54a5e4f98533c1f121849b4f5497652eed4619e`. **Release-day backup: `prod-20261224T130440Z`**, verified 2026-12-24 | **Owner** |
 | 5 | **Second copy of that new backup, away from this computer** | **Not done. Blocks the release** | **Owner** |
-| 6 | Neon branch `before-c6e2f8a4d1b9` | Done 2026-12-24, about 08:59 UTC: `br-wild-sound-bjq2irv6`, from `production`, data and schema, never expires | Claude, approved by the owner |
+| 6 | Neon branch `before-c6e2f8a4d1b9` | Done 2026-12-24, about 08:59 UTC: `<branch-id>`, from `production`, data and schema, never expires | Claude, approved by the owner |
 | 7 | OpenAI: $5 hard limit, $3 alert | Confirmed 2026-12-24 | Owner |
 | 8 | Fly: $4 alert | Created and confirmed 2026-12-24 | Claude, approved by the owner |
 | 9 | Deployment approved in writing | **Not given** | **Owner** |
@@ -34,7 +34,7 @@
 **Backup** (4). It asks for the passphrase and must end with `BACKUP VERIFIED`:
 
 ```powershell
-& "C:\Program Files\Git\bin\bash.exe" deploy/backup-production.sh "C:\Users\HP\Desktop\Interview\REA\careeros-backups"
+& "C:\Program Files\Git\bin\bash.exe" deploy/backup-production.sh "C:\path\to\backups"
 ```
 
 **Second copy** (5). Set the destination, for example a USB drive, first. It copies the newest encrypted backup with its checksum and manifest, overwrites nothing, and checks the copy:
@@ -44,7 +44,7 @@ $to = Read-Host "Folder on the other device"
 ```
 
 ```powershell
-$from = "C:\Users\HP\Desktop\Interview\REA\careeros-backups"; $f = Get-ChildItem "$from\*.dump.gpg" | Sort-Object Name | Select-Object -Last 1; $n = $f.Name -replace '\.dump\.gpg$',''; "$n.dump.gpg","$n.dump.gpg.sha256","$n.manifest.json" | ForEach-Object { if (Test-Path "$to\$_") { "Already there, not overwritten: $_" } else { Copy-Item "$from\$_" $to } }; if ((Get-FileHash "$to\$n.dump.gpg").Hash -eq (Get-Content "$from\$n.dump.gpg.sha256").Split(' ')[0]) { "COPY VERIFIED: $n" } else { "COPY FAILED" }
+$from = "C:\path\to\backups"; $f = Get-ChildItem "$from\*.dump.gpg" | Sort-Object Name | Select-Object -Last 1; $n = $f.Name -replace '\.dump\.gpg$',''; "$n.dump.gpg","$n.dump.gpg.sha256","$n.manifest.json" | ForEach-Object { if (Test-Path "$to\$_") { "Already there, not overwritten: $_" } else { Copy-Item "$from\$_" $to } }; if ((Get-FileHash "$to\$n.dump.gpg").Hash -eq (Get-Content "$from\$n.dump.gpg.sha256").Split(' ')[0]) { "COPY VERIFIED: $n" } else { "COPY FAILED" }
 ```
 
 A copy in a cloud folder also counts, if it survives the loss of this computer. Keep the passphrase somewhere else: without it the copy is useless, and together they protect nothing.
@@ -54,7 +54,7 @@ A copy in a cloud folder also counts, if it survives the loss of this computer. 
 **CV snapshot** (3), within the hour before deployment:
 
 ```powershell
-fly volumes snapshots create vol_rklzom1gdzgz1y2v --app careeros-demo
+fly volumes snapshots create <volume-id> --app careeros-demo
 ```
 
 ## 3. Deployment and configuration, in order
@@ -93,7 +93,7 @@ fly secrets set --stage --app careeros-demo MIGRATION_APPROVED_REVISION=c6e2f8a4
 Then one command takes the site offline, compares, deploys, compares again and starts v1.0 ([what it checks](release-day-checklist-v1.0.md#4-release-day-in-order), step 7b):
 
 ```powershell
-& "C:\Program Files\Git\bin\bash.exe" deploy/compare-production.sh "C:\Users\HP\Desktop\Interview\REA\careeros-backups\prod-20261224T130440Z.manifest.json" 28359bd2ea033cd14d490894915ee18c47337176106b6aaf438f389ca819ed79 --release
+& "C:\Program Files\Git\bin\bash.exe" deploy/compare-production.sh "C:\path\to\backups\prod-20261224T130440Z.manifest.json" 28359bd2ea033cd14d490894915ee18c47337176106b6aaf438f389ca819ed79 --release
 ```
 
 ```powershell
@@ -150,17 +150,17 @@ fly secrets unset CLIENT_IP_HEADER --app careeros-demo
 Then return to v21:
 
 ```powershell
-fly machine update d8d97e70f256d8 --app careeros-demo --image registry.fly.io/careeros-demo:rel-f485da0 --yes
+fly machine update <machine-id> --app careeros-demo --image registry.fly.io/careeros-demo:rel-f485da0 --yes
 ```
 
 It changes the image only and keeps memory, volume and automatic stop. Then turn traffic on and start it; neither does harm if it was already done:
 
 ```powershell
-fly machine uncordon d8d97e70f256d8 --app careeros-demo
+fly machine uncordon <machine-id> --app careeros-demo
 ```
 
 ```powershell
-fly machine start d8d97e70f256d8 --app careeros-demo --wait
+fly machine start <machine-id> --app careeros-demo --wait
 ```
 
 Expected: `fly image show --app careeros-demo` reports `sha256:96d2e0fed2684c34e35c294e2d00d4007d8c28ea55d8f60d4f08d45494dabdf1`, `/health/ready` is 200 and the smoke check passes.

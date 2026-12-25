@@ -3,7 +3,7 @@
 **This is an empty template, and this repository is public.** Keep your scores in a private copy in the learning folder, which is never pushed:
 
 ```powershell
-Copy-Item C:\Users\HP\Desktop\Interview\REA\careeros-rebuild\docs\learning\progress-tracker.md C:\Users\HP\Desktop\Interview\REA\careeros-learning\my-progress.md
+Copy-Item C:\path\to\careeros-rebuild\docs\learning\progress-tracker.md C:\path\to\careeros-learning\my-progress.md
 ```
 
 ## Scores

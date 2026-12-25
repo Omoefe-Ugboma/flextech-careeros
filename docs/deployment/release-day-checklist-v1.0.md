@@ -9,8 +9,7 @@
 | # | Item | Status | Evidence |
 |---|---|---|---|
 | 1 | CI for the release preparation | **Confirmed** | [Run 51550927089](https://github.com/Omoefe-Ugboma/flextech-careeros/actions/runs/51550927089): 7 of 7 jobs, commit `29e64de` |
-| 2 | OpenAI: $5 hard limit, $3 alert | **Confirmed** | 2026-12-24, OpenAI's Limits page: $5.00, "Limit enforced", alerts at $3, $4.80 and $5; $0.02 used this month. The live application's key belongs to that organisation and project. The account the owner signed in with is the only one marked Owner (section 2) |
-| 2a | OpenAI: who the other accounts belong to | **Not identified**: open risk, does not block a synthetic demonstration | The owner's answers, 2026-12-24: the other personal account is a member but not an owner or administrator, and whose it is is **not confirmed**; both service accounts are **not identified**. No member, service account or key is changed. The $5 limit covers whatever they use |
+| 2 | OpenAI: $5 hard limit, $3 alert | **Confirmed** | 2026-12-24, OpenAI's Limits page: $5.00, "Limit enforced", alerts at $3, $4.80 and $5; $0.02 used this month. The live application's key belongs to that organisation and project. |
 | 3 | Fly: $4 alert | **Confirmed** | Created 2026-12-24 with the owner's approval; `fly billing alert` then showed $4.00, not reached. It goes to the organisation's only administrator (the owner) and its billing email. **Open: the billing email is shown only in the dashboard** |
 | 4 | Slack webhook for the private channel `careeros-alerts` | **Connected**; test message pending | Set by the owner on 2026-12-24 at a hidden prompt; the application reads it in a valid format. The test alert is not approved yet. Needed for the `v1.0.0` tag |
 | 5 | UptimeRobot: account, email verified, **no monitor** | **Pending: not started** | The owner's answer, 2026-12-24: account not yet verified, empty list not yet confirmed. Needed for step F, not for steps A to E |
@@ -18,7 +17,7 @@
 | 7 | Neon's allowance is enough for the outside monitor | **Moved to after the release** by the owner, 2026-12-24 | Needed for step F only: section 3 |
 | 8 | New encrypted backup | **Confirmed** | `prod-20261224T130440Z`, read 2026-12-24 13:10 UTC, `BACKUP VERIFIED`, SHA-256 `c1a8a93684299b17ef58eeb17996c39283d0570efcfd5757a77cf69fb7732ccb`. Exact match with production at 14:34 and 14:37 UTC: 34 tables, 329 rows, all contents, 146 indexes, 113 constraints, 8 triggers, 5 functions, 32 sequences. Compared once more just before deployment: section 4 |
 | 9 | Second copy, away from this computer | **Confirmed** | `SECOND COPY VERIFIED`, 2026-12-24 14:39 UTC. Downloaded from the owner's OneDrive website; all three files identical to the originals; decrypted with the owner's passphrase and restored in memory: `EXACT MATCH`. Columns fingerprint `28359bd2ea033cd14d490894915ee18c47337176106b6aaf438f389ca819ed79`, the same as production's |
-| 10 | CV snapshot | **Confirmed** | `vs_VoLBz4wKJRyLTjbAApzJR`, 2026-12-24 17:42:06 UTC, 10 minutes before the deployment; kept 5 days |
+| 10 | CV snapshot | **Confirmed** | `<snapshot-id>`, 2026-12-24 17:42:06 UTC, 10 minutes before the deployment; kept 5 days |
 | 11 | Written deployment approval | **Confirmed** | 2026-12-24, for steps 1 to 7 |
 | 12 | Release candidate checked again | **Confirmed** | 2026-12-24, twice: [results](release-package-v1.0.md#7-test-results). At 10:30 UTC: same digest, 18 of 18 rehearsal checks, production healthy on v21 at `b9e4a6d2f0c5`, demo mode |
 
@@ -30,7 +29,7 @@
 2. **"Enforce a hard limit" is on.** Without it, $5 is only a notification.
 3. An alert at $3.
 
-The limit covers the whole organisation. On 2026-12-24 Settings → Organization → People showed one Owner (the project's owner), one other personal account without that mark, and two service accounts, which are keys for programs and not people. Whatever they use counts towards the same $5. **Who the other three belong to is not known** until the owner confirms it. Nothing was changed. The page does not say who receives the alerts.
+The limit covers the whole organisation.
 
 A small amount can still go over, because enforcement is not instant. When the limit is reached, AI features stop until the next month; everything else works.
 
@@ -98,23 +97,23 @@ The CV snapshot must be less than an hour old at deployment. **The database back
 - [ ] **2. CV snapshot**, then its status must be `created`
 
   ```powershell
-  fly volumes snapshots create vol_rklzom1gdzgz1y2v --app careeros-demo
+  fly volumes snapshots create <volume-id> --app careeros-demo
   ```
 
   ```powershell
-  fly volumes snapshots list vol_rklzom1gdzgz1y2v --app careeros-demo
+  fly volumes snapshots list <volume-id> --app careeros-demo
   ```
 
 - [ ] **3. Encrypted backup.** The owner types the passphrase in their own terminal. It must end with `BACKUP VERIFIED`
 
   ```powershell
-  & "C:\Program Files\Git\bin\bash.exe" deploy/backup-production.sh "C:\Users\HP\Desktop\Interview\REA\careeros-backups"
+  & "C:\Program Files\Git\bin\bash.exe" deploy/backup-production.sh "C:\path\to\backups"
   ```
 
 - [ ] **4. Second copy**, with the copy command in the [release package](release-package-v1.0.md#commands-for-the-owner). For a USB drive: eject it and plug it in again, so that the drive is read and not the computer's memory. For a cloud folder: wait until it says it is synchronised, and check on the provider's website that three files are there. Then check it, with the folder of the copy as the second one. It restores the copy in memory and compares it with its manifest. It must end with `EXACT MATCH` and `SECOND COPY VERIFIED`. Keep the columns fingerprint that it prints
 
   ```powershell
-  & "C:\Program Files\Git\bin\bash.exe" deploy/check-backup-copy.sh "C:\Users\HP\Desktop\Interview\REA\careeros-backups" $to
+  & "C:\Program Files\Git\bin\bash.exe" deploy/check-backup-copy.sh "C:\path\to\backups" $to
   ```
 
 - [ ] **5. Neon branch.** Compare the backup's row counts and dates again. If production's data changed since 2026-12-24 08:59 UTC, make another from `production` with a new name, Auto-delete set to Never
@@ -122,13 +121,13 @@ The CV snapshot must be less than an hour old at deployment. **The database back
 - [ ] **7a. Offline drill** (needs approval; the site is offline for a minute or two). Fly's traffic block has only been tested against a stand-in. This proves it on the real application **before** anything else changes: offline, checked from outside, and back online on v21. It must end with `DRILL PASSED`; if not, nothing is deployed
 
   ```powershell
-  & "C:\Program Files\Git\bin\bash.exe" deploy/compare-production.sh "C:\Users\HP\Desktop\Interview\REA\careeros-backups\prod-20261224T130440Z.manifest.json" --drill
+  & "C:\Program Files\Git\bin\bash.exe" deploy/compare-production.sh "C:\path\to\backups\prod-20261224T130440Z.manifest.json" --drill
   ```
 
 - [ ] **7b. Offline, final comparison, deployment and migrations, as one command** (same approval). First push the image and stage the migration approval (section 5, A and B). Wait 3 minutes after the drill. Then:
 
   ```powershell
-  & "C:\Program Files\Git\bin\bash.exe" deploy/compare-production.sh "C:\Users\HP\Desktop\Interview\REA\careeros-backups\prod-20261224T130440Z.manifest.json" 28359bd2ea033cd14d490894915ee18c47337176106b6aaf438f389ca819ed79 --release
+  & "C:\Program Files\Git\bin\bash.exe" deploy/compare-production.sh "C:\path\to\backups\prod-20261224T130440Z.manifest.json" 28359bd2ea033cd14d490894915ee18c47337176106b6aaf438f389ca819ed79 --release
   ```
 
   | It does | It goes on only if |
@@ -145,7 +144,7 @@ The CV snapshot must be less than an hour old at deployment. **The database back
   **Neon rule, from the start of 7a until the owner is told that the release is finished:** nobody opens Neon's SQL editor or Tables page, resets or restores a branch, or connects any other program to the production database. Neon cannot block its owner, so this is a rule and not a lock. The comparisons detect a write; they do not prevent it.
 - [ ] **8. Release:** section 5
 
-**When the CV snapshot must be new:** always on release day, and again if the release moves by more than an hour or a CV was uploaded or deleted since. The one from 2026-12-24 06:34 UTC (`vs_eY5Z6NPok0e5t7Kzyky9`) is a spare and expires about 29 December. Snapshots are kept 5 days, so the release-day one is gone before the seven days of observation end; Fly's daily ones continue.
+**When the CV snapshot must be new:** always on release day, and again if the release moves by more than an hour or a CV was uploaded or deleted since. The one from 2026-12-24 06:34 UTC (`<snapshot-id>`) is a spare and expires about 29 December. Snapshots are kept 5 days, so the release-day one is gone before the seven days of observation end; Fly's daily ones continue.
 
 **Never delete or overwrite** a backup, branch or snapshot during this work.
 
@@ -180,11 +179,11 @@ Commands and way back for each step: [release package](release-package-v1.0.md#3
 - [ ] `fly machine list --app careeros-demo` shows one machine. If the site is not online, these two put it back:
 
   ```powershell
-  fly machine uncordon d8d97e70f256d8 --app careeros-demo
+  fly machine uncordon <machine-id> --app careeros-demo
   ```
 
   ```powershell
-  fly machine start d8d97e70f256d8 --app careeros-demo
+  fly machine start <machine-id> --app careeros-demo
   ```
 
 - [ ] `fly image show` reports the digest above; `/health/ready` is 200
@@ -229,7 +228,7 @@ Commands and way back for each step: [release package](release-package-v1.0.md#3
 **Go back to v21 if** `/health/ready` fails for 5 minutes, sign-in fails, one organisation can see another's data, or server errors repeat. If step D was done, unset `CLIENT_IP_HEADER` first. Then run this, and the two commands that put the site back online:
 
 ```powershell
-fly machine update d8d97e70f256d8 --app careeros-demo --image registry.fly.io/careeros-demo:rel-f485da0 --yes
+fly machine update <machine-id> --app careeros-demo --image registry.fly.io/careeros-demo:rel-f485da0 --yes
 ```
 
 - [ ] `fly image show` reports `sha256:96d2e0fed2684c34e35c294e2d00d4007d8c28ea55d8f60d4f08d45494dabdf1`: v21, exactly what ran before the release

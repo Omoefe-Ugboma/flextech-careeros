@@ -26,7 +26,6 @@ Checked on 2026-12-24 at 20:17 UTC, without changing anything.
 | UptimeRobot monitor | Pending. Must be a **Keyword** monitor, every 4 hours: [settings](deployment/release-package-v1.0.md#5-monitoring-prepared-but-not-connected) | Owner |
 | Git tag `v1.0.0` on `a1ad5e0` | Pending final acceptance | Owner approves |
 | Seven stable days | Not started; start to be agreed: [what to record](deployment/release-day-checklist-v1.0.md) | Owner |
-| Other members and service accounts of the OpenAI account | Not identified; nothing changed | Owner |
 | Four older unencrypted backups | Kept; no approval to delete | Owner |
 
 ## Architecture

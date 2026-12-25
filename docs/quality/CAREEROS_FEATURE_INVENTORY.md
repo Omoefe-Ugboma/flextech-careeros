@@ -453,7 +453,7 @@ The account purge (C18) is built and tested but **locked until the product owner
 ### O08 Candidate access requests
 
 - **Status:** IMPLEMENTED AND TESTED
-- **Description:** Request by candidate id or by email (uniform answer, daily cap); list the organisation's requests (candidate named only while sharing).
+- **Description:** Request by email, or by number to a candidate who shared before (uniform answers, one daily limit for both); list the organisation's requests (candidate named only while sharing).
 - **Backend:** services/candidate_access_service.py; api/candidate_access.py
 - **API:** POST /candidate-access/requests, /requests/by-email; GET /requests
 - **Tables:** candidate_organization_access, candidate_access_audit_events

@@ -76,7 +76,7 @@ Every route is also listed with its expected access in `backend/tests/test_role_
 
 | Method | Path | Handler | Access | Inputs | Frontend caller |
 |---|---|---|---|---|---|
-| POST | `/api/v1/candidate-access/requests` | `request_candidate_access` (line 54) | Company admin or recruiter of a verified organisation | query: organization_id; body: `CandidateAccessRequestCreate` | lib/consentApi.ts |
+| POST | `/api/v1/candidate-access/requests` | `request_candidate_access` | Company admin or recruiter of a verified organisation. Always 202 with the same answer; asks again only a candidate who once shared with the organisation | query: organization_id; body: `CandidateAccessRequestCreate` | not used by the website |
 | GET | `/api/v1/candidate-access/requests/mine` | `get_my_candidate_access_requests` (line 93) | Signed in; caller's own candidate requests | — | lib/consentApi.ts |
 | POST | `/api/v1/candidate-access/requests/by-email` | `request_candidate_access_by_email` (line 112) | Company admin or recruiter of a verified organisation | query: organization_id; body: `CandidateAccessRequestByEmail` | lib/consentApi.ts |
 | GET | `/api/v1/candidate-access/requests` | `get_organization_access_requests` (line 142) | Company admin or recruiter of a verified organisation | query: organization_id | lib/consentApi.ts |

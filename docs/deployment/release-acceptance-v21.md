@@ -8,7 +8,7 @@ Checked again on 2026-12-23 at 13:52.
 
 | Item | Value |
 |---|---|
-| Fly release | v21, app `careeros-demo`, machine `d8d97e70f256d8` (London), healthy |
+| Fly release | v21, app `careeros-demo`, machine `<machine-id>` (London), healthy |
 | Commit | `f485da07a0ca9446d162d3d622ae31a001e52da5`, preserved as Git tag **`v21`** |
 | CI | Run 51165072591: seven of seven jobs passed |
 | Image | `careeros-demo:rel-f485da0`, `sha256:54095397aac6cfd15b34c705ebaedd8b6d7635a152797cb2ba035bcbdef8a9ae`. Fly reports the image inside it, `sha256:96d2e0fed2684c34e35c294e2d00d4007d8c28ea55d8f60d4f08d45494dabdf1` |
@@ -32,7 +32,7 @@ A security release: `pypdf` 7.0.0 to 7.4.2, a 128 MB memory limit for each CV re
 | Step | Result |
 |---|---|
 | Encrypted backup | `prod-20261223T123302Z.dump.gpg`, restored and matched, under 5 minutes old at deployment |
-| CV storage snapshot | `vs_wn597BpYwkq5s6j0X5Lpp`, `created` |
+| CV storage snapshot | `<snapshot-id>`, `created` |
 | Deployment | 12:38:17 to 12:38:57; about 10 seconds of interruption; no rollback |
 | Smoke check | 21 of 21 |
 | Demonstration mode and banner | PASS, exact wording |

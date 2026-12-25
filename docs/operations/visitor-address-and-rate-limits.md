@@ -56,7 +56,7 @@ Fly's documentation does not say what happens to a `Fly-Client-IP` sent by a vis
 | "Registration has reached its limit for today" (429) | One network's 20, or everyone's 50 | Resets at midnight UTC. If demand is real, consider a paid Resend plan before raising it |
 | No reset email arrives, and the log says `Password reset email not sent: daily limit` | The account's 5 or everyone's 25 are used | Resets at midnight UTC |
 
-The alert `email_share_used` means the shared daily emails for registration or resets are used up: look for an attack. Rows in `rate_limit_events` hold keyed hashes, so they show how many, never who.
+The alert `email_share_used` means the shared daily emails for registration or resets are used up: look for an attack. Rows in `rate_limit_events` hold keyed hashes, so they show how many, never who. Requests for candidate access are counted by organisation number.
 
 ## Rolling back the version
 

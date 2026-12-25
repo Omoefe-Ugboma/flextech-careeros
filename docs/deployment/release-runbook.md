@@ -20,7 +20,7 @@ Security fix, approved by the owner: `pypdf` 7.4.2 and the CV parser memory limi
 | Image | `careeros-rel:f485da0`, pushed as `rel-f485da0` with digest `sha256:54095397aac6cfd15b34c705ebaedd8b6d7635a152797cb2ba035bcbdef8a9ae`; Fly reports `sha256:96d2e0fed2684c34e35c294e2d00d4007d8c28ea55d8f60d4f08d45494dabdf1` |
 | Difference from v20 | `pypdf`, `text_extractor.py`, one limit in `config.py`. Same packages otherwise, same frontend apart from line endings |
 | Encrypted backup | `prod-20261223T123302Z.dump.gpg`, production read at 12:34:02; checksum and test restore verified (34 tables) |
-| CV storage snapshot | `vs_wn597BpYwkq5s6j0X5Lpp`, status `created`, 12:35:36 |
+| CV storage snapshot | `<snapshot-id>`, status `created`, 12:35:36 |
 | Deployment | 12:38:17 to 12:38:57, exit 0. About 10 seconds of interruption, measured from outside |
 | Database | No migration: still `b9e4a6d2f0c5`, 34 tables. No setting or secret changed |
 | Checks on the live site | Smoke check 21 of 21; PDF and Word tests passed; demo mode and banner confirmed |
@@ -147,7 +147,7 @@ $s = Read-Host -AsSecureString "Resend API key"; $v = (New-Object System.Managem
 $s = Read-Host -AsSecureString "Demo password (12+ characters)"; $v = (New-Object System.Management.Automation.PSCredential "x", $s).GetNetworkCredential().Password.Trim(); Remove-Variable s; if ($v.Length -ge 12) { "DEMO_PASSWORD=$v" | fly secrets import --stage --app careeros-demo } else { "Refused (shorter than 12 characters): secret left unchanged" }; Remove-Variable v
 ```
 
-Changing `DEMO_PASSWORD` after the seed has run doesn't change the existing demo accounts' passwords: the seed only creates missing data.
+Changing `DEMO_PASSWORD` after the seed has run doesn't change the existing demo accounts' passwords: the seed only creates missing data. To give `demo.candidate@example.com` the new value, run `python -m scripts.demo_credentials close --execute`.
 
 **Any other secret** (for example `OPENAI_API_KEY`). Replace `NAME` in both places:
 

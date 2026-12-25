@@ -6,7 +6,7 @@
 
 | Item | Value |
 |---|---|
-| Fly release | v20, app `careeros-demo`, machine `d8d97e70f256d8` (London) |
+| Fly release | v20, app `careeros-demo`, machine `<machine-id>` (London) |
 | Commit | `0ca1e902efcd3f668d5cda53a1d4642c0bd0117a` (CI run 51004020101: seven of seven jobs passed) |
 | Image | `careeros-demo:rel-0ca1e90`. Pushed digest `sha256:af196e5c0662fa094cbf432596f8d82184cc61ffae9db86911be8389eee7eeb8`; Fly reports the image inside it, `sha256:8d8cabcb2fa59cd0d0dff9980918e1a7bd890cfa26bc4bc19204b327bad0ffb8` |
 | Database | `b9e4a6d2f0c5`, 34 tables |
@@ -19,7 +19,7 @@
 | Owner approval | Given 2026-12-22, for the release, the nine migrations and rollback to v19 on failure |
 | Neon branch | `before-b9e4a6d2f0c5`, copied from `production` at 18:41:43, never expires, schema identical |
 | Encrypted backup | `prod-20261222T183330Z.dump.gpg`, production read at 18:48:59, restored and matched: 28 tables, 307 rows, 6 triggers |
-| CV storage snapshot | `vs_3By9LVgjKAnySDj99DbkO`, created about 18:54, kept 5 days |
+| CV storage snapshot | `<snapshot-id>`, created about 18:54, kept 5 days |
 | Deployment | 18:57:09 to 18:57:52, exit 0; the release step applied nine migrations |
 | Interruption | About 8 seconds, measured from outside |
 | Configuration change | `MIGRATION_APPROVED_REVISION` only |

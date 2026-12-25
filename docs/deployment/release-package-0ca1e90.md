@@ -45,7 +45,7 @@ The owner runs this in their own PowerShell terminal, in the repository folder, 
 The CV volume is separate. Fly takes a daily snapshot, kept for 5 days. For one at release time:
 
 ```powershell
-fly volumes snapshots create vol_rklzom1gdzgz1y2v --app careeros-demo
+fly volumes snapshots create <volume-id> --app careeros-demo
 ```
 
 **Secure storage.** Keep the passphrase in a password manager: without it the backup is lost. Copy the `.gpg` and `.sha256` files away from this computer. Never put them in Git, chat or email. How long to keep them is the owner's decision.
@@ -109,7 +109,7 @@ If the release step refuses, v19 keeps running and nothing has changed. If a mig
 Triggers: `/health/ready` failing for 5 minutes, sign-in failing, any cross-organisation access, or repeated 5xx errors.
 
 ```powershell
-fly machine update d8d97e70f256d8 --app careeros-demo --image registry.fly.io/careeros-demo@sha256:2826337898fffd6cea29d77b09fb06aa626b7a80714a5bf9aa1b289ee2f07bd2 --yes
+fly machine update <machine-id> --app careeros-demo --image registry.fly.io/careeros-demo@sha256:2826337898fffd6cea29d77b09fb06aa626b7a80714a5bf9aa1b289ee2f07bd2 --yes
 ```
 
 Then check that `fly image show --app careeros-demo` lists that digest, `/health` returns 200, and the smoke check passes. v19 has no `/health/ready` or `/api/v1/config`, so do not use those after a rollback.
@@ -136,7 +136,7 @@ Source: neon.com/docs, read 2026-12-22.
 
 **To recover, with the owner's approval:**
 
-1. Stop the app: `fly machine stop d8d97e70f256d8 --app careeros-demo`. A visit can start it again, so keep this short and recheck.
+1. Stop the app: `fly machine stop <machine-id> --app careeros-demo`. A visit can start it again, so keep this short and recheck.
 2. Note the UTC time just before the damage.
 3. Preferred: create a new branch at that time and check it with `scripts.verify_restore`. Production is not touched. Then point `DATABASE_URL` (pooled) and `ALEMBIC_DATABASE_URL` (direct) at it.
 4. Faster: Postgres database > Backup & Restore > Restore from history, on the production branch itself. This overwrites every database on the branch and interrupts connections. Neon keeps the old state as `<branch>_old_<timestamp>`.

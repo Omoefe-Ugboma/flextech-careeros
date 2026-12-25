@@ -147,7 +147,7 @@ With `DEMO_SEED = "true"` in `fly.toml`, the container creates the synthetic dem
 - `demo.candidate@example.com`: Alex Synthetic, with an approved CV;
 - `demo.employer@example.com`: Demo Widgets Ltd, with 4 published jobs.
 
-Both accounts use your `DEMO_PASSWORD` secret.
+On a new installation the candidate uses your `DEMO_PASSWORD` secret and the employer gets a random password nobody knows. Both are view-only.
 - **Safe on every start:** the seed is idempotent. It never resets an account or a password, and a failure never blocks start-up.
 - **Checking it ran:** look for `Created:` or `Demo data already present` in `fly logs`.
 - **Real use:** remove `DEMO_SEED` once P-0 allows real data.

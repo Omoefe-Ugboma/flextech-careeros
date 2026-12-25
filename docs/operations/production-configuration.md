@@ -6,13 +6,13 @@ Read from production on 2026-12-23, without changing anything. Secret values are
 
 | Item | Value |
 |---|---|
-| App and machine | `careeros-demo`, one machine `d8d97e70f256d8`, London (`lhr`) |
+| App and machine | `careeros-demo`, one machine `<machine-id>`, London (`lhr`) |
 | Size | `shared-cpu-1x`, 1 CPU, 512 MB, no swap. One application process |
 | Image | `rel-a1ad5e0` (v1.0), since 2026-12-24 |
 | Addresses | `https://fextechcareeros.com` (certificate issued) and `https://careeros-demo.fly.dev`; HTTPS forced |
 | Start and stop | Stops when idle, starts on the next request, no minimum running. Restarts on failure, up to 10 times |
 | Health check | `GET /health` every 30 seconds |
-| Volume | `vol_rklzom1gdzgz1y2v`, 1 GB, encrypted, almost empty. Daily snapshots kept 5 days |
+| Volume | `<volume-id>`, 1 GB, encrypted, almost empty. Daily snapshots kept 5 days |
 | Release step | `scripts.release_migrate`; migrates only to the approved revision |
 | Plan | Free Plan with a card, last seen 2026-12-22. Fly has no spending cap |
 

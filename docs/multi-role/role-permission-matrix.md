@@ -48,7 +48,7 @@ Key: ✅ allowed · — refused (401 signed out; 403 wrong role; 404 not their r
 | Document questions and CV evidence: `POST /assistant/ask`, `GET /jobs/{id}/evidence` | — | *own* approved CV, published jobs only | — | — | — | — |
 | Applications and interview preparation: `/job-applications…`, `/interview-preparations…` | — | *own* | — | — | — | — |
 | Job postings: `/job-descriptions…` (6 endpoints) | — | — | ✅ own org | ✅ own org | — | — |
-| Candidate access: `POST /candidate-access/requests`, `GET /candidate-access/candidates/{id}`, `…/cvs`, `…/evidence` (the organisation's own job) | — | — | ✅ own org, consented candidates only | ✅ same | — | — |
+| Candidate access: `POST /candidate-access/requests` (only reaches a candidate who once shared with this organisation), `GET /candidate-access/candidates/{id}`, `…/cvs`, `…/evidence` (the organisation's own job) | — | — | ✅ own org, consented candidates only | ✅ same | — | — |
 | Consent requests by email and the organisation's request list: `POST /candidate-access/requests/by-email`, `GET /candidate-access/requests` | — | — | ✅ own org | ✅ own org | — | — |
 | Organisation insights: `GET /organizations/{id}/insights` | — | — | ✅ own org | ✅ own org | — | — |
 | Team: `/organizations/{id}/invitations` (list, create, revoke), `/organizations/{id}/members` (list, revoke) | — | — | — | ✅ own org | — | — |
@@ -63,6 +63,6 @@ Key: ✅ allowed · — refused (401 signed out; 403 wrong role; 404 not their r
 - **Team management** can only revoke recruiters. Administrator memberships, the caller's own membership and other organisations' members are out of reach.
 - **Platform admins** can't suspend themselves or another platform admin through the API. Removing a platform admin is script-only and refuses to remove the last one.
 - **Platform admins are not organisation members** and get 403 on organisation endpoints like anyone else outside the organisation.
-- **Requests by email answer the same** (202, fixed message) whether or not the address belongs to a candidate, and are capped at 30 per organisation per day. A candidate is named in the organisation's request list only while they are sharing. The organisation's own list does show that a request reached someone, which bounds (but does not remove) what an organisation can learn about an address; the cap and the audit trail limit it.
+- **Requests by email answer the same** (202, fixed message) whether or not the address belongs to a candidate, and so do requests by number. The candidate is looked up only after the answer is sent. Every request counts towards one limit of 30 per organisation in 24 hours, whether or not it reaches anyone. A candidate is named in the organisation's request list only while they are sharing. The organisation's own list does show that a request reached someone, which bounds (but does not remove) what an organisation can learn about an address; the cap and the audit trail limit it.
 - **Retrieval is scoped before it runs.** A candidate searches only their own active approved CV and published jobs; an organisation searches a candidate's approved CV only while that candidate shares with it, and only against the organisation's own jobs. See [docs/rag/README.md](../rag/README.md).
 - `DELETE /jobs/{id}/save` answers 204 for a job that was never saved (idempotent). It reveals nothing.

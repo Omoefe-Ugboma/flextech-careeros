@@ -1,6 +1,6 @@
 # Monitoring and incident response runbook
 
-**Status, 2026-12-24: connected, not proven.** The alert channel (Slack) is set in production, but no message has been sent through it. There is no outside monitor yet, so a site that is completely down tells nobody. Response times and contacts are PENDING OWNER APPROVAL.
+This describes how alerts work and what to do. The current state is recorded privately.
 
 ## How it works
 

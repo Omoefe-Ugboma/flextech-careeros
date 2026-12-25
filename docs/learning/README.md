@@ -22,9 +22,9 @@ git worktree add ..\careeros-learning -b learning
 Then, in **each new terminal**, use test settings, so that nothing can reach a real database, OpenAI or email. Without them the application reads the real local settings file, if there is one:
 
 ```powershell
-cd C:\Users\HP\Desktop\Interview\REA\careeros-learning\backend
+cd C:\path\to\careeros-learning\backend
 $env:APP_ENV="test"; $env:CAREEROS_IGNORE_ENV_FILE="1"; $env:DATABASE_URL="sqlite://"; $env:JWT_SECRET_KEY="learning-only-signing-key-not-used-anywhere-000"; $env:OPENAI_API_KEY=""; $env:RESEND_API_KEY=""
-$py="C:\Users\HP\Desktop\Interview\REA\careeros-rebuild\backend\.venv\Scripts\python.exe"
+$py="C:\path\to\careeros-rebuild\backend\.venv\Scripts\python.exe"
 & $py -m pytest -q -p no:cacheprovider tests/test_processing.py
 ```
 

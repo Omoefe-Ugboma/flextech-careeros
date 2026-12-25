@@ -164,9 +164,9 @@ Frontend: `consentApi.ts`; `SharingPage`, `EmployerCandidatesPage`
 
 | Route | Who | Writes | Also reads |
 |---|---|---|---|
-| POST `/candidate-access/requests` | Company admin or Recruiter of the organisation | `candidate_access_audit_events`, `candidate_organization_access` | `account_deletion_requests`, `candidates`, `organization_memberships`, `organizations` |
+| POST `/candidate-access/requests` | Company admin or Recruiter of the organisation | `candidate_access_audit_events`, `candidate_organization_access`, `rate_limit_events` | `account_deletion_requests`, `candidates`, `organization_memberships`, `organizations` |
 | GET `/candidate-access/requests/mine` | Signed in | – | `candidate_organization_access`, `candidates`, `organizations` |
-| POST `/candidate-access/requests/by-email` | Company admin or Recruiter of the organisation | `candidate_access_audit_events`, `candidate_organization_access` | `account_deletion_requests`, `candidates`, `organization_memberships`, `organizations` |
+| POST `/candidate-access/requests/by-email` | Company admin or Recruiter of the organisation | `candidate_access_audit_events`, `candidate_organization_access`, `rate_limit_events` | `account_deletion_requests`, `candidates`, `organization_memberships`, `organizations` |
 | GET `/candidate-access/requests` | Company admin or Recruiter of the organisation | – | `account_deletion_requests`, `candidate_organization_access`, `candidates`, `organization_memberships`, `organizations` |
 | PATCH `/candidate-access/requests/{access_request_id}/decision` | Signed in | `candidate_access_audit_events`, `candidate_organization_access` | `candidates` |
 | GET `/candidate-access/candidates/{candidate_id}` | Company admin or Recruiter of the organisation | `candidate_access_audit_events` | `account_deletion_requests`, `candidate_organization_access`, `candidates`, `organization_memberships`, `organizations` |

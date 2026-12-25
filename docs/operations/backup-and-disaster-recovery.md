@@ -15,22 +15,7 @@ The database and CV files are backed up separately, so a restore can leave a CV 
 
 ## Current backups
 
-In `C:\Users\HP\Desktop\Interview\REA\careeros-backups`. Checked 2026-12-23: every file that has a checksum matches it.
-
-| Backup | Size | Encrypted | Checksum | Contents |
-|---|---|---|---|---|
-| **`prod-20261223T123302Z.dump.gpg`** (latest) | 227,981 bytes | AES256 | OK | v21 data, `b9e4a6d2f0c5`, 34 tables; restored and matched |
-| `prod-20261222T183330Z.dump.gpg` | 223,165 bytes | AES256 | OK | Before v20, `c4e7a1b9d2f5`; restored and matched |
-| `prod-20261222T145125Z.dump` | 334,859 bytes | **No** | OK | Before v20 |
-| `prod-20261222T140539Z.dump` | 334,859 bytes | **No** | OK | Before v20 |
-| `prod-20261220T204827Z.dump` | 114,014 bytes | **No** | None made | Before v19 |
-| `prod-20261220T203550Z.dump` | 113,928 bytes | **No** | None made | Before v19 |
-
-The latest has two companions: `.dump.gpg.sha256` (97 bytes) and `.manifest.json` (1,757 bytes, row counts only). Its SHA-256 is `95ee1a30b520b15cc19f3be7c54a5e4f98533c1f121849b4f5497652eed4619e`.
-
-Nothing is deleted without the owner's explicit approval. **Every copy is on one computer**, so losing it loses them all.
-
-`careeros-volume-backups` holds copies of two local development databases, not production.
+The list of backups, their checksums and where they are kept is recorded privately. Nothing is deleted without the owner's explicit approval.
 
 ## Copying a backup off the computer
 
@@ -41,7 +26,7 @@ Copy only the `.gpg` file and its two companions. Never copy the unencrypted `.d
 
    ```powershell
    $to = "E:\careeros-backups"
-   $from = "C:\Users\HP\Desktop\Interview\REA\careeros-backups"
+   $from = "C:\path\to\backups"
    $name = "prod-20261223T123302Z"
    New-Item -ItemType Directory -Force $to | Out-Null
    Copy-Item "$from\$name.dump.gpg", "$from\$name.dump.gpg.sha256", "$from\$name.manifest.json" -Destination $to
@@ -205,7 +190,7 @@ Every quarter, and before real data is accepted: restore into a scratch Neon bra
 2. Roll back. This does not run the release step, and the database needs no change:
 
    ```powershell
-   fly machine update d8d97e70f256d8 --app careeros-demo --image registry.fly.io/careeros-demo@sha256:af196e5c0662fa094cbf432596f8d82184cc61ffae9db86911be8389eee7eeb8 --yes
+   fly machine update <machine-id> --app careeros-demo --image registry.fly.io/careeros-demo@sha256:af196e5c0662fa094cbf432596f8d82184cc61ffae9db86911be8389eee7eeb8 --yes
    ```
 
 3. Check `/health/ready`, then run the smoke check:

@@ -6,7 +6,7 @@
 
 | Item | Value |
 |---|---|
-| Fly | App `careeros-demo`, one machine `d8d97e70f256d8` (London), 512 MB, health check passing |
+| Fly | App `careeros-demo`, one machine `<machine-id>` (London), 512 MB, health check passing |
 | Commit | `a1ad5e01ff03ae2f36a511f0892d217b79a6f994`. Later commits change release scripts, one test and documents, not the application |
 | Image | `rel-a1ad5e0`, `sha256:e5c5494dea8420b4952865a060aa45d008ff3e378cd0803e7fd2c5834e85df95`. Fly reports the image inside it, `sha256:51b20166682c85e08a8fbe7dade4ebad024934e86e6a5a93fe0fbe6f35ae065c` |
 | Database | `c6e2f8a4d1b9`, 36 tables; the application connects as `careeros_app` |
@@ -19,7 +19,7 @@
 |---|---|
 | Encrypted backup | `prod-20261224T130440Z`: exact match with production immediately before the migrations |
 | Second copy | The owner's OneDrive: downloaded, decrypted and restored in memory, `SECOND COPY VERIFIED` |
-| CV snapshot | `vs_VoLBz4wKJRyLTjbAApzJR`, 17:42:06, kept 5 days |
+| CV snapshot | `<snapshot-id>`, 17:42:06, kept 5 days |
 | Neon branch | `before-c6e2f8a4d1b9`, does not expire |
 | Way back | v21 with [`fly machine update`](release-package-v1.0.md#4-rollback). **Never run on Fly** |
 
@@ -49,5 +49,4 @@ CI: 7 of 7 on the later commits of the branch. The first run on the release cand
 - Not tested on Fly: the rollback to v21, a successful CV upload on v1.0, and memory under load.
 - Uploads are often not read at the first attempt when many arrive at once (D-7).
 - CVE-2026-156183 is mitigated, not fixed.
-- Whose the other members and service accounts of the OpenAI account are is not known. Nothing was changed.
 - No independent penetration test.
