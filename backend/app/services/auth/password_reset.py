@@ -165,7 +165,7 @@ def reset_user_password(
             .execution_options(populate_existing=True)
         )
 
-        if user is None or not user.is_active:
+        if user is None or not user.is_active or user.is_demo:
             raise InvalidPasswordResetTokenError("Invalid password reset token.")
 
         # Now lock and validate the reset token, re-read under the lock.

@@ -6,10 +6,19 @@ import { useEffect, useState } from "react";
 
 import api from "./api";
 
+export interface DemoPersona {
+  id: string;
+  name: string;
+  title: string;
+  description: string;
+}
+
 export interface PublicConfig {
   data_mode: "demo" | "live";
   cv_upload_acknowledgement: string;
   privacy_notice: { url: string; version: string } | null;
+  // Who a visitor can explore the demo as. Missing or empty: switched off.
+  demo_personas?: DemoPersona[];
 }
 
 export type PublicConfigState =

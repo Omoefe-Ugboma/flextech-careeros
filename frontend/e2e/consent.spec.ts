@@ -59,6 +59,8 @@ test("request, grant, view, revoke, and the history for each audience", async ({
   await signIn(page, ACCOUNTS.platformAdmin);
   await page.goto("/admin/audit");
   const platform = page.getByRole("list", { name: "Candidate consent events" });
-  await expect(platform.getByText("Access revoked")).toBeVisible();
+  // The demo people have consent events of their own in this list.
+  const northwind = platform.getByRole("listitem").filter({ hasText: "Northwind Synthetic Ltd" });
+  await expect(northwind.getByText("Access revoked")).toBeVisible();
   await expect(platform).not.toContainText("Dana");
 });

@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 from app.api.dependencies.auth import AuthContext, get_auth_context, get_current_user
 from app.core.config import settings
 from app.core.database import get_db
+from app.core.demo_accounts import SESSION_LIFETIME as DEMO_SESSION_LIFETIME, is_demo_address
 from app.models.organization import Organization
 from app.models.organization_membership import OrganizationMembership
 from app.models.user import User
@@ -32,6 +33,7 @@ from app.services.organizations import notifications as organization_notices
 from app.schemas.auth import (
     RegistrationAccepted,
     ChangePasswordRequest,
+    DemoEntry,
     UserRegister,
     UserLogin,
     UserResponse,
@@ -56,7 +58,7 @@ from app.services.auth.login import (
     EmailNotVerifiedError,
     equalise_password_check,
 )
-from app.services.auth import login_throttle, rate_limits, registration_throttle
+from app.services.auth import demo, login_throttle, rate_limits, registration_throttle
 from app.services.auth.password_policy import password_problem
 from app.services.auth import refresh as refresh_service
 from app.services.auth.refresh import (
@@ -219,6 +221,7 @@ def register(
     not the address already has an account; if it has, nothing is
     created and the owner is told by email instead."""
     address = _throttle_registration(request, db)
+    _refuse_demo_address(str(user_data.email))
     _refuse_weak_password(user_data.password, str(user_data.email))
     rate_limits.take_registration(db, address)
 
@@ -271,6 +274,7 @@ def register_company_endpoint(
     administrator or organisation email is already registered; nothing
     is created then, and that address's owner is told by email."""
     address = _throttle_registration(request, db)
+    _refuse_demo_address(str(company_data.admin_email), str(company_data.company_email))
     _refuse_weak_password(company_data.password, str(company_data.admin_email))
     rate_limits.take_registration(db, address)
 
@@ -356,6 +360,8 @@ def verify_user_email(
 
 
 def _resend_verification(db: Session, email: str) -> None:
+    if is_demo_address(email):
+        return
     try:
         verification_token = resend_verification_token(
             db,
@@ -405,6 +411,8 @@ FORGOT_PASSWORD_RESPONSE = {
 
 
 def _send_password_reset(db: Session, email: str) -> None:
+    if is_demo_address(email):
+        return
     try:
         user = db.scalar(select(User).where(User.email == email))
         if user is None or not user.is_active:
@@ -473,6 +481,16 @@ def reset_password(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Password reset link is invalid or expired.",
+        )
+
+
+def _refuse_demo_address(*emails: str) -> None:
+    """Decided by the address alone, so it does not say whether an
+    account exists."""
+    if any(is_demo_address(email) for email in emails):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="This address is reserved for the demonstration. Please use your own email address.",
         )
 
 
@@ -586,7 +604,9 @@ def login(
     _set_refresh_cookie(
         response,
         refresh_token,
-        settings.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60,
+        int(DEMO_SESSION_LIFETIME.total_seconds())
+        if is_demo_address(str(login_data.email))
+        else settings.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60,
     )
     response.set_cookie(
         key=login_throttle.KNOWN_DEVICE_COOKIE,
@@ -601,6 +621,34 @@ def login(
     return TokenResponse(
         access_token=access_token,
     )
+
+
+@router.post(
+    "/demo",
+    response_model=TokenResponse,
+)
+def explore_demo(
+    entry: DemoEntry,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+):
+    """Open one of the fixed demo people, view-only and without a
+    password. Answers 404 unless the demo is switched on."""
+    try:
+        access_token, refresh_token = demo.open_session(
+            db, entry.persona, request, device_label(request.headers.get("user-agent"))
+        )
+    except rate_limits.RateLimited as limited:
+        raise rate_limits.too_many(limited, "The demo has been opened many times. Please try again later.")
+    except (demo.DemoUnavailable, SessionCredentialsChanged):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="The demo is not available right now.",
+        )
+    logger.info("Demo session opened", extra={"persona": entry.persona})
+    _set_refresh_cookie(response, refresh_token, int(DEMO_SESSION_LIFETIME.total_seconds()))
+    return TokenResponse(access_token=access_token)
 
 
 @router.get(
@@ -746,6 +794,8 @@ def list_my_sessions(
             current=family.id == context.session_id,
         )
         for family in refresh_service.list_active_sessions(db, context.user.id)
+        # Demo accounts are shared: a visitor sees only their own session.
+        if not context.user.is_demo or family.id == context.session_id
     ]
 
 

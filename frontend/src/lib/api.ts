@@ -53,4 +53,16 @@ api.interceptors.response.use(undefined, async (error: unknown) => {
   return api.request(config);
 });
 
+// The server refuses every change a demo account asks for. Whatever page
+// it happened on, the app shell then says why.
+export const VIEW_ONLY_EVENT = "careeros:view-only";
+export const VIEW_ONLY_CODE = "demo_view_only";
+
+api.interceptors.response.use(undefined, (error: unknown) => {
+  if (axios.isAxiosError(error) && (error.response?.data as { code?: string } | undefined)?.code === VIEW_ONLY_CODE) {
+    window.dispatchEvent(new Event(VIEW_ONLY_EVENT));
+  }
+  throw error;
+});
+
 export default api;

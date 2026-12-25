@@ -20,6 +20,7 @@ import unicodedata
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.demo_accounts import is_demo_address
 from app.models.user import User
 from app.models.user_role import UserRole
 from app.services import audit
@@ -59,6 +60,8 @@ def grant(db: Session, email: str, reason: str, operator: str) -> User:
     """Grant the role and record it. The caller commits."""
     reason = _clean(reason, "reason", 10)
     operator = _clean(operator, "operator name", 2)
+    if is_demo_address(email):
+        raise ProvisioningRefused("A demo account cannot be a platform administrator.")
     user = _eligible_user(db, email)
     if _role(db, user) is not None:
         raise ProvisioningRefused("This account is already a platform administrator.")

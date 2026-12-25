@@ -72,10 +72,16 @@ class UserResponse(BaseModel):
     full_name: str | None = None
     is_active: bool
     is_verified: bool
+    # A view-only demonstration account.
+    is_demo: bool = False
     created_at: datetime
     updated_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class DemoEntry(BaseModel):
+    persona: str = Field(min_length=1, max_length=40)
 
 
 class RegistrationAccepted(BaseModel):

@@ -105,12 +105,17 @@ jobs:
           path: backend/reports/
 
   backend-postgres:
-    name: Backend tests (PostgreSQL + pgvector)
+    name: Backend tests (PostgreSQL ${{ matrix.postgres }} + pgvector)
     needs: guard
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 18 is what production runs; 16 stays supported.
+        postgres: ["16", "18"]
     services:
       postgres:
-        image: pgvector/pgvector:pg16
+        image: pgvector/pgvector:pg${{ matrix.postgres }}
         env:
           POSTGRES_USER: careeros_ci
           POSTGRES_PASSWORD: ci-only-password
@@ -142,11 +147,11 @@ jobs:
         run: python -m pytest -q -p no:cacheprovider -m postgres --junitxml=reports/backend-postgres.xml
       - name: Summary
         if: always()
-        run: python ../.github/scripts/junit_summary.py "Backend tests (PostgreSQL)" reports/backend-postgres.xml
+        run: python ../.github/scripts/junit_summary.py "Backend tests (PostgreSQL ${{ matrix.postgres }})" reports/backend-postgres.xml
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: backend-postgres-report
+          name: backend-postgres-${{ matrix.postgres }}-report
           path: backend/reports/
 
   frontend:
@@ -201,12 +206,17 @@ jobs:
         run: npm audit --audit-level=high
 
   e2e:
-    name: Browser acceptance (Playwright)
+    name: Browser acceptance (Playwright, PostgreSQL ${{ matrix.postgres }})
     needs: [backend-tests, frontend]
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 18 is what production runs; 16 stays supported.
+        postgres: ["16", "18"]
     services:
       postgres:
-        image: pgvector/pgvector:pg16
+        image: pgvector/pgvector:pg${{ matrix.postgres }}
         env:
           POSTGRES_USER: careeros_ci
           POSTGRES_PASSWORD: ci-only-password
@@ -245,11 +255,11 @@ jobs:
         run: npx playwright test
       - name: Summary
         if: always()
-        run: python .github/scripts/junit_summary.py "Browser acceptance" frontend/reports/e2e.xml
+        run: python .github/scripts/junit_summary.py "Browser acceptance (PostgreSQL ${{ matrix.postgres }})" frontend/reports/e2e.xml
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: e2e-report
+          name: e2e-${{ matrix.postgres }}-report
           path: |
             frontend/reports/
             frontend/e2e/.results/

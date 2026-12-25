@@ -9,9 +9,11 @@ Creates, once (re-running changes nothing that already exists):
 All data is fictional (example.com addresses, 555 phone numbers). No AI
 call is made: the CV and job requirements are pre-extracted.
 
-The password for both demo accounts comes from the DEMO_PASSWORD
-environment variable (at least 12 characters). It is never printed,
-logged or stored anywhere except as a password hash.
+The candidate's password comes from the DEMO_PASSWORD environment
+variable (at least 12 characters); the release checks sign in with it. It
+is never printed, logged or stored except as a password hash. The
+employer's is random and unknown. Both accounts are view-only
+(app/core/demo_accounts.py).
 
 Usage (from backend/, after migrations):
     python -m scripts.seed_demo --synthetic-data-only
@@ -75,16 +77,17 @@ def main(argv: list[str]) -> int:
     from app.models.user import User
     from app.models.user_role import UserRole
     from app.services.auth.password import hash_password
+    from scripts.demo_credentials import unknown_password_hash
 
     data = json.loads(DATA_FILE.read_text(encoding="utf-8"))
     created: list[str] = []
 
     with SessionLocal() as db:
 
-        def get_or_create_user(email: str, role: str) -> User:
+        def get_or_create_user(email: str, role: str, make_hash) -> User:
             user = db.scalar(select(User).where(User.email == email))
             if user is None:
-                user = User(email=email, hashed_password=hash_password(password), is_active=True, is_verified=True)
+                user = User(email=email, hashed_password=make_hash(), is_active=True, is_verified=True)
                 db.add(user)
                 db.flush()
                 db.add(UserRole(user_id=user.id, role=role))
@@ -92,7 +95,7 @@ def main(argv: list[str]) -> int:
             return user
 
         # Job seeker with an approved CV.
-        seeker = get_or_create_user(CANDIDATE_EMAIL, "job_seeker")
+        seeker = get_or_create_user(CANDIDATE_EMAIL, "job_seeker", lambda: hash_password(password))
         candidate = db.scalar(select(Candidate).where(Candidate.user_id == seeker.id))
         if candidate is None:
             cv = data["candidate_cv"]
@@ -128,7 +131,7 @@ def main(argv: list[str]) -> int:
             created.append("candidate Alex Synthetic with an approved CV")
 
         # Verified employer organisation with published jobs.
-        employer = get_or_create_user(EMPLOYER_EMAIL, "company_admin")
+        employer = get_or_create_user(EMPLOYER_EMAIL, "company_admin", unknown_password_hash)
         organization = db.scalar(select(Organization).where(Organization.company_email == ORGANIZATION_EMAIL))
         if organization is None:
             organization = Organization(
@@ -183,7 +186,7 @@ def main(argv: list[str]) -> int:
         print("Created:\n  " + "\n  ".join(created))
     else:
         print("Demo data already present; nothing changed.")
-    print(f"Demo sign-in emails: {CANDIDATE_EMAIL}, {EMPLOYER_EMAIL} (password: the DEMO_PASSWORD you set).")
+    print(f"Release check sign-in: {CANDIDATE_EMAIL} (password: the DEMO_PASSWORD you set). View-only.")
     return 0
 
 

@@ -23,6 +23,7 @@ import {
 import { AuthContext } from "./auth-context";
 
 import type {
+  DemoEntry,
   TokenResponse,
   User,
   UserLogin,
@@ -116,12 +117,12 @@ export function AuthProvider({ children }: AuthProviderProps) {
   );
 
   const login = useCallback(
-    async (credentials: UserLogin) => {
+    async (credentials: UserLogin | DemoEntry) => {
       // Under the refresh lock: no refresh in any tab can be in flight
       // while the new session's cookie is set (see signInExclusively).
       await signInExclusively(async () => {
         const response = await api.post<TokenResponse>(
-          "/api/v1/auth/login",
+          "persona" in credentials ? "/api/v1/auth/demo" : "/api/v1/auth/login",
           credentials,
         );
 

@@ -5,6 +5,8 @@ export interface User {
   full_name?: string | null;
   is_active: boolean;
   is_verified: boolean;
+  // A view-only demonstration account. The server enforces it.
+  is_demo?: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -31,6 +33,11 @@ export interface CompanyRegister {
 export interface UserLogin {
   email: string;
   password: string;
+}
+
+// Opening the demo as one of the people the server offers.
+export interface DemoEntry {
+  persona: string;
 }
 
 export interface EmailVerificationRequest {

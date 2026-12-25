@@ -181,6 +181,7 @@ MATRIX = [
             "reset-password",
             "login",
             "logout",
+            "demo",
         )
     ],
     # Needs the refresh cookie, which a bearer token does not replace: no

@@ -212,6 +212,10 @@ class Settings(BaseSettings):
     # APP_ENV=test until the release is approved in code, and always needs
     # the owner's privacy notice address and version.
     DATA_MODE: Literal["demo", "live"] = "demo"
+    # Lets visitors open the fixed view-only demo people without a password
+    # (core/demo_accounts.py). Off unless the owner switches it on; has no
+    # effect in "live" mode. The view-only rules apply either way.
+    DEMO_LOGIN_ENABLED: bool = False
     PRIVACY_NOTICE_URL: str | None = None
     PRIVACY_NOTICE_VERSION: str | None = Field(default=None, max_length=40)
     PROCESSING_RECOVERY_SHUTDOWN_GRACE_SECONDS: float = Field(default=5.0, ge=0)

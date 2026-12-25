@@ -76,6 +76,8 @@ else:
 
         def upload(name, filename, content, acknowledgement, expected):
             data = {"data_acknowledgement": acknowledgement} if acknowledgement else {}
+            if account.is_demo:
+                expected = 403  # a demo account may not upload at all
             answer = client.post(f"/api/v1/candidates/{me}/cv", files={"file": (filename, content)}, data=data)
             check(f"refused: {name}", answer.status_code == expected, answer.status_code)
 
@@ -97,6 +99,9 @@ else:
         status = connection.getresponse().status
         connection.close()
         check("refused: 6 MB, before it is sent", status == 413, status)
+        if account.is_demo:
+            refused = client.put("/api/v1/me/preferences/notifications", json={}).json().get("code")
+            check("demo account is view-only", refused == "demo_view_only", refused)
         after = client.get("/api/v1/candidates/me/cvs").json()
         check(
             "nothing was stored",

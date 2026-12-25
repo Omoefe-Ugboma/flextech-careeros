@@ -41,7 +41,7 @@ export default defineConfig({
   webServer: {
     command: `${process.env.E2E_PYTHON ?? "python"} ../backend/scripts/e2e_server.py`,
     url: `${BASE_URL}/health`,
-    timeout: 180_000,
+    timeout: 300_000,
     reuseExistingServer: false,
     stdout: "pipe",
     stderr: "pipe",

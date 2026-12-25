@@ -89,6 +89,7 @@ def main() -> None:
         "ALEMBIC_DATABASE_URL": url,
         "JWT_SECRET_KEY": os.environ.get("E2E_JWT_SECRET", "e2e-only-signing-key-0000000000000000000000000"),
         "AI_PROVIDER": "fake",
+        "DEMO_LOGIN_ENABLED": "true",
         "OPENAI_API_KEY": "fake-ai-test-mode",
         # One provider retry per AI call: e2e failure markers ([[fail-ai:N]])
         # count on it (N = 2 fails one whole extraction).
@@ -108,6 +109,11 @@ def main() -> None:
     python = sys.executable
     subprocess.run([python, "-m", "alembic", "upgrade", "head"], cwd=BACKEND, env=env, check=True)
     subprocess.run([python, "-m", "scripts.seed_e2e"], cwd=workdir, env=env, check=True)
+    # The people a visitor can explore the demo as.
+    marker = workdir / "storage" / "showcase-seeding"
+    marker.unlink(missing_ok=True)  # an interrupted earlier run; its database is gone
+    showcase = [python, "-m", "scripts.seed_showcase", "seed", "--synthetic-data-only"]
+    subprocess.run(showcase, cwd=workdir, env=env, check=True)
 
     app_password = database_role.new_password()
     owner = create_engine(url)

@@ -78,15 +78,18 @@ def test_public_config_in_demo_mode(client):
         "data_mode": "demo",
         "cv_upload_acknowledgement": "synthetic_data",
         "privacy_notice": None,
+        "demo_personas": [],
     }
 
 
 def test_public_config_in_live_mode(client, monkeypatch):
     live(monkeypatch)
+    monkeypatch.setattr(settings, "DEMO_LOGIN_ENABLED", True)  # has no effect with real data
     assert client.get("/api/v1/config").json() == {
         "data_mode": "live",
         "cv_upload_acknowledgement": "privacy_notice:2027-01",
         "privacy_notice": {"url": "https://example.com/privacy", "version": "2027-01"},
+        "demo_personas": [],
     }
 
 

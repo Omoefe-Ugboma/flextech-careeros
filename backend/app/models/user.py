@@ -4,6 +4,7 @@ from sqlalchemy import Boolean, DateTime, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
+from app.core.demo_accounts import is_demo_address
 
 
 class User(Base):
@@ -64,3 +65,8 @@ class User(Base):
         onupdate=func.now(),
         nullable=False,
     )
+
+    @property
+    def is_demo(self) -> bool:
+        """A view-only demonstration account (core/demo_accounts.py)."""
+        return is_demo_address(self.email)

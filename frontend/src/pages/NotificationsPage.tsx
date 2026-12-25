@@ -19,7 +19,11 @@ export default function NotificationsPage() {
   const state = useAsync((signal) => getNotifications(signal), [], "Could not load notifications.");
 
   async function markAll() {
-    await markNotificationsRead();
+    try {
+      await markNotificationsRead();
+    } catch {
+      return; // still unread
+    }
     state.setData((d) => ({ unread_count: d.items.filter((i) => i.kind === "reminder").length, items: d.items.map((i) => ({ ...i, unread: i.kind === "reminder" ? i.unread : false })) }));
     refreshNotifications();
   }

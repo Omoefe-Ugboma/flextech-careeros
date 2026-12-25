@@ -232,6 +232,9 @@ export function messageFor(error: ApiError, fallback: string): string {
       if (error.status === 401) {
         return "Your session has ended. Please sign in again.";
       }
+      if (error.code === "demo_view_only" && error.detail) {
+        return error.detail;
+      }
       if (error.status === 403) {
         return error.detail ?? "Only verified job seekers can prepare applications.";
       }

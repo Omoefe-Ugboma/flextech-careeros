@@ -36,6 +36,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core.demo_accounts import SESSION_LIFETIME as DEMO_SESSION_LIFETIME, is_demo_address
 from app.models.refresh_token import RefreshToken
 from app.models.refresh_token_family import RefreshTokenFamily
 from app.models.user import User
@@ -175,12 +176,12 @@ def _insert_token(
 
 
 def _create_family(
-    db: Session, user_id: int, now: datetime, device_label: str | None = None
+    db: Session, user_id: int, now: datetime, device_label: str | None = None, lifetime: timedelta | None = None
 ) -> tuple[RefreshTokenFamily, str]:
     family = RefreshTokenFamily(
         user_id=user_id,
         created_at=now,
-        absolute_expires_at=now + timedelta(days=settings.REFRESH_FAMILY_MAX_DAYS),
+        absolute_expires_at=now + (lifetime or timedelta(days=settings.REFRESH_FAMILY_MAX_DAYS)),
         device_label=device_label,
     )
     db.add(family)
@@ -328,10 +329,12 @@ def start_session(db: Session, user_id: int, verified_hash: str, device_label: s
     password was verified). If the hash changed (a password reset
     committed meanwhile) or the account is no longer active and
     verified, nothing is created. Commits once.
+
+    A demo account's session is short, however it was opened.
     """
     try:
         current = db.execute(
-            select(User.hashed_password, User.is_active, User.is_verified)
+            select(User.hashed_password, User.is_active, User.is_verified, User.email)
             .where(User.id == user_id)
             .with_for_update(read=True)
         ).first()
@@ -343,7 +346,8 @@ def start_session(db: Session, user_id: int, verified_hash: str, device_label: s
         ):
             raise SessionCredentialsChanged()
 
-        family, raw = _create_family(db, user_id, utc_now(), device_label)
+        lifetime = DEMO_SESSION_LIFETIME if is_demo_address(current.email) else None
+        family, raw = _create_family(db, user_id, utc_now(), device_label, lifetime)
         access = create_access_token(user_id, family.id)
         db.commit()
         return access, raw

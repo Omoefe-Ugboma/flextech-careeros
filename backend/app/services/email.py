@@ -7,6 +7,7 @@ import resend
 import resend.exceptions
 from app.core import alerts
 from app.core.config import settings
+from app.core.demo_accounts import is_demo_address
 
 
 class EmailDeliveryError(Exception):
@@ -148,6 +149,11 @@ def send_email(
     html_content: str,
     idempotency_key: str | None = None,
 ) -> None:
+    if is_demo_address(recipient):
+        # Nobody can receive it: it would only bounce and use up the allowance.
+        _logger.info("Email to a demo address not sent")
+        return
+
     if settings.EMAIL_SINK_DIR:
         # Browser acceptance tests only (settings refuse it outside
         # APP_ENV=test): the suite reads links from these files.

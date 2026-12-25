@@ -60,6 +60,9 @@ def test_seeds_once_and_never_prints_the_password(monkeypatch, tmp_path, test_db
     seeker = test_db.scalar(select(User).where(User.email == seed_demo.CANDIDATE_EMAIL))
     assert seeker.is_verified
     assert verify_password("a-long-demo-password", seeker.hashed_password)
+    # The employer's is random: DEMO_PASSWORD opens one account only.
+    employer = test_db.scalar(select(User).where(User.email == seed_demo.EMPLOYER_EMAIL))
+    assert not verify_password("a-long-demo-password", employer.hashed_password)
 
     cv = test_db.scalar(select(CVDocument))
     assert cv.review_status == "approved" and cv.approved_data["full_name"] == "Alex Synthetic"

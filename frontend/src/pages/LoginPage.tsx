@@ -5,6 +5,7 @@ import AuthLayout from "../components/layout/AuthLayout";
 import { Alert, Button } from "../components/ui/primitives";
 import { useAuth } from "../context/useAuth";
 import { errorMessage, resendVerification } from "../lib/careerApi";
+import { usePublicConfig } from "../lib/publicConfig";
 import { safeNext } from "../lib/redirect";
 import { signInError } from "../lib/signInError";
 
@@ -13,6 +14,11 @@ export default function LoginPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const routeNotice = (useLocation().state as { notice?: string } | null)?.notice ?? null;
+
+  const config = usePublicConfig();
+  const personas = (config.status === "loaded" && config.config.demo_personas) || [];
+  const [opening, setOpening] = useState<string | null>(null);
+  const [demoError, setDemoError] = useState("");
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -43,6 +49,18 @@ export default function LoginPage() {
     }
   }
 
+  async function exploreAs(persona: string) {
+    setDemoError("");
+    setOpening(persona);
+    try {
+      await login({ persona });
+      navigate("/dashboard", { replace: true });
+    } catch (err) {
+      setDemoError(errorMessage(err, "The demo is not available right now. Please try again later."));
+      setOpening(null);
+    }
+  }
+
   async function handleResend() {
     setResendState("sending");
     try {
@@ -58,6 +76,31 @@ export default function LoginPage() {
     <AuthLayout title="Sign in" subtitle="Welcome back. Sign in to your CareerOS workspace.">
       {notice && <Alert tone="warning">{notice}</Alert>}
       {!notice && routeNotice && <Alert tone="success">{routeNotice}</Alert>}
+
+      {personas.length > 0 && (
+        <section className="demo-entry" aria-labelledby="demo-entry-title">
+          <h2 id="demo-entry-title">Explore the demo</h2>
+          <p>No account needed. Look around as one of four fictional people. Nothing can be changed.</p>
+          <div className="demo-people">
+            {personas.map((persona) => (
+              <button
+                key={persona.id}
+                type="button"
+                className="demo-person"
+                disabled={opening !== null}
+                aria-busy={opening === persona.id}
+                onClick={() => void exploreAs(persona.id)}
+              >
+                <strong>{persona.title}</strong>
+                <span>{opening === persona.id ? "Opening…" : persona.name}</span>
+                <small>{persona.description}</small>
+              </button>
+            ))}
+          </div>
+          {demoError && <Alert tone="error">{demoError}</Alert>}
+          <div className="demo-or"><span>or sign in to your own account</span></div>
+        </section>
+      )}
 
       <form onSubmit={handleSubmit} noValidate={false} style={{ marginTop: notice || routeNotice ? 16 : 0 }}>
         <div className="field">

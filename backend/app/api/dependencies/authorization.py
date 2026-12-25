@@ -26,9 +26,12 @@ def require_platform_role(
         db: Session = Depends(get_db),
     ) -> User:
 
+        # A demo account is never a platform administrator, whatever
+        # roles it has been given.
+        roles = [role for role in allowed_roles if not (current_user.is_demo and role == "platform_admin")]
         statement = select(UserRole).where(
             UserRole.user_id == current_user.id,
-            UserRole.role.in_(allowed_roles),
+            UserRole.role.in_(roles),
         )
 
         user_role = db.scalar(statement)

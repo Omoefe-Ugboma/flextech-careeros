@@ -10,6 +10,7 @@ import { navigationFor } from "../../lib/navigation";
 import { roleLabels, summariseRoles } from "../../lib/roles";
 import type { NotificationList } from "../../types/career";
 import Icon, { type IconName } from "../ui/Icon";
+import DemoNotice from "./DemoNotice";
 
 const TITLES: [string, string][] = [
   ["/dashboard", "Dashboard"],
@@ -208,7 +209,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
   async function openNotifications() {
     setMenuOpen(true);
     const latest = await loadNotifications();
-    if (latest && latest.unread_count > 0) {
+    // A demo account is view-only: its notifications stay as they are.
+    if (latest && latest.unread_count > 0 && !user?.is_demo) {
       try {
         await markNotificationsRead();
       } catch {
@@ -307,6 +309,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
               <Icon name="settings" size={18} />
             </Link>
           </header>
+          {user?.is_demo && <DemoNotice name={user.full_name ?? user.email} onLeave={() => void signOut()} />}
           <main className="content" id="main-content">
             {children}
           </main>

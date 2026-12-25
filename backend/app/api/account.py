@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.api.dependencies.auth import get_current_user
 from app.core.database import get_db
+from app.core.demo_accounts import DemoViewOnly
 from app.models.user import User
 from app.schemas.account import AIUsage, AIUsageItem, DeletionRequest, DeletionStatus
 from app.services.auth.password import holds_password_slot
@@ -27,7 +28,10 @@ def export_my_data(
     current_user: User = Depends(get_current_user),
 ):
     """A ZIP of everything CareerOS holds about the caller (and nothing
-    about anyone else). At most EXPORTS_PER_HOUR per hour; audited."""
+    about anyone else). At most EXPORTS_PER_HOUR per hour; audited. Not for demo accounts: it lists every session, and
+    theirs are other visitors'."""
+    if current_user.is_demo:
+        raise DemoViewOnly("Demo accounts cannot export data.")
     try:
         account_export.check_rate_limit(db, current_user)
     except account_export.ExportRateLimited:

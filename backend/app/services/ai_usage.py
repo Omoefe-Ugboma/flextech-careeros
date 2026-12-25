@@ -27,9 +27,11 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core.demo_accounts import DemoViewOnly, is_demo_address
 from app.core.errors import AppError
 from app.integrations import ai_budget
 from app.models.ai_usage_event import AI_USAGE_OPERATIONS, AIUsageEvent
+from app.models.user import User
 
 WINDOW = timedelta(hours=24)
 
@@ -98,8 +100,8 @@ def usage_in_window(db: Session, user_id: int, operation: str, now: datetime | N
 
 
 def reserve(db: Session, user_id: int, operation: str) -> None:
-    """Record one billable request, or raise AIUsageLimitReached or
-    AIBudgetReached.
+    """Record one billable request, or raise AIUsageLimitReached,
+    AIBudgetReached or DemoViewOnly.
 
     Adds the event to the caller's transaction without committing. On
     refusal the transaction is rolled back (releasing the lock) first.
@@ -109,6 +111,10 @@ def reserve(db: Session, user_id: int, operation: str) -> None:
         raise ValueError(f"unknown AI operation {operation!r}")
     if not settings.OPENAI_API_KEY:
         return
+    # Some pages that only read, such as CV evidence, also use AI.
+    if is_demo_address(db.scalar(select(User.email).where(User.id == user_id))):
+        db.rollback()
+        raise DemoViewOnly("AI features are switched off for demo accounts. Create your own account to try them.")
 
     try:
         ai_budget.ensure_available(db)

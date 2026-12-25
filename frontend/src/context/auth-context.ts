@@ -1,6 +1,6 @@
 import { createContext } from "react";
 
-import type { User, UserLogin } from "../types/auth";
+import type { DemoEntry, User, UserLogin } from "../types/auth";
 
 export interface AuthContextType {
   user: User | null;
@@ -8,7 +8,7 @@ export interface AuthContextType {
   isLoading: boolean;
   // A message for the login page (session ended, connection problem).
   notice: string | null;
-  login: (credentials: UserLogin) => Promise<void>;
+  login: (credentials: UserLogin | DemoEntry) => Promise<void>;
   logout: () => Promise<void>;
 }
 

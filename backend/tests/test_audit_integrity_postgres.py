@@ -371,6 +371,17 @@ def sqlstate(error):
     return getattr(getattr(error, "orig", None), "sqlstate", None)
 
 
+# ON DELETE RESTRICT: PostgreSQL 18 (production) reports restrict_violation,
+# earlier versions foreign_key_violation. The refusal is the same.
+RESTRICTED = {"23001", "23503"}
+
+
+def assert_delete_refused(error, constraint):
+    """Refused, and by this rule rather than any other."""
+    assert sqlstate(error) in RESTRICTED
+    assert error.orig.diag.constraint_name == constraint
+
+
 def attempt(engine, *statements, **params):
     """Run statements in one transaction, always rolled back; return the error or None."""
 
@@ -453,7 +464,7 @@ def test_deleting_a_job_with_applications_is_refused(pg_engine, world):
     with pg_engine.connect() as conn:
         before = snapshot(conn, world)
     error = attempt(pg_engine, "DELETE FROM job_descriptions WHERE id = :job", job=world["job"])
-    assert sqlstate(error) == "23503"
+    assert_delete_refused(error, "job_applications_job_description_id_fkey")
     with pg_engine.connect() as conn:
         assert_after(before, snapshot(conn, world))
 
@@ -479,7 +490,7 @@ def test_deleting_a_user_who_requested_candidate_access_is_refused(pg_engine, wo
     with pg_engine.connect() as conn:
         before = snapshot(conn, world)
     error = attempt(pg_engine, "DELETE FROM users WHERE id = :user", user=world["user"])
-    assert sqlstate(error) == "23503"
+    assert_delete_refused(error, "candidate_organization_access_requested_by_user_id_fkey")
     with pg_engine.connect() as conn:
         assert_after(before, snapshot(conn, world))
 

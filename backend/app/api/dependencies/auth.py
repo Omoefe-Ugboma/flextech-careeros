@@ -1,13 +1,14 @@
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt.exceptions import InvalidTokenError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.demo_accounts import READING, DemoViewOnly
 from app.models.refresh_token_family import RefreshTokenFamily
 from app.models.user import User
 from app.services.auth.token import decode_access_token
@@ -30,6 +31,7 @@ def _aware(value: datetime) -> datetime:
 
 
 def get_auth_context(
+    request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     db: Session = Depends(get_db),
 ) -> AuthContext:
@@ -40,6 +42,9 @@ def get_auth_context(
     (sign-out, password reset or change, "sign out other devices",
     account deletion) or has passed its absolute expiry, or if it
     belongs to another user.
+
+    Every signed-in request passes through here, so this is also where
+    demo accounts are kept to reading.
     """
 
     unauthorized_error = HTTPException(
@@ -81,6 +86,9 @@ def get_auth_context(
             or datetime.now(timezone.utc) >= _aware(family.absolute_expires_at)
         ):
             raise unauthorized_error
+
+    if user.is_demo and request.method not in READING:
+        raise DemoViewOnly()
 
     return AuthContext(user=user, session_id=session_id)
 

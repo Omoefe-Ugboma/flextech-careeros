@@ -952,6 +952,49 @@ button, input, select, textarea { font: inherit; color: inherit; }
   text-align: center;
 }
 
+/* Exploring the demo: the choice on the sign-in page, and the notice while signed in. */
+.demo-entry { margin-bottom: 18px; }
+.demo-entry h2 { font-size: var(--text-md); }
+.demo-entry > p { margin: 4px 0 12px; color: var(--text-secondary); font-size: var(--text-sm); }
+.demo-entry .alert { margin-top: 10px; }
+.demo-people { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.demo-person {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.demo-person:hover:not(:disabled) { border-color: var(--accent); box-shadow: var(--shadow-md); }
+.demo-person:disabled { cursor: default; opacity: 0.6; }
+.demo-person span { color: var(--accent); }
+.demo-person small { margin-top: 2px; color: var(--text-secondary); font-size: var(--text-xs); line-height: 1.45; }
+.demo-or { display: flex; align-items: center; gap: 10px; margin-top: 20px; color: var(--text-muted); font-size: var(--text-sm); }
+.demo-or::before, .demo-or::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
+.demo-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 8px var(--space-5);
+  border-bottom: 1px solid var(--border);
+  background: var(--blue-50);
+  color: var(--text);
+  font-size: var(--text-sm);
+}
+.demo-notice > span { flex: 1 1 220px; }
+.demo-notice.refused { background: var(--amber-50); border-color: var(--amber-200); color: var(--amber-700); font-weight: 600; }
+@media (max-width: 420px) {
+  .demo-people { grid-template-columns: minmax(0, 1fr); }
+}
+
 /* ------------------------------------------------------------ switch */
 .switch { position: relative; display: inline-flex; flex: none; width: 40px; height: 22px; cursor: pointer; }
 .switch input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }

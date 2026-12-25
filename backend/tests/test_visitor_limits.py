@@ -23,7 +23,7 @@ from app.models.password_reset_token import PasswordResetToken
 from app.models.rate_limit_event import RateLimitEvent
 from app.models.user import User
 from app.models.user_role import UserRole
-from app.services.auth import login_throttle, rate_limits
+from app.services.auth import demo, login_throttle, rate_limits
 from app.services.auth.password import hash_password
 
 AUTH = "/api/v1/auth"
@@ -159,6 +159,7 @@ def test_one_visitor_has_one_key_however_the_address_is_written(trusted):
 
 LIMITED = {
     ("post", f"{AUTH}/login"): {"email": "a@example.com", "password": WRONG},
+    ("post", f"{AUTH}/demo"): {"persona": "candidate"},
     ("post", f"{AUTH}/register"): candidate(1),
     ("post", f"{AUTH}/register/company"): {
         "company_name": "Synthetic Org",
@@ -197,7 +198,10 @@ def test_every_public_endpoint_is_limited_or_exempt_for_a_reason():
 
 
 @pytest.mark.parametrize("endpoint", LIMITED, ids=lambda endpoint: endpoint[1])
-def test_limited_endpoints_refuse_an_untrustworthy_address(client, trusted, sent, test_db, log_capture, endpoint):
+def test_limited_endpoints_refuse_an_untrustworthy_address(
+    client, trusted, sent, test_db, log_capture, endpoint, monkeypatch
+):
+    monkeypatch.setattr(settings, "DEMO_LOGIN_ENABLED", True)
     path, body = endpoint[1], LIMITED[endpoint]
     for headers in (
         {},
@@ -224,6 +228,8 @@ def test_other_headers_do_not_change_the_counted_address(client, trusted, sent, 
         "LINK_USE_MAX_PER_CLIENT",
     ):
         monkeypatch.setattr(settings, name, 3)
+    monkeypatch.setattr(settings, "DEMO_LOGIN_ENABLED", True)
+    monkeypatch.setattr(demo, "ENTRIES_PER_VISITOR_PER_HOUR", 3)
 
     def call(n, address=OFFICE):
         other = f"198.51.100.{n}"

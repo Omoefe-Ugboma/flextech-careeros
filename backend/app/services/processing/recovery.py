@@ -71,9 +71,13 @@ from app.core.cancellation import (
     check_cancelled,
 )
 from app.core.config import settings
+from app.core.demo_accounts import is_demo_address
+from app.models.candidate import Candidate
 from app.models.cv_document import CVDocument
 from app.models.job_application import JobApplication
 from app.models.job_description import JobDescription
+from app.models.organization import Organization
+from app.models.user import User
 from app.services.cv.processing import run_cv_ai_extraction, run_cv_processing
 from app.services.job_application.generation import (
     INTERRUPTED_ABANDONED,
@@ -344,6 +348,25 @@ def finalize(db: Session, candidate: AbandonedRecord, cutoff: datetime) -> bool:
 # ---------------------------------------------------------------------
 
 
+def _belongs_to_demo(db: Session, candidate: AbandonedRecord) -> bool:
+    if candidate.stage.model is CVDocument:
+        owner = (
+            select(User.email)
+            .join(Candidate, Candidate.user_id == User.id)
+            .join(CVDocument, CVDocument.candidate_id == Candidate.id)
+            .where(CVDocument.id == candidate.record_id)
+        )
+    else:
+        owner = (
+            select(Organization.company_email)
+            .join(JobDescription, JobDescription.organization_id == Organization.id)
+            .where(JobDescription.id == candidate.record_id)
+        )
+    email = db.scalar(owner)
+    db.commit()  # hold nothing between steps
+    return is_demo_address(email)
+
+
 def _log_context(candidate: AbandonedRecord, now: datetime) -> dict:
     context = {
         "operation": candidate.stage.operation,
@@ -383,8 +406,9 @@ def recover_record(db: Session, candidate: AbandonedRecord, cutoff: datetime, ma
         )
         return "finalized"
 
-    if candidate.attempts >= max_attempts:
-        # The last allowed attempt was abandoned: no further attempt.
+    if candidate.attempts >= max_attempts or _belongs_to_demo(db, candidate):
+        # The last allowed attempt was abandoned, or it is a demo
+        # account's, which may not use AI: no further attempt.
         if not finalize(db, candidate, cutoff):
             return "skipped"
 
