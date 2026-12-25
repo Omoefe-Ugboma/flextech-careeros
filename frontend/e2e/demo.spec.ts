@@ -97,6 +97,11 @@ test("every demo page fits a small phone", async ({ page }) => {
       await expect(page.locator(".demo-notice")).toBeVisible();
       await expect(page.locator(".demo-banner")).toBeVisible();
       expect(await overflow(), `${person.name} ${link}`).toBeLessThanOrEqual(1);
+      // Text for screen readers takes no room, whatever fonts this computer has.
+      const widest = await page
+        .locator(".sr-only")
+        .evaluateAll((all) => Math.max(0, ...all.map((e) => e.getBoundingClientRect().width)));
+      expect(widest, `hidden text on ${person.name} ${link}`).toBeLessThanOrEqual(1);
     }
     await page.getByRole("button", { name: "Leave the demo" }).click();
     await expect(page).toHaveURL(/\/login$/);
