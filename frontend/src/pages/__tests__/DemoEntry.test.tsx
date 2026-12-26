@@ -23,7 +23,7 @@ function config(extra: object) {
 
 function open(extra: object, login: AuthContextType["login"] = async () => undefined) {
   mockApi({ "GET /api/v1/config": config(extra) });
-  const auth: AuthContextType = { user: null, isAuthenticated: false, isLoading: false, notice: null, login, logout: async () => undefined };
+  const auth: AuthContextType = { user: null, isAuthenticated: false, isLoading: false, notice: null, login, logout: async () => undefined, reloadUser: async () => undefined };
   render(
     <AuthContext.Provider value={auth}>
       <MemoryRouter initialEntries={["/login?next=%2Fsettings"]}>

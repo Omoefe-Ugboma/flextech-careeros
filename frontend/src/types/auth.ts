@@ -7,6 +7,10 @@ export interface User {
   is_verified: boolean;
   // A view-only demonstration account. The server enforces it.
   is_demo?: boolean;
+  // What must be done before the server answers anything else: enter the
+  // two-step code, or accept the privacy notice now in force.
+  second_factor_due?: boolean;
+  privacy_notice_due?: boolean;
   created_at: string;
   updated_at: string;
 }

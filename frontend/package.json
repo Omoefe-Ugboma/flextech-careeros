@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "e2e": "playwright test",
+    "e2e:controls": "node -e \"process.env.E2E_CONTROLS='1';require('child_process').execSync('npx playwright test',{stdio:'inherit'})\"",
     "typecheck": "tsc -b",
     "build:e2e": "tsc -b && vite build --mode e2e"
   },

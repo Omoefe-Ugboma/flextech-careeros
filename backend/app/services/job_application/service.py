@@ -402,6 +402,10 @@ def withdraw_application(
             code="generation_in_progress",
         )
 
+    # Imported here: those modules use this one.
+    from app.services import choice_ledger
+    from app.services.employer_applications import withdraw_with_application
+
     previous_status = application.status
 
     try:
@@ -423,6 +427,8 @@ def withdraw_application(
 
         application.status = STATUS_WITHDRAWN
         application.withdrawn_at = _now()
+        # The employer, if it was sent to one, stops seeing it at once.
+        withdraw_with_application(db, application.id, actor_user_id=user_id, now=application.withdrawn_at)
 
         _record_event(
             db,
@@ -450,6 +456,8 @@ def withdraw_application(
         )
 
     db.refresh(application)
+    # Repeated if an older database is ever restored.
+    choice_ledger.note("application_withdrawn", application.id, application.created_at)
 
     return application
 

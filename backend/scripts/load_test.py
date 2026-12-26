@@ -289,6 +289,25 @@ def documents(hostile: bool = False) -> list[tuple[bytes, str]]:
     ]
 
 
+def finished_cvs(dsn: str, limit: float = 300) -> tuple[dict, int]:
+    """What became of every upload, once none is waiting (or after
+    ``limit`` seconds), and how long that took."""
+    import psycopg
+
+    started = time.time()
+    with psycopg.connect(dsn, autocommit=True) as db:
+        while True:
+            counts = dict(
+                db.execute(
+                    "SELECT coalesce(processing_failure_reason, processing_status), count(*) FROM cv_documents "
+                    "WHERE stored_filename NOT LIKE 'load-%' GROUP BY 1"
+                ).fetchall()
+            )
+            if not {"uploaded", "text_extracted"} & set(counts) or time.time() - started > limit:
+                return counts, round(time.time() - started)
+            time.sleep(1)
+
+
 def repeat(target, count: int, first: int, stop: threading.Event) -> list[threading.Thread]:
     def run(number: int) -> None:
         while not stop.is_set():
@@ -413,6 +432,7 @@ def main(argv: list[str] | None = None) -> int:
             thread.join(120)
         duration = time.time() - started
         time.sleep(4)
+        final, waited = finished_cvs(stack.dsn)
         memory = stack.memory()
         stack.stop.set()
         state = json.loads(docker("inspect", "-f", "{{json .State}}", APP))
@@ -455,6 +475,9 @@ def main(argv: list[str] | None = None) -> int:
                 for name, values in sorted(load.times.items())
             },
             "cv_results": dict(load.answers["cv_result"]),
+            # With CV_QUEUE_ENABLED the answer above comes before the CV is read.
+            "cv_finally": final,
+            "cv_finished_after_load_seconds": waited,
         }
         if args.statements:
             import psycopg

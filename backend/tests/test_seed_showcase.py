@@ -234,6 +234,46 @@ def test_seed_repeat_check_and_reset(run, test_db, tmp_path, capsys):
     assert run("seed", YES) == 0 and run("check", YES) == 0
 
 
+def test_the_employers_side_agrees_with_the_candidates(run, test_db, monkeypatch, capsys):
+    """Added when the feature is switched on later, without changing what
+    is there; the two sides tell the same story."""
+    from app.core.config import settings
+    from app.models import ApplicationTrackingEvent
+    from app.models.employer_application import EmployerApplication, EmployerApplicationEvent
+
+    assert run("seed", YES) == 0
+    assert count(test_db, EmployerApplication) == 0
+    earlier = count(test_db, ApplicationTrackingEvent)
+    monkeypatch.setattr(settings, "EMPLOYER_APPLICATIONS_ENABLED", True)
+    assert run("check", YES) == 1
+    assert run("seed", YES) == 0 and run("check", YES) == 0
+    assert count(test_db, ApplicationTrackingEvent) == earlier
+    assert count(test_db, EmailOutbox) == 0 and count(test_db, AIUsageEvent) == 0
+    rows = test_db.scalars(select(EmployerApplication)).all()
+    assert len(rows) == len(seed_showcase.received_applications()) >= 10
+    assert {"received", "reviewing", "interview", "offer", "not_selected"} >= {r.stage for r in rows}
+    assert len({r.stage for r in rows}) >= 4
+    same = {"interview": "interview", "offer": "offer", "rejected": "not_selected"}
+    for row in rows:
+        told = test_db.scalars(
+            select(ApplicationTrackingEvent.stage)
+            .where(
+                ApplicationTrackingEvent.application_id == row.application_id, ApplicationTrackingEvent.stage != "note"
+            )
+            .order_by(ApplicationTrackingEvent.id.desc())
+            .limit(1)
+        ).one()
+        assert same.get(told, row.stage) == row.stage
+        when = test_db.scalars(
+            select(EmployerApplicationEvent.occurred_at)
+            .where(EmployerApplicationEvent.employer_application_id == row.id)
+            .order_by(EmployerApplicationEvent.id)
+        ).all()
+        assert when == sorted(when)
+    assert run("seed", YES) == 0
+    assert "nothing changed" in capsys.readouterr().out.splitlines()[-1]
+
+
 def test_a_reset_never_removes_other_peoples_records(run, test_db):
     assert run("seed", YES) == 0
     assert run("seed", YES, script=seed_demo) == 0

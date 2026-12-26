@@ -42,6 +42,7 @@ from app.models import (
 from app.models.ai_usage_event import AIUsageEvent
 from app.models.application_tracking_event import ApplicationTrackingEvent
 from app.models.audit_event import AuditEvent
+from app.models.employer_application import EmployerApplication, EmployerApplicationEvent
 from app.models.job_application_approval import JobApplicationApproval
 from app.models.job_application_event import JobApplicationEvent
 from app.models.organization import Organization
@@ -128,6 +129,14 @@ def collect(db: Session, user: User) -> tuple[dict, list[tuple[str, Path]]]:
             {**_row(m), "organization_name": org_names.get(m.organization_id)}
             for m in db.scalars(select(OrganizationMembership).where(OrganizationMembership.user_id == user.id))
         ],
+        "privacy_notices_accepted": [
+            {"accepted_at": _plain(e.created_at), "version": (e.details or {}).get("version")}
+            for e in db.scalars(
+                select(AuditEvent)
+                .where(AuditEvent.action == "user.privacy_notice_accepted", AuditEvent.subject_user_id == user.id)
+                .order_by(AuditEvent.id)
+            )
+        ],
         "ai_usage": _rows(
             db.scalars(select(AIUsageEvent).where(AIUsageEvent.user_id == user.id).order_by(AIUsageEvent.id))
         ),
@@ -188,6 +197,29 @@ def collect(db: Session, user: User) -> tuple[dict, list[tuple[str, Path]]]:
     tracking = by_application(ApplicationTrackingEvent)
     events = by_application(JobApplicationEvent)
     approvals = by_application(JobApplicationApproval)
+
+    # What the employer recorded, its notes included, is about the candidate.
+    # Its staff are not named (see the README).
+    sent = {s.application_id: s for (s,) in db.execute(
+        select(EmployerApplication).where(EmployerApplication.application_id.in_(app_ids)))}  # fmt: skip
+    sent_events = defaultdict(list)
+    for event in db.scalars(
+        select(EmployerApplicationEvent)
+        .where(EmployerApplicationEvent.employer_application_id.in_([s.id for s in sent.values()]))
+        .order_by(EmployerApplicationEvent.id)
+    ):
+        sent_events[event.employer_application_id].append(event)
+
+    def employer_view(application_id):
+        record = sent.get(application_id)
+        if record is None:
+            return None
+        return {
+            **_row(record),
+            "organization_name": org_names.get(record.organization_id),
+            "events": _rows(sent_events[record.id], drop={"actor_user_id"}),
+        }
+
     applications = []
     for a in apps:
         applications.append(
@@ -195,6 +227,7 @@ def collect(db: Session, user: User) -> tuple[dict, list[tuple[str, Path]]]:
                 **_row(a),
                 "job": job_label(a.job_description_id),
                 "tracking": _rows(tracking[a.id]),
+                "sent_to_employer": employer_view(a.id),
                 # Only the candidate acts on their applications; actor ids are theirs.
                 "events": _rows(events[a.id], drop={"actor_user_id_snapshot", "application_id_snapshot"}),
                 "approvals": _rows(approvals[a.id], drop={"actor_user_id_snapshot", "application_id_snapshot"}),

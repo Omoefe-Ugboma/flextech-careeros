@@ -40,6 +40,7 @@ WITHOUT_ACCOUNT = {
     "/api/v1/auth/register",
     "/api/v1/auth/register/company",
     "/api/v1/auth/resend-verification",
+    "/api/v1/auth/registration-invitation/lookup",
     "/api/v1/auth/reset-password",
     "/api/v1/auth/verify-email",
     "/api/v1/invitations/accept-new",
@@ -98,6 +99,9 @@ def own_ids(db, user):
         "event_id": 1,
         "preparation_id": first(models.InterviewPreparation, models.InterviewPreparation.candidate_id == candidate),
         "invitation_id": 1,
+        "received_id": first(
+            models.EmployerApplication, models.EmployerApplication.organization_id == organization
+        ),
         "change_id": 1,
         "session_id": 1,
     }  # fmt: skip
@@ -132,7 +136,8 @@ def test_addresses():
 
 
 @pytest.mark.parametrize("email", [*EMAIL.values(), seed_demo.CANDIDATE_EMAIL, seed_demo.EMPLOYER_EMAIL])
-def test_every_changing_endpoint_is_refused(run, client, seeded, email):  # noqa: F811
+def test_every_changing_endpoint_is_refused(run, client, seeded, email, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(settings, "EMPLOYER_APPLICATIONS_ENABLED", True)
     assert run("seed", YES, script=seed_demo) == 0
     user = account(seeded, email)
     headers, ids, before = bearer(user), own_ids(seeded, user), snapshot(seeded)
@@ -189,7 +194,8 @@ def ai_calls(monkeypatch):
 
 
 @pytest.mark.parametrize("persona", PERSONA_IDS)
-def test_reading_never_uses_ai_or_reaches_administration(client, seeded, ai_calls, persona):  # noqa: F811
+def test_reading_never_uses_ai_or_reaches_administration(client, seeded, ai_calls, persona, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(settings, "EMPLOYER_APPLICATIONS_ENABLED", True)
     user = account(seeded, EMAIL[persona])
     headers, ids = bearer(user), own_ids(seeded, user)
     refused, opened = [], 0

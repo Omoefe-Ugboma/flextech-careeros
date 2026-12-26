@@ -30,6 +30,11 @@ from __future__ import annotations
 # approval. Never change this to make a test pass: tests use APP_ENV=test.
 REAL_DATA_RELEASE_APPROVED = False
 
+# Set to True only in a reviewed commit that cites the owner's written
+# approval of docs/privacy/retention-and-deletion-policy.md. Until then
+# ACCOUNT_PURGE_ENABLED is refused outside APP_ENV=test (condition G-1).
+RETENTION_POLICY_APPROVED = False
+
 DEMO = "demo"
 LIVE = "live"
 SYNTHETIC_ACKNOWLEDGEMENT = "synthetic_data"
@@ -64,6 +69,17 @@ def live_mode_problem(
         return "DATA_MODE=live requires PRIVACY_NOTICE_URL and PRIVACY_NOTICE_VERSION."
     if not notice_url.startswith("https://") and app_env != "test":
         return "PRIVACY_NOTICE_URL must be an https:// address."
+    return None
+
+
+def live_safeguard_problem(*, data_mode: str, app_env: str, second_factor: bool, purge: bool) -> str | None:
+    """Protections real candidate data may not run without."""
+    if data_mode != LIVE or app_env == "test":
+        return None
+    if not second_factor:
+        return "DATA_MODE=live requires ADMIN_SECOND_FACTOR_REQUIRED=true."
+    if not purge:
+        return "DATA_MODE=live requires ACCOUNT_PURGE_ENABLED=true."
     return None
 
 

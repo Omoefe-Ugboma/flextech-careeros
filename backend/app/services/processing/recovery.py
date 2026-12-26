@@ -567,9 +567,17 @@ class RecoveryWorker:
             extra={"interval_seconds": self._interval, "worker": self._name},
         )
 
+    def _before_pass(self) -> None:
+        """For workers that can also be woken (cv_queue.py)."""
+
+    def _wait(self) -> bool:
+        """Until the next pass is due; True when stopping."""
+        return self._stop.wait(self._interval)
+
     def _run(self) -> None:
         # First pass at startup, then one every interval.
         while not self._stop.is_set():
+            self._before_pass()
             try:
                 result = self._run_pass(stop_event=self._stop)
                 alerts.monitor.worked("database_unreachable")  # it was just used
@@ -588,7 +596,7 @@ class RecoveryWorker:
                     extra={"error_type": type(exc).__name__, "worker": self._name},
                 )
 
-            if self._stop.wait(self._interval):
+            if self._wait():
                 break
 
     def stop(self, grace_seconds: float) -> bool:

@@ -318,6 +318,7 @@ def test_the_script_is_a_dry_run_by_default_and_refuses_execute(monkeypatch, cap
         purge_deleted_accounts.account_deletion, "purge", lambda db, execute: account_deletion.PurgeReport(due=2)
     )
     monkeypatch.setattr(purge_deleted_accounts, "SessionLocal", lambda: _NullSession())
+    monkeypatch.setattr(purge_deleted_accounts.retention, "apply", lambda db, execute: {})
     assert purge_deleted_accounts.main([]) == 0
     assert "Dry run: 2" in capsys.readouterr().out
     assert purge_deleted_accounts.main(["--execute"]) == 2

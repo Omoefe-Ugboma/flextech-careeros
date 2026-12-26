@@ -7,6 +7,7 @@ from app.models.organization_membership import OrganizationMembership
 from app.models.user import User
 from app.schemas.auth import CompanyRegister
 
+from app.services.auth import privacy_notice, registration_invitations
 from app.services.auth.registration import (
     EmailAlreadyRegisteredError,
     RegistrationNotice,
@@ -88,6 +89,8 @@ def register_company(
 
         db.add(user)
         db.flush()
+        privacy_notice.record(db, user, company_data.privacy_notice_version, "registration")
+        registration_invitations.use(db, company_data.invitation_token, user, "organisation")
 
         # 2. Create the organization.
         organization = Organization(

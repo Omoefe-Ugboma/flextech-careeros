@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
+import PrivacyNoticeCheck from "../components/auth/PrivacyNoticeCheck";
 import AuthLayout from "../components/layout/AuthLayout";
 import { Alert, Button, Spinner } from "../components/ui/primitives";
 import { useAuth } from "../context/useAuth";
@@ -14,7 +15,10 @@ import {
   signInToAcceptPath,
   type InvitationSummary,
 } from "../lib/invitations";
+import { usePublicConfig } from "../lib/publicConfig";
 import { nameProblem, passwordProblem } from "../lib/registration";
+import PrivacyNoticePage from "./PrivacyNoticePage";
+import SecondFactorPage from "./SecondFactorPage";
 
 type Done = { kind: "joined-signed-in" } | { kind: "joined-new-account"; email: string };
 
@@ -31,6 +35,9 @@ export default function InvitationAcceptPage() {
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [done, setDone] = useState<Done | null>(null);
+  const config = usePublicConfig();
+  const notice = config.status === "loaded" ? config.config.privacy_notice : null;
+  const [accepted, setAccepted] = useState(false);
 
   useEffect(() => {
     if (!token) return;
@@ -58,7 +65,10 @@ export default function InvitationAcceptPage() {
 
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const problem = nameProblem(fullName) ?? passwordProblem(password, confirmPassword);
+    const problem =
+      nameProblem(fullName) ??
+      passwordProblem(password, confirmPassword) ??
+      (notice && !accepted ? "Read and accept the privacy notice to continue." : null);
     if (problem) {
       setError(problem);
       return;
@@ -66,7 +76,7 @@ export default function InvitationAcceptPage() {
     setError("");
     setIsSubmitting(true);
     try {
-      await acceptInvitationWithNewAccount(token, fullName, password);
+      await acceptInvitationWithNewAccount(token, fullName, password, notice?.version);
       setDone({ kind: "joined-new-account", email: summary?.email ?? "" });
     } catch (err) {
       setError(invitationErrorMessage(err, "We could not create your account. Please try again."));
@@ -74,6 +84,10 @@ export default function InvitationAcceptPage() {
       setIsSubmitting(false);
     }
   }
+
+  // As everywhere else for a signed-in user; the invitation follows.
+  if (user?.second_factor_due) return <SecondFactorPage />;
+  if (user?.privacy_notice_due) return <PrivacyNoticePage />;
 
   if (done) {
     return (
@@ -172,6 +186,7 @@ export default function InvitationAcceptPage() {
             <label className="field-label" htmlFor="invite-confirm">Confirm password</label>
             <input id="invite-confirm" className="input" type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} autoComplete="new-password" minLength={12} maxLength={128} required />
           </div>
+          <PrivacyNoticeCheck notice={notice} accepted={accepted} onChange={setAccepted} />
           {error && <Alert tone="error">{error}</Alert>}
           <Button type="submit" size="lg" loading={isSubmitting} className="btn-block">
             {isSubmitting ? "Creating account…" : "Create account and join"}

@@ -114,6 +114,7 @@ export function renderPage(ui: ReactElement, options: RenderOptions = {}): Rende
     notice: null,
     login: async () => undefined,
     logout: async () => undefined,
+    reloadUser: async () => undefined,
     ...options.auth,
   };
   const ws: WorkspaceState = {

@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 
+import PrivacyNoticeCheck from "../components/auth/PrivacyNoticeCheck";
+import RegistrationBlocked from "../components/auth/RegistrationBlocked";
 import RegistrationSent from "../components/auth/RegistrationSent";
 import AuthLayout from "../components/layout/AuthLayout";
 import { Alert, Button } from "../components/ui/primitives";
@@ -11,6 +13,7 @@ import {
   registerOrganisation,
   registrationErrorMessage,
 } from "../lib/registration";
+import { useRegistrationGate } from "../lib/useRegistrationGate";
 
 const EMPTY = {
   company_name: "",
@@ -24,7 +27,9 @@ const EMPTY = {
 };
 
 export default function OrganisationRegisterPage() {
-  const [form, setForm] = useState(EMPTY);
+  const gate = useRegistrationGate("organisation");
+  const [typed, setForm] = useState(EMPTY);
+  const form = gate.invitedEmail ? { ...typed, admin_email: gate.invitedEmail } : typed;
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -39,7 +44,8 @@ export default function OrganisationRegisterPage() {
       (form.company_name.trim().length < 2 ? "Enter the organisation's name." : null) ??
       phoneProblem(form.contact_phone) ??
       nameProblem(form.admin_full_name, "the administrator's") ??
-      passwordProblem(form.password, confirmPassword);
+      passwordProblem(form.password, confirmPassword) ??
+      gate.problem();
     if (problem) {
       setError(problem);
       return;
@@ -47,7 +53,7 @@ export default function OrganisationRegisterPage() {
     setError("");
     setIsSubmitting(true);
     try {
-      const accepted = await registerOrganisation(form);
+      const accepted = await registerOrganisation({ ...form, ...gate.conditions });
       setSent({ email: form.admin_email.trim().toLowerCase(), emailSent: accepted.verification_email_sent });
     } catch (err) {
       setError(registrationErrorMessage(err, "Unable to register your organisation. Please try again."));
@@ -71,6 +77,8 @@ export default function OrganisationRegisterPage() {
       />
     );
   }
+
+  if (gate.status !== "ready") return <RegistrationBlocked gate={gate} title="Register your organisation" />;
 
   return (
     <AuthLayout title="Register your organisation" subtitle="Your organisation is reviewed before its features are enabled.">
@@ -107,7 +115,7 @@ export default function OrganisationRegisterPage() {
           </div>
           <div className="field">
             <label className="field-label" htmlFor="admin-email">Your work email</label>
-            <input id="admin-email" className="input" type="email" value={form.admin_email} onChange={set("admin_email")} autoComplete="email" placeholder="you@yourcompany.com" maxLength={254} required aria-describedby="admin-email-hint" />
+            <input id="admin-email" className="input" type="email" value={form.admin_email} onChange={set("admin_email")} readOnly={gate.invitedEmail !== null} autoComplete="email" placeholder="you@yourcompany.com" maxLength={254} required aria-describedby="admin-email-hint" />
             <span className="field-hint" id="admin-email-hint">You sign in with this address. We send a verification link to it.</span>
           </div>
           <div className="field">
@@ -120,6 +128,7 @@ export default function OrganisationRegisterPage() {
             <input id="admin-confirm" className="input" type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} autoComplete="new-password" minLength={12} maxLength={128} required />
           </div>
         </fieldset>
+        <PrivacyNoticeCheck notice={gate.notice} accepted={gate.accepted} onChange={gate.setAccepted} />
         {error && <Alert tone="error">{error}</Alert>}
         <Button type="submit" size="lg" loading={isSubmitting} className="btn-block">
           {isSubmitting ? "Registering…" : "Register organisation"}

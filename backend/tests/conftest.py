@@ -103,6 +103,19 @@ def nothing_spent_yet(spending_store):
         db.commit()
 
 
+@pytest.fixture(autouse=True)
+def erasure_ledger_of_its_own(tmp_path_factory, monkeypatch):
+    """Never the working copy's storage/ops."""
+    from uuid import uuid4
+
+    from app.services import choice_ledger, erasure_ledger
+
+    path = tmp_path_factory.getbasetemp() / "ledgers" / f"{uuid4().hex}.jsonl"
+    monkeypatch.setattr(erasure_ledger, "LEDGER", path)
+    monkeypatch.setattr(choice_ledger, "LEDGER", path.with_suffix(".choices.jsonl"))
+    return path
+
+
 @pytest.fixture
 def test_db():
     test_engine = create_engine(

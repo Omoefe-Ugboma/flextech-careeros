@@ -24,6 +24,10 @@ export async function downloadMyData(): Promise<string> {
   return filename;
 }
 
+export async function acceptPrivacyNotice(version: string): Promise<void> {
+  await api.post("/api/v1/account/privacy-notice", { version });
+}
+
 // ---- Account deletion (staged; see docs/privacy/retention-and-deletion-policy.md)
 
 export const DELETION_PHRASE = "DELETE MY ACCOUNT";

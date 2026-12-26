@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { AI_PRIVACY_NOTE } from "../../lib/aiPrivacy";
 import AssistantPage from "../AssistantPage";
+import CVPage from "../CVPage";
 import SettingsPage from "../SettingsPage";
 import { mockApi, renderPage } from "../../test/render";
 
@@ -21,6 +22,15 @@ it("says that reading a CV sends its contact details to the AI provider", async 
   renderPage(<SettingsPage />);
   expect(await screen.findByText(/sends its full text, contact details included, to our AI provider/)).toBeInTheDocument();
   expect(screen.getByText(/names, locations and other identifying information may still be processed by OpenAI/)).toBeInTheDocument();
+});
+
+it("says at the upload that the whole CV goes to the AI provider", async () => {
+  mockApi({
+    "GET /api/v1/candidates/me": { status: 200, data: { id: 1, full_name: "Synthetic Person", email: "s@example.com" } },
+    "GET /api/v1/candidates/me/cvs": { status: 200, data: [] },
+  });
+  renderPage(<CVPage />);
+  expect(await screen.findByText(/full text, including names and contact details, is sent to our AI provider \(OpenAI\)/)).toBeInTheDocument();
 });
 
 it("says on Ask my CV what is masked and what is not", async () => {

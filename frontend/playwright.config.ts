@@ -34,8 +34,12 @@ export default defineConfig({
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },
-  projects: [
-    { name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } }, testIgnore: /responsive/ },
+  // E2E_CONTROLS=1 runs e2e/controls instead, against a server with the
+  // real-user controls switched on (npm run e2e:controls).
+  projects: process.env.E2E_CONTROLS === "1" ? [
+    { name: "controls", testDir: "./e2e/controls", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } },
+  ] : [
+    { name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } }, testIgnore: /responsive|controls/ },
     { name: "responsive", use: { ...devices["Desktop Chrome"] }, testMatch: /responsive/ },
   ],
   webServer: {
@@ -51,6 +55,7 @@ export default defineConfig({
       FRONTEND_DIST_DIR: path.resolve(import.meta.dirname, "dist"),
       E2E_PASSWORD: process.env.E2E_PASSWORD,
       E2E_DATABASE_URL: process.env.E2E_DATABASE_URL ?? "",
+      E2E_CONTROLS: process.env.E2E_CONTROLS ?? "",
     },
   },
 });

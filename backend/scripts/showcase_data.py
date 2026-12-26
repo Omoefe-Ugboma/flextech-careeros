@@ -829,7 +829,7 @@ APPLICATIONS = [
             "bring careful testing and clear documentation from the first week."
         ),
         "tracking": [
-            ("submitted", 26, "Applied through the Meadowgate careers page.", None),
+            ("submitted", 26, "Sent my application.", None),
             ("note", 23, "Under review: the recruiter confirmed they have received it.", None),
             ("interview", 15, "Video interview with two engineers. Good talk about error handling.", None),
             ("rejected", 9, "They chose someone with HL7 FHIR experience. Kind, useful feedback.", None),
@@ -849,7 +849,7 @@ APPLICATIONS = [
             "team, and I would like to keep doing that at Harbourline."
         ),
         "tracking": [
-            ("submitted", 24, "Applied by email to the hiring team.", None),
+            ("submitted", 24, "Sent my application.", None),
             ("note", 17, "Shortlisted: one of four people going forward to technical interviews.", None),
             ("interview", 4, "Technical interview passed. The final interview is being arranged.", None),
             ("note", 2, "Send Idris my availability for the final interview.", 0),
@@ -866,7 +866,7 @@ APPLICATIONS = [
             "quick.\n\nI would enjoy making sure the spring sale is memorable for the right reasons."
         ),
         "tracking": [
-            ("submitted", 18, "Applied on the Copperfinch website.", None),
+            ("submitted", 18, "Sent my application.", None),
             ("note", 12, "Under review: they expect to reply within three weeks.", -5),
         ],
     },
@@ -882,7 +882,7 @@ APPLICATIONS = [
             "ring when they should."
         ),
         "tracking": [
-            ("submitted", 8, "Applied by email.", None),
+            ("submitted", 8, "Sent my application.", None),
             ("note", 3, "Shortlisted: a first call with Naomi is planned for next week.", None),
         ],
     },
@@ -909,7 +909,7 @@ APPLICATIONS = [
             "I would start by sitting with two or three port managers before drawing a single chart."
         ),
         "tracking": [
-            ("submitted", 24, "Applied on the Harbourline website.", None),
+            ("submitted", 24, "Sent my application.", None),
             ("note", 20, "Shortlisted after a phone call with Naomi.", None),
             ("interview", 13, "Presented a dashboard to the operations team in Bristol.", None),
             ("offer", 2, "Offer received. Reply needed within a week.", -4),
@@ -926,7 +926,7 @@ APPLICATIONS = [
             "I studied statistics and work daily in SQL, Python and Power BI."
         ),
         "tracking": [
-            ("submitted", 20, "Applied through the Meadowgate careers page.", None),
+            ("submitted", 20, "Sent my application.", None),
             ("note", 10, "Under review: interviews are expected in the new year.", None),
         ],
     },
@@ -955,7 +955,7 @@ APPLICATIONS = [
             "work with people who use screen readers. I would love to bring both to Copperfinch."
         ),
         "tracking": [
-            ("submitted", 21, "Applied with a link to my portfolio.", None),
+            ("submitted", 21, "Sent my application.", None),
             ("note", 16, "Shortlisted: asked to prepare a 20-minute portfolio talk.", None),
             ("interview", 5, "Portfolio talk with Leila and the product team went well.", None),
             ("note", 5, "Ask Leila when they expect to decide.", 1),
@@ -972,7 +972,7 @@ APPLICATIONS = [
             "were hoping for a different answer."
         ),
         "tracking": [
-            ("submitted", 12, "Applied by email.", None),
+            ("submitted", 12, "Sent my application.", None),
             ("note", 6, "Under review: the hiring team is reading applications this week.", None),
         ],
     },
@@ -988,7 +988,7 @@ APPLICATIONS = [
             "people's homes."
         ),
         "tracking": [
-            ("submitted", 22, "Applied through the Meadowgate careers page.", None),
+            ("submitted", 22, "Sent my application.", None),
             ("interview", 8, "Interview in Leeds with Gareth and a senior nurse.", None),
         ],
     },
@@ -1002,7 +1002,7 @@ APPLICATIONS = [
             "responsibility. I would welcome the chance to discuss how I could grow into leading a team."
         ),
         "tracking": [
-            ("submitted", 19, "Applied through the Meadowgate careers page.", None),
+            ("submitted", 19, "Sent my application.", None),
             ("rejected", 11, "They need more years of experience. Encouraged to apply again later.", None),
         ],
     },
@@ -1018,7 +1018,7 @@ APPLICATIONS = [
             "range."
         ),
         "tracking": [
-            ("submitted", 17, "Applied on the Copperfinch website.", None),
+            ("submitted", 17, "Sent my application.", None),
             ("note", 9, "Shortlisted: first interview to be arranged with Marcus.", None),
             ("interview", 3, "First interview with Marcus. We talked mostly about budgets.", None),
         ],

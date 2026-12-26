@@ -104,12 +104,14 @@ def count(db: Session) -> int:
     return db.scalar(select(func.count()).select_from(UserRole).where(UserRole.role == ROLE)) or 0
 
 
-def run(action, argv=None, session_factory=None, confirm_input=input) -> int:
-    """Command-line entry shared by the grant and revoke scripts."""
+def run(action, argv=None, session_factory=None, confirm_input=input, verb=None, done=None) -> int:
+    """Command-line entry shared by the grant and revoke scripts, and
+    reset_second_factor.py (its own ``verb`` and ``done`` wording)."""
     import argparse
 
-    verb = "grant" if action is grant else "remove"
-    parser = argparse.ArgumentParser(description=f"{verb.capitalize()} the platform administrator role (audited).")
+    verb = verb or f"{'grant' if action is grant else 'remove'} platform administrator access"
+    done = done or f"platform administrator access {'granted to' if action is grant else 'removed from'}"
+    parser = argparse.ArgumentParser(description=f"{verb[0].upper()}{verb[1:]} (audited).")
     parser.add_argument("email", help="Email address of the existing, verified account.")
     parser.add_argument("--reason", required=True, help="Why (stored in the audit trail).")
     parser.add_argument("--operator", required=True, help="Who is running this (stored in the audit trail).")
@@ -117,7 +119,7 @@ def run(action, argv=None, session_factory=None, confirm_input=input) -> int:
     args = parser.parse_args(argv)
 
     if not args.yes:
-        answer = confirm_input(f"Type the email address again to {verb} platform administrator access: ")
+        answer = confirm_input(f"Type the email address again to {verb}: ")
         if answer.strip().lower() != args.email.strip().lower():
             print("Not confirmed. Nothing was changed.")
             return 1
@@ -138,7 +140,6 @@ def run(action, argv=None, session_factory=None, confirm_input=input) -> int:
             print("Database error. Nothing was changed.")
             return 1
         print(
-            f"Done: platform administrator access {'granted to' if action is grant else 'removed from'} user {user.id}. "
-            f"Platform administrators now: {count(db)}. The change is in the audit trail."
+            f"Done: {done} user {user.id}. Platform administrators now: {count(db)}. The change is in the audit trail."
         )
         return 0

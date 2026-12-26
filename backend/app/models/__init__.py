@@ -71,3 +71,6 @@ from app.models.extraction_attempt import ExtractionAttempt
 from app.models.organization_profile_change import OrganizationProfileChange
 from app.models.account_deletion_request import AccountDeletionRequest
 from app.models.legal_hold import LegalHold
+from app.models.registration_invitation import RegistrationInvitation
+from app.models.second_factor import SecondFactorRecoveryCode, UserSecondFactor
+from app.models.employer_application import EmployerApplication, EmployerApplicationEvent

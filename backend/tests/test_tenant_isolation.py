@@ -16,6 +16,7 @@ this checks what a permitted caller gets back. Synthetic data only.
 """
 
 import pytest
+from app.core.config import settings
 from app.models.candidate import Candidate
 from app.models.candidate_organization_access import CandidateOrganizationAccess
 from app.models.organization import Organization
@@ -38,7 +39,8 @@ A_PERSONAS = ("candidate", "recruiter", "company_admin")
 
 
 @pytest.fixture
-def tenants(test_db):
+def tenants(test_db, monkeypatch):
+    monkeypatch.setattr(settings, "EMPLOYER_APPLICATIONS_ENABLED", True)
     db = test_db
 
     def user(email, name, *roles):
@@ -114,7 +116,20 @@ def tenants(test_db):
             candidate_id=cand.id,
             cv_document_id=cv,
             job_description_id=job,
+            cv_snapshot={"skills": [f"{marker} skill"]},
         )
+        approval = add(
+            conn,
+            "job_application_approvals",
+            application_id=application,
+            application_id_snapshot=application,
+            actor_user_id_snapshot=people[owner].id,
+            approved_content={"cover_letter": f"{marker} letter", "fit_points": []},
+        )
+        received = add(
+            conn, "employer_applications", application_id=application, approval_id=approval, organization_id=org.id
+        )
+        add(conn, "employer_application_events", employer_application_id=received, kind="note", note=f"{marker} note")
         match = add(
             conn,
             "candidate_job_matches",
@@ -146,6 +161,7 @@ def tenants(test_db):
             "job_id": job,
             "application_id": application,
             "match_id": match,
+            "received_id": received,
         }
     db.commit()
 
@@ -207,6 +223,7 @@ def test_no_route_shows_tenant_b_data_to_tenant_a(client, tenants):
         ("company_admin", "/api/v1/candidate-access/candidates/{candidate_id}/evidence"),
         ("recruiter", "/api/v1/jobs/{job_id}/evidence"),
         ("company_admin", "/api/v1/organizations/{organization_id}/insights"),
+        ("recruiter", "/api/v1/organizations/{organization_id}/applications"),
     ],
 )
 def test_tenant_b_ids_give_tenant_a_nothing(client, test_db, tenants, persona, template):

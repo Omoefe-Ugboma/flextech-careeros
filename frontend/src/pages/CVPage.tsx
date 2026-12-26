@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent, type DragEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import { Link } from "react-router-dom";
 
 import Icon from "../components/ui/Icon";
@@ -19,6 +19,8 @@ import "./CVPage.css";
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 const ALLOWED_EXTENSIONS = [".pdf", ".docx"];
+const IN_PROGRESS = new Set(["uploaded", "text_extracted"]);
+const POLL_MS = 4000;
 
 function formatFileSize(bytes: number): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -26,7 +28,7 @@ function formatFileSize(bytes: number): string {
 }
 
 const PROCESSING_LABELS: Record<string, { label: string; tone: Tone }> = {
-  uploaded: { label: "Uploaded", tone: "amber" },
+  uploaded: { label: "Waiting to be read", tone: "amber" },
   text_extracted: { label: "Extracting information", tone: "amber" },
   processed: { label: "Ready for review", tone: "blue" },
   failed: { label: "Text extraction failed", tone: "red" },
@@ -91,6 +93,21 @@ export default function CVPage() {
   const canUpload = dataConfig.status === "loaded" && acknowledged && !isUploading;
 
   const loadDocuments = state.reload;
+  // CVs may be read after the upload has been answered: look again until
+  // each is finished, then say so.
+  const waiting = documents.filter((d) => IN_PROGRESS.has(d.processing_status)).length;
+  const wasWaiting = useRef(false);
+  useEffect(() => {
+    if (waiting === 0) {
+      if (wasWaiting.current) toast.show("Your CV has been read. The result is shown below.");
+      wasWaiting.current = false;
+      return;
+    }
+    wasWaiting.current = true;
+    const timer = window.setInterval(() => void loadDocuments(), POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [waiting, loadDocuments, toast]);
+
   const selected =
     documents.find((d) => d.id === selectedId) ?? documents.find((d) => d.is_active) ?? documents[0] ?? null;
 
@@ -118,6 +135,7 @@ export default function CVPage() {
       await loadDocuments();
       setSelectedId(response.data.id);
       if (response.data.processing_status === "processed") toast.show("CV uploaded and processed. Review the extracted information.");
+      else if (IN_PROGRESS.has(response.data.processing_status)) toast.show("CV uploaded. We are reading it now; you can leave this page.");
       else setError("Your CV was uploaded, but processing did not complete. The reason is shown with the document below; you may be able to try again.");
     } catch (err) {
       setError(errorMessage(err, "CV upload failed. Please try again."));
@@ -241,7 +259,7 @@ export default function CVPage() {
           <span className="stat-icon"><Icon name={isUploading ? "refresh" : "upload"} size={20} /></span>
           <div style={{ flex: 1 }}>
             <div className="text-strong">{isUploading ? "Uploading and extracting your CV…" : "Drag and drop a CV here, or choose a file"}</div>
-            <div className="text-sm text-muted">PDF or DOCX, up to 5 MB. Text is extracted, then AI structures it for your review.</div>
+            <div className="text-sm text-muted">PDF or DOCX, up to 5 MB. Its full text, including names and contact details, is sent to our AI provider (OpenAI) to be read. You then review the result.</div>
           </div>
           <Button variant="secondary" disabled={!canUpload} onClick={() => inputRef.current?.click()}>Choose file</Button>
         </div>
@@ -376,7 +394,7 @@ export default function CVPage() {
                 selected.processing_status !== "failed" &&
                 selected.processing_status !== "extraction_failed" && (
                   <Card>
-                    <EmptyState icon="clock" title="Extraction in progress">The extracted information appears here when processing finishes. Refresh in a moment.</EmptyState>
+                    <EmptyState icon="clock" title="Extraction in progress">The extracted information appears here when processing finishes. This page updates by itself, and you can leave it.</EmptyState>
                   </Card>
                 )
               )}

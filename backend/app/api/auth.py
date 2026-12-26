@@ -34,6 +34,7 @@ from app.schemas.auth import (
     RegistrationAccepted,
     ChangePasswordRequest,
     DemoEntry,
+    MyAccount,
     UserRegister,
     UserLogin,
     UserResponse,
@@ -58,7 +59,15 @@ from app.services.auth.login import (
     EmailNotVerifiedError,
     equalise_password_check,
 )
-from app.services.auth import demo, login_throttle, rate_limits, registration_throttle
+from app.services.auth import (
+    demo,
+    login_throttle,
+    privacy_notice,
+    rate_limits,
+    registration_invitations,
+    registration_throttle,
+    second_factor,
+)
 from app.services.auth.password_policy import password_problem
 from app.services.auth import refresh as refresh_service
 from app.services.auth.refresh import (
@@ -190,6 +199,14 @@ def _before_sending(db: Session) -> None:
     release_password_slot()
 
 
+def _check_conditions(db: Session, data: UserRegister | CompanyRegister, email: str, kind: str) -> None:
+    """Before today's share of registrations is touched, so nobody
+    without an invitation can use it up."""
+    if registration_invitations.required():
+        registration_invitations.check(db, data.invitation_token, email, kind)
+    privacy_notice.check(data.privacy_notice_version)
+
+
 def _throttle_registration(request: Request, db: Session) -> str | None:
     """Count this public registration attempt, or refuse it (429).
     Returns the visitor's address, if known."""
@@ -222,6 +239,7 @@ def register(
     created and the owner is told by email instead."""
     address = _throttle_registration(request, db)
     _refuse_demo_address(str(user_data.email))
+    _check_conditions(db, user_data, str(user_data.email), "candidate")
     _refuse_weak_password(user_data.password, str(user_data.email))
     rate_limits.take_registration(db, address)
 
@@ -275,6 +293,7 @@ def register_company_endpoint(
     is created then, and that address's owner is told by email."""
     address = _throttle_registration(request, db)
     _refuse_demo_address(str(company_data.admin_email), str(company_data.company_email))
+    _check_conditions(db, company_data, str(company_data.admin_email), "organisation")
     _refuse_weak_password(company_data.password, str(company_data.admin_email))
     rate_limits.take_registration(db, address)
 
@@ -653,12 +672,16 @@ def explore_demo(
 
 @router.get(
     "/me",
-    response_model=UserResponse,
+    response_model=MyAccount,
 )
 def get_my_profile(
-    current_user: User = Depends(get_current_user),
+    context: AuthContext = Depends(get_auth_context),
+    db: Session = Depends(get_db),
 ):
-    return current_user
+    account = MyAccount.model_validate(context.user)
+    account.second_factor_due = not context.second_factor_passed and second_factor.is_on(db, context.user)
+    account.privacy_notice_due = privacy_notice.is_due(context.user)
+    return account
 
 
 @router.post(

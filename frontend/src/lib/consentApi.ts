@@ -5,6 +5,7 @@
 import api from "./api";
 import { toApiError } from "./applicationsApi";
 import { errorMessage } from "./careerApi";
+import type { Stage } from "./employerApplications";
 import type { Tone } from "./format";
 
 export type AccessStatus = "pending" | "granted" | "rejected" | "revoked";
@@ -69,6 +70,8 @@ export interface OrganizationInsights {
   jobs: { draft: number; published: number; archived: number };
   candidate_access: Record<AccessStatus, number>;
   team: { administrators: number; recruiters: number; pending_invitations: number };
+  // Received applications by stage; null while that feature is off.
+  applications: Record<Stage, number> | null;
   activity: {
     kind: "team" | "candidate_access";
     label: string;

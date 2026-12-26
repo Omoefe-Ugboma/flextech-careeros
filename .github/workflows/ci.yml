@@ -253,6 +253,11 @@ jobs:
       - name: Playwright
         working-directory: frontend
         run: npx playwright test
+      - name: Playwright, real-user controls on
+        working-directory: frontend
+        env:
+          E2E_CONTROLS: "1"
+        run: npx playwright test --reporter=list
       - name: Summary
         if: always()
         run: python .github/scripts/junit_summary.py "Browser acceptance (PostgreSQL ${{ matrix.postgres }})" frontend/reports/e2e.xml

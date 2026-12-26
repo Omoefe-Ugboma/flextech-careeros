@@ -12,6 +12,7 @@ from app.api.dependencies.auth import get_current_user
 from app.core.database import get_db
 from app.models.user import User
 from app.schemas.invitations import InvitationAccepted, InvitationAcceptNew, InvitationLookup, InvitationToken
+from app.services.auth import privacy_notice
 from app.services.auth.password import holds_password_slot
 from app.services.auth.password_policy import password_problem
 from app.services.auth.rate_limits import limit_link_use
@@ -85,11 +86,14 @@ def accept_invitation_with_new_account(body: InvitationAcceptNew, db: Session = 
         summary = service.look_up(db, body.token)
     except Exception as exc:
         _refuse(exc)
+    privacy_notice.check(body.privacy_notice_version)
     problem = password_problem(body.password, summary.email)
     if problem:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, problem)
     try:
-        _, membership = service.accept_as_new_user(db, body.token, body.full_name, body.password)
+        _, membership = service.accept_as_new_user(
+            db, body.token, body.full_name, body.password, notice_version=body.privacy_notice_version
+        )
     except Exception as exc:
         _refuse(exc)
     return InvitationAccepted(message=ACCEPTED, organization_id=membership.organization_id, role=membership.role)

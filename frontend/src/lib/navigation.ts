@@ -51,6 +51,7 @@ const DASHBOARD_ONLY: NavSection = {
 
 const JOB_POSTINGS: NavItem = { to: "/employer/jobs", label: "Job postings", icon: "building" };
 const CANDIDATES: NavItem = { to: "/employer/candidates", label: "Candidates", icon: "user" };
+const RECEIVED: NavItem = { to: "/employer/applications", label: "Received applications", icon: "inbox" };
 const TEAM: NavItem = { to: "/organisation/team", label: "Team & invitations", icon: "shield" };
 const ORG_PROFILE: NavItem = { to: "/organisation/profile", label: "Organisation profile", icon: "building" };
 
@@ -74,13 +75,14 @@ export interface Navigation {
  * dashboard shows. If it could not be loaded, the candidate and employer
  * areas both show (their pages still check access on the server); the
  * team and platform areas never show without a confirmed role. */
-export function navigationFor(workspace: Workspace | null, workspaceFailed: boolean): Navigation {
+export function navigationFor(workspace: Workspace | null, workspaceFailed: boolean, applicationsOn = false): Navigation {
   const roles = workspace ? summariseRoles(workspace) : null;
   const showSeeker = workspaceFailed || (workspace !== null && isJobSeeker(workspace));
   const showEmployer = workspaceFailed || (roles !== null && isEmployerUser(roles));
   const sections: NavSection[] = showSeeker ? [...SEEKER_SECTIONS] : [DASHBOARD_ONLY];
   if (showEmployer) {
-    sections.push({ label: "Employer", items: roles && canManageTeam(roles) ? [JOB_POSTINGS, CANDIDATES, TEAM, ORG_PROFILE] : [JOB_POSTINGS, CANDIDATES, ORG_PROFILE] });
+    const items = [JOB_POSTINGS, ...(applicationsOn ? [RECEIVED] : []), CANDIDATES, ...(roles && canManageTeam(roles) ? [TEAM] : []), ORG_PROFILE];
+    sections.push({ label: "Employer", items });
   }
   if (roles?.isPlatformAdmin) sections.push(PLATFORM);
   return { sections, showSeeker, showEmployer };

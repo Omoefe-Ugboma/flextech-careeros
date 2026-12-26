@@ -17,6 +17,7 @@ import {
 import { formatDate } from "../../lib/format";
 import { useAsync } from "../../lib/useAsync";
 import ConfirmActionModal from "./ConfirmActionModal";
+import RegistrationInvitationsCard from "./RegistrationInvitationsCard";
 
 const PAGE_SIZE = 25;
 
@@ -86,6 +87,8 @@ export default function AdminUsersPage() {
         title="Users"
         description="Find accounts and suspend or reactivate them. Platform administrators are managed only through the audited provisioning process."
       />
+
+      <RegistrationInvitationsCard />
 
       <div className="row" style={{ flexWrap: "wrap", alignItems: "flex-end" }}>
         <div className="field" style={{ flex: "1 1 260px", margin: 0 }}>

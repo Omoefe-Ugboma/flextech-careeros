@@ -26,6 +26,7 @@ from app.schemas.candidate import (
     CandidateUpdate,
 )
 from app.schemas.cv_document import CVDocumentRead, RetryStatus
+from app.services.processing import cv_queue
 from app.services.processing import retry as extraction_retry
 from app.schemas.cv_extraction import CVExtraction
 from app.services.cv.file_service import CV_STORAGE_DIR, save_cv_file
@@ -40,7 +41,7 @@ from app.services.career.profile import (
 )
 from fastapi.responses import FileResponse
 from app.services.cv.processing import run_cv_processing
-from app.services import ai_usage, audit
+from app.services import ai_usage, audit, choice_ledger, legal_hold
 from app.integrations.ai_budget import AIBudgetReached
 from app.services.ai_usage import AIUsageLimitReached
 from app.services.processing.claims import new_claim_values
@@ -248,7 +249,12 @@ def upload_candidate_cv(
         Path(file_details["file_path"]).unlink(missing_ok=True)
         raise
 
-    claim_values = new_claim_values()
+    # With the queue, nobody owns it yet: a worker takes it in turn
+    # (services/processing/cv_queue.py). Otherwise it is read below.
+    # Claimed at insert: owned from the moment it exists, so a crash
+    # before processing leaves a claim recovery can find.
+    queued = settings.CV_QUEUE_ENABLED
+    claim_values = {} if queued else new_claim_values()
 
     cv_document = CVDocument(
         candidate_id=candidate_id,
@@ -258,8 +264,6 @@ def upload_candidate_cv(
         file_type=file_details["file_type"],
         file_size=file_details["file_size"],
         processing_status="uploaded",
-        # Claimed at insert: owned from the moment it exists, so a
-        # crash before processing leaves a claim recovery can find.
         **claim_values,
     )
 
@@ -294,6 +298,11 @@ def upload_candidate_cv(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Could not save CV document.",
         )
+
+    if queued:
+        cv_queue.wake()
+        db.refresh(cv_document)
+        return cv_document
 
     # Extract text, then extract with AI. Each write is a short
     # transaction guarded by the claim token; no transaction is open
@@ -719,11 +728,20 @@ def delete_my_cv(
             detail="An application was prepared from this CV, so it is kept with that application's history.",
         )
 
+    if legal_hold.is_held(db, current_user.id):
+        # The person is not told of a hold here (docs/privacy/legal-hold-procedure.md).
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This CV can't be deleted at the moment. Please contact the CareerOS team.",
+        )
+
+    created_at = cv_document.created_at
     path = _stored_path(cv_document)
     # Its retrieval chunks go with it (also cascaded by the foreign key).
     db.execute(delete(DocumentChunk).where(DocumentChunk.cv_document_id == cv_document.id))
     db.delete(cv_document)
     db.commit()
+    choice_ledger.note("cv_deleted", cv_document_id, created_at)
 
     if path is not None:
         try:

@@ -10,6 +10,8 @@ import { loginPathFor } from "./lib/redirect";
 import { canManageTeam, isEmployerUser } from "./lib/roles";
 import DashboardPage from "./pages/DashboardPage";
 import ForgotPasswordPage from "./pages/ForgotPasswordPage";
+import PrivacyNoticePage from "./pages/PrivacyNoticePage";
+import SecondFactorPage from "./pages/SecondFactorPage";
 import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/RegisterPage";
 import CandidateRegisterPage from "./pages/CandidateRegisterPage";
@@ -35,6 +37,7 @@ const SettingsPage = lazy(() => import("./pages/SettingsPage"));
 const SkillGapPage = lazy(() => import("./pages/SkillGapPage"));
 const TeamPage = lazy(() => import("./pages/TeamPage"));
 const OrganisationProfilePage = lazy(() => import("./pages/OrganisationProfilePage"));
+const EmployerApplicationsPage = lazy(() => import("./pages/EmployerApplicationsPage"));
 const EmployerCandidatesPage = lazy(() => import("./pages/EmployerCandidatesPage"));
 const SharingPage = lazy(() => import("./pages/SharingPage"));
 const AdminOverviewPage = lazy(() => import("./pages/admin/AdminOverviewPage"));
@@ -59,6 +62,10 @@ function ProtectedLayout() {
   if (!user) {
     return <Navigate to={loginPathFor(location)} replace />;
   }
+
+  // The server refuses the rest until these are done.
+  if (user.second_factor_due) return <SecondFactorPage />;
+  if (user.privacy_notice_due) return <PrivacyNoticePage />;
 
   return (
     <AppShell>
@@ -126,6 +133,7 @@ export default function App() {
           <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/employer/jobs" element={<EmployerJobsPage />} />
+          <Route path="/employer/applications" element={<RoleGate allow={isEmployerUser}><EmployerApplicationsPage /></RoleGate>} />
           <Route path="/employer/candidates" element={<RoleGate allow={isEmployerUser}><EmployerCandidatesPage /></RoleGate>} />
           <Route path="/organisation/team" element={<RoleGate allow={canManageTeam}><TeamPage /></RoleGate>} />
           <Route path="/organisation/profile" element={<RoleGate allow={isEmployerUser}><OrganisationProfilePage /></RoleGate>} />

@@ -18,6 +18,7 @@ other organisation's admin included) must be refused.
 import pytest
 
 from app.services.auth.token import create_access_token
+from app.core.config import settings
 from app.main import app
 from app.models.candidate import Candidate
 from app.models.candidate_organization_access import CandidateOrganizationAccess
@@ -54,7 +55,10 @@ def observed_routes():
 
 
 @pytest.fixture
-def world(test_db):
+def world(test_db, monkeypatch):
+    # Switched on, so that who may use it is what decides.
+    monkeypatch.setattr(settings, "EMPLOYER_APPLICATIONS_ENABLED", True)
+
     def user(email, *roles):
         u = User(email=email, hashed_password="x", is_active=True, is_verified=True)
         test_db.add(u)
@@ -114,6 +118,7 @@ def world(test_db):
         "invitation_id": 9999,
         "change_id": 9999,
         "session_id": 9999,
+        "received_id": 9999,
     }
     return headers, ids
 
@@ -190,12 +195,21 @@ MATRIX = [
     route("POST", "/auth/refresh", frozenset()),
     route("POST", "/invitations/lookup", EVERYONE),
     route("POST", "/invitations/accept-new", EVERYONE),
+    route("POST", "/auth/registration-invitation/lookup", EVERYONE),
     # Any signed-in person, for their own account only.
     route("GET", "/auth/me", SIGNED_IN),
     route("POST", "/auth/change-password", SIGNED_IN),
     route("GET", "/auth/sessions", SIGNED_IN),
     route("DELETE", "/auth/sessions/{session_id}", SIGNED_IN),
     route("POST", "/auth/sessions/revoke-others", SIGNED_IN),
+    # Their own second factor; only a platform administrator can set one
+    # up (tests/test_second_factor.py).
+    route("GET", "/auth/second-factor", SIGNED_IN),
+    *[
+        route("POST", f"/auth/second-factor/{step}", SIGNED_IN)
+        for step in ("setup", "confirm", "verify", "recovery-codes", "disable")
+    ],
+    route("POST", "/account/privacy-notice", SIGNED_IN),
     route("GET", "/me/workspace", SIGNED_IN),
     route("GET", "/me/notifications", SIGNED_IN),
     route("POST", "/me/notifications/read", SIGNED_IN),
@@ -257,6 +271,8 @@ MATRIX = [
             ("POST", "/{application_id}/approve"),
             ("POST", "/{application_id}/withdraw"),
             ("GET", "/{application_id}/history"),
+            ("GET", "/{application_id}/employer"),
+            ("POST", "/{application_id}/employer"),
             ("GET", "/{application_id}/tracking"),
             ("POST", "/{application_id}/tracking"),
             ("POST", "/{application_id}/tracking/{event_id}/follow-up-done"),
@@ -290,6 +306,15 @@ MATRIX = [
     route("POST", "/candidate-access/requests/by-email", ORG_A_MEMBERS),
     route("GET", "/candidate-access/requests", ORG_A_MEMBERS),
     route("GET", "/organizations/{organization_id}/insights", ORG_A_MEMBERS),
+    *[
+        route(m, "/organizations/{organization_id}/applications" + p, ORG_A_MEMBERS)
+        for m, p in (
+            ("GET", ""),
+            ("GET", "/{received_id}"),
+            ("POST", "/{received_id}/stage"),
+            ("POST", "/{received_id}/notes"),
+        )
+    ],
     route("GET", "/organizations/{organization_id}/profile", ORG_A_MEMBERS),
     route("GET", "/candidate-access/candidates/{candidate_id}", ORG_A_MEMBERS),
     route("GET", "/candidate-access/candidates/{candidate_id}/cvs", ORG_A_MEMBERS),
@@ -330,6 +355,9 @@ MATRIX = [
             ("POST", "/organization-profile-changes/{change_id}/reject"),
             ("GET", "/consent-events"),
             ("GET", "/metrics"),
+            ("GET", "/registration-invitations"),
+            ("POST", "/registration-invitations"),
+            ("DELETE", "/registration-invitations/{invitation_id}"),
         )
     ],
 ]

@@ -74,6 +74,8 @@ class InvitationAcceptNew(BaseModel):
     token: str = Field(min_length=20, max_length=200)
     full_name: FullName
     password: str = Field(min_length=12, max_length=128)
+    # The version of the privacy notice the person accepted.
+    privacy_notice_version: str | None = Field(default=None, max_length=40)
 
 
 class InvitationAccepted(BaseModel):

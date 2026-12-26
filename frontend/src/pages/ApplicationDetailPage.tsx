@@ -8,6 +8,7 @@ import ApplicationEditor, {
 } from "../components/applications/ApplicationEditor";
 import ApplicationHistory from "../components/applications/ApplicationHistory";
 import ApplicationTracking from "../components/applications/ApplicationTracking";
+import SendToEmployer from "../components/applications/SendToEmployer";
 import {
   draftIsDirty,
   draftMatchesContent,
@@ -41,6 +42,7 @@ import {
   formatDateTime,
   labelFor,
 } from "../lib/applicationLabels";
+import { employerApplicationsOn, usePublicConfig } from "../lib/publicConfig";
 import type { ApplicationRead } from "../types/application";
 import "./ApplicationShared.css";
 import "./ApplicationDetailPage.css";
@@ -130,6 +132,9 @@ function isHttp(error: ApiError, status: number, code?: string): boolean {
 }
 
 function ApplicationDetail({ applicationId }: { applicationId: number }) {
+  const sendingOn = employerApplicationsOn(usePublicConfig());
+  // Sending adds an entry to the timeline: show it.
+  const [sentCount, setSentCount] = useState(0);
   const [application, setApplication] = useState<ApplicationRead | null>(null);
   const [loadFailure, setLoadFailure] = useState<LoadFailure | null>(null);
   const [busy, setBusy] = useState<Busy>(null);
@@ -1037,7 +1042,9 @@ function ApplicationDetail({ applicationId }: { applicationId: number }) {
         />
       )}
 
-      <ApplicationTracking applicationId={applicationId} status={application.status} />
+      {sendingOn && <SendToEmployer application={application} onSent={() => setSentCount((n) => n + 1)} />}
+
+      <ApplicationTracking key={sentCount} applicationId={applicationId} status={application.status} sendingOn={sendingOn} />
 
       <ApplicationHistory
         // A new history (closed, not loaded) whenever the application changes.

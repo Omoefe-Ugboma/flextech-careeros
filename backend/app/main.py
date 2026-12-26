@@ -37,7 +37,11 @@ from app.api.workspace import router as workspace_router
 from app.api.organization_members import router as organization_members_router
 from app.api.organization_profile import router as organization_profile_router
 from app.api.invitations import router as invitations_router
+from app.api.registration_invitations import admin_router as registration_invitations_admin_router
+from app.api.registration_invitations import public_router as registration_invitations_public_router
+from app.api.second_factor import router as second_factor_router
 from app.api.organization_insights import router as organization_insights_router
+from app.api import employer_applications
 from app.api.assistant import router as assistant_router
 from app.api.career import router as career_router
 from app.api.application_tracking import router as application_tracking_router
@@ -45,6 +49,8 @@ from app.api.interview_preparations import router as interview_preparations_rout
 from app.core import alerts
 from app.core.ops_watch import OpsWatch
 from app.services.email_outbox import run_outbox_pass
+from app.services.account_deletion import run_purge_pass
+from app.services.processing.cv_queue import QueueWorker
 from app.services.processing.recovery import RecoveryWorker
 
 
@@ -68,9 +74,29 @@ async def lifespan(app: FastAPI):
         )
         outbox_worker.start()
 
+    # CVs waiting to be read, and accounts due for erasure: each only when
+    # switched on (core/config.py). The purge runs here, not on a separate
+    # machine, because only this one can reach the CV files.
+    extra_workers: list[RecoveryWorker] = []
+    if settings.CV_QUEUE_ENABLED:
+        extra_workers += [
+            QueueWorker(interval_seconds=settings.PROCESSING_RECOVERY_INTERVAL_SECONDS, name=f"cv-queue-{n}")
+            for n in range(1, settings.CV_QUEUE_WORKERS + 1)
+        ]
+    if settings.ACCOUNT_PURGE_ENABLED:
+        extra_workers.append(
+            RecoveryWorker(
+                interval_seconds=settings.ACCOUNT_PURGE_INTERVAL_SECONDS,
+                run_pass=run_purge_pass,
+                name="account-purge",
+            )
+        )
+    for each in extra_workers:
+        each.start()
+
     watch = OpsWatch(
         limiter=to_thread.current_default_thread_limiter(),
-        workers=[each for each in (worker, outbox_worker) if each is not None],
+        workers=[each for each in (worker, outbox_worker, *extra_workers) if each is not None],
     )
     watch.start()
 
@@ -79,6 +105,13 @@ async def lifespan(app: FastAPI):
     finally:
         alerts.monitor.stop()
         watch.stop()
+        # All together, so their grace periods do not add up.
+        await asyncio.gather(
+            *(
+                asyncio.to_thread(each.stop, settings.PROCESSING_RECOVERY_SHUTDOWN_GRACE_SECONDS)
+                for each in extra_workers
+            )
+        )
         if outbox_worker is not None:
             await asyncio.to_thread(outbox_worker.stop, settings.PROCESSING_RECOVERY_SHUTDOWN_GRACE_SECONDS)
         if worker is not None:
@@ -152,8 +185,13 @@ app.include_router(workspace_router)
 app.include_router(organization_members_router)
 app.include_router(organization_profile_router)
 app.include_router(invitations_router)
+app.include_router(registration_invitations_admin_router)
+app.include_router(registration_invitations_public_router)
+app.include_router(second_factor_router)
 app.include_router(organization_insights_router)
 app.include_router(assistant_router)
+app.include_router(employer_applications.candidate_router)
+app.include_router(employer_applications.organization_router)
 
 
 @app.get("/")

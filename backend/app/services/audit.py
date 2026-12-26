@@ -21,6 +21,17 @@ AUDIT_ACTIONS = frozenset(
         "membership.activated",
         "membership.revoked",
         "user.registered_by_invitation",
+        # Registration by invitation (platform administrators).
+        "registration_invitation.created",
+        "registration_invitation.revoked",
+        "registration_invitation.accepted",
+        # The privacy notice version a person accepted, and where.
+        "user.privacy_notice_accepted",
+        # An administrator's second factor.
+        "user.second_factor_enabled",
+        "user.second_factor_disabled",
+        "user.second_factor_reset",
+        "user.second_factor_recovery_used",
         # Phase 5: platform administration.
         "organization.approved",
         "organization.rejected",
@@ -48,6 +59,10 @@ AUDIT_ACTIONS = frozenset(
         "job.updated",
         "job.published",
         "job.archived",
+        # Applications sent to employers.
+        "application.sent",
+        "application.sent_withdrawn",
+        "application.stage_changed",
         # Organisation profile editing (Feature D).
         "organization.profile_updated",
         "organization.profile_change_requested",

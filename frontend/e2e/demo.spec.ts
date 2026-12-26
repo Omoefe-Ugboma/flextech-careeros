@@ -5,8 +5,8 @@ import { expect, test, type Page } from "@playwright/test";
 const PEOPLE = [
   { title: "Experienced candidate", name: "Amara Vossbury", pages: 12 },
   { title: "New candidate", name: "Jonah Whitlowe", pages: 12 },
-  { title: "Recruiter", name: "Idris Fenmoor", pages: 6 },
-  { title: "Company administrator", name: "Rosalind Tembrook", pages: 7 },
+  { title: "Recruiter", name: "Idris Fenmoor", pages: 7 },
+  { title: "Company administrator", name: "Rosalind Tembrook", pages: 8 },
 ];
 const REFUSED = "This demo account is view-only, so nothing was changed.";
 
@@ -69,6 +69,20 @@ test("a candidate cannot save a job or draft an application", async ({ page }) =
   const save = page.getByRole("button", { name: /^Save/ }).first();
   await save.click();
   await expect(page.locator(".demo-notice")).toContainText(REFUSED);
+});
+
+test("a recruiter sees the pipeline and cannot move anyone", async ({ page }) => {
+  await enter(page, "Recruiter");
+  await expect(page.getByText("Applications by stage")).toBeVisible();
+  await page.goto("/employer/applications");
+  await page.getByRole("button", { name: /^Open .*application/ }).first().click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("heading", { name: "Cover letter" })).toBeVisible();
+  await dialog.getByLabel("Stage").selectOption("hired");
+  await dialog.getByRole("button", { name: "Move to Hired" }).click();
+  await expect(page.locator(".demo-notice")).toContainText(REFUSED);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Hired (0)" })).toBeVisible();
 });
 
 test("an administrator cannot invite anyone", async ({ page }) => {

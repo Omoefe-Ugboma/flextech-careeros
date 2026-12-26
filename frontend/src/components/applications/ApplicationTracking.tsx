@@ -9,7 +9,7 @@ import { Alert, Badge, Button } from "../ui/primitives";
 import { useToast } from "../ui/toast-context";
 
 const STAGE_INFO: Record<TrackingStage, { label: string; dot: string }> = {
-  submitted: { label: "Submitted by you", dot: "" },
+  submitted: { label: "Submitted", dot: "" },
   interview: { label: "Interview", dot: "amber" },
   offer: { label: "Offer received", dot: "green" },
   rejected: { label: "Rejected", dot: "red" },
@@ -25,7 +25,7 @@ function nextStages(current: string | null, status: string): TrackingStage[] {
   return ["interview", "offer", "rejected", "note"];
 }
 
-export default function ApplicationTracking({ applicationId, status }: { applicationId: number; status: string }) {
+export default function ApplicationTracking({ applicationId, status, sendingOn = false }: { applicationId: number; status: string; sendingOn?: boolean }) {
   const toast = useToast();
   const tracking = useAsync((signal) => getTracking(applicationId, signal), [applicationId, status], "Could not load the tracking timeline.");
   const [stage, setStage] = useState<TrackingStage>("note");
@@ -77,7 +77,7 @@ export default function ApplicationTracking({ applicationId, status }: { applica
       <div className="card-header">
         <div>
           <h2 id="tracking-title">Progress tracking</h2>
-          <p>Record what happens after you submit this application yourself. CareerOS never submits it for you.</p>
+          <p>{sendingOn ? "Your own record of this application, wherever you submitted it. Only you see it." : "Record what happens after you submit this application yourself. CareerOS never submits it for you."}</p>
         </div>
         <div className="row" style={{ gap: 8 }}>
           {current && <Badge tone={current === "offer" ? "green" : current === "rejected" ? "red" : "violet"} dot>{STAGE_INFO[current].label}</Badge>}

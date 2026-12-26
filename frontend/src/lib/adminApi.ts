@@ -215,6 +215,17 @@ export const AUDIT_ACTIONS: Record<string, string> = {
   "job.updated": "Job posting edited",
   "job.published": "Job posting published",
   "job.archived": "Job posting archived",
+  "application.sent": "Application sent to an employer",
+  "application.sent_withdrawn": "Sent application withdrawn",
+  "application.stage_changed": "Received application moved",
+  "registration_invitation.created": "Registration invitation sent",
+  "registration_invitation.revoked": "Registration invitation withdrawn",
+  "registration_invitation.accepted": "Registered by invitation",
+  "user.privacy_notice_accepted": "Privacy notice accepted",
+  "user.second_factor_enabled": "Two-step sign-in turned on",
+  "user.second_factor_disabled": "Two-step sign-in turned off",
+  "user.second_factor_reset": "Two-step sign-in reset by an operator",
+  "user.second_factor_recovery_used": "Recovery code used to sign in",
 };
 
 export function auditActionLabel(action: string): string {

@@ -91,6 +91,9 @@ def test_schema_has_family_table_and_token_columns(test_db):
         # Signed-in devices list (migration b3e8f1c6a2d9): optional metadata.
         "last_used_at",
         "device_label",
+        # Two-step sign-in (migration f2a9c7d4e1b6): when this session
+        # entered its code.
+        "second_factor_at",
     }
     assert family_columns["absolute_expires_at"]["nullable"] is False
     assert family_columns["last_used_at"]["nullable"] is True

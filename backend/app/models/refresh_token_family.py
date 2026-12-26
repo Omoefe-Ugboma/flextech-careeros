@@ -83,6 +83,13 @@ class RefreshTokenFamily(Base):
         nullable=True,
     )
 
+    # When this session passed the second factor. NULL: it has not, and an
+    # account with a second factor can do nothing else until it does.
+    second_factor_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
     # A coarse label such as "Chrome on Windows", derived from the
     # User-Agent at sign-in. Neither the raw User-Agent nor the IP address
     # is stored.

@@ -130,6 +130,18 @@ def send_invitation_email(
     )
 
 
+def send_registration_invitation_email(recipient: str, kind: str, token: str, expires_at) -> None:
+    from app.services.email_templates import registration_invitation_email_template
+
+    base = settings.FRONTEND_URL.rstrip("/")
+    html_content = registration_invitation_email_template(
+        kind=kind,
+        register_url=f"{base}/register/{kind}?{urlencode({'invitation': token})}",
+        expires_text=expires_at.strftime("%d %B %Y at %H:%M UTC"),
+    )
+    send_email(recipient=recipient, subject="Your invitation to FlexTech CareerOS", html_content=html_content)
+
+
 def _write_to_sink(recipient: str, subject: str, html_content: str) -> None:
     import json
     import time

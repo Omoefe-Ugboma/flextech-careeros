@@ -167,8 +167,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
       notice,
       login,
       logout,
+      reloadUser: loadCurrentUser,
     }),
-    [user, isLoading, notice, login, logout],
+    [user, isLoading, notice, login, logout, loadCurrentUser],
   );
 
   return (

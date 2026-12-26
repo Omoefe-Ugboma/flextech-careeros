@@ -215,6 +215,23 @@ def test_the_parser_reads_nested_and_optional_fields():
     assert interfaces("types/auth.ts")["User"]["full_name"][0] is True  # optional
 
 
+def test_applications_sent_to_employers(api, test_db, monkeypatch):
+    """The recruiter's list, and every declared field of the other answers."""
+    from app.api import employer_applications as schemas
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "EMPLOYER_APPLICATIONS_ENABLED", True)
+    types = interfaces("lib/employerApplications.ts")
+    listed = api["get"](f"/api/v1/organizations/{api['org'].id}/applications", api["recruiter"])
+    check(listed, types["ReceivedList"], "ReceivedList")
+    for name, model in (
+        ("SendingStatus", schemas.SendingStatus),
+        ("ReceivedApplication", schemas.ReceivedApplication),
+        ("ReceivedDetail", schemas.ReceivedApplicationDetail),
+    ):
+        check(dict.fromkeys(model.model_fields), types[name], name)
+
+
 def test_consent_and_insights(api, test_db):
     from app.models import Candidate
 

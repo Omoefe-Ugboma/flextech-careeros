@@ -11,6 +11,7 @@ from app.core.database import get_db
 from app.core.demo_accounts import READING, DemoViewOnly
 from app.models.refresh_token_family import RefreshTokenFamily
 from app.models.user import User
+from app.services.auth import privacy_notice, second_factor
 from app.services.auth.token import decode_access_token
 
 
@@ -24,6 +25,12 @@ class AuthContext:
     # to. None only for tokens minted without one (tests, and tokens
     # issued before sessions were bound, which expire within minutes).
     session_id: int | None
+    # This session has passed the account's second factor.
+    second_factor_passed: bool = False
+
+
+# What a session may reach before it has entered its second-factor code.
+BEFORE_SECOND_FACTOR = ("/api/v1/auth/me", "/api/v1/auth/second-factor", "/api/v1/auth/second-factor/verify")
 
 
 def _aware(value: datetime) -> datetime:
@@ -44,7 +51,9 @@ def get_auth_context(
     belongs to another user.
 
     Every signed-in request passes through here, so this is also where
-    demo accounts are kept to reading.
+    demo accounts are kept to reading, sessions wait for their second
+    factor, and a changed privacy notice must be accepted before
+    anything is changed.
     """
 
     unauthorized_error = HTTPException(
@@ -71,9 +80,14 @@ def get_auth_context(
     if user is None or not user.is_active:
         raise unauthorized_error
 
-    if session_id is not None:
+    passed = False
+    if session_id is None:
+        waiting = db.scalar(select(second_factor.confirmed(user.id)))
+    else:
         family = db.execute(
             select(
+                RefreshTokenFamily.second_factor_at,
+                second_factor.confirmed(user.id).label("has_second_factor"),
                 RefreshTokenFamily.user_id,
                 RefreshTokenFamily.revoked_at,
                 RefreshTokenFamily.absolute_expires_at,
@@ -86,11 +100,19 @@ def get_auth_context(
             or datetime.now(timezone.utc) >= _aware(family.absolute_expires_at)
         ):
             raise unauthorized_error
+        passed = family.second_factor_at is not None and family.has_second_factor
+        waiting = family.has_second_factor and not passed
 
-    if user.is_demo and request.method not in READING:
-        raise DemoViewOnly()
+    if waiting and request.url.path not in BEFORE_SECOND_FACTOR:
+        raise second_factor.SecondFactorRequired()
 
-    return AuthContext(user=user, session_id=session_id)
+    if request.method not in READING:
+        if user.is_demo:
+            raise DemoViewOnly()
+        if privacy_notice.is_due(user) and not request.url.path.startswith(privacy_notice.ALLOWED_BEFORE_ACCEPTING):
+            raise privacy_notice.PrivacyNoticeDue()
+
+    return AuthContext(user=user, session_id=session_id, second_factor_passed=passed)
 
 
 def get_current_user(context: AuthContext = Depends(get_auth_context)) -> User:

@@ -11,7 +11,8 @@ from app.api.dependencies.auth import get_current_user
 from app.core.database import get_db
 from app.core.demo_accounts import DemoViewOnly
 from app.models.user import User
-from app.schemas.account import AIUsage, AIUsageItem, DeletionRequest, DeletionStatus
+from app.schemas.account import AIUsage, AIUsageItem, DeletionRequest, DeletionStatus, NoticeAcceptance
+from app.services.auth import privacy_notice
 from app.services.auth.password import holds_password_slot
 from app.services import account_deletion, account_export, ai_usage
 
@@ -72,6 +73,18 @@ def my_ai_usage(
         window_hours=int(ai_usage.WINDOW.total_seconds() // 3600),
         items=[AIUsageItem.model_validate(item) for item in ai_usage.summary(db, current_user.id)],
     )
+
+
+@router.post("/privacy-notice", status_code=status.HTTP_204_NO_CONTENT)
+def accept_privacy_notice(
+    body: NoticeAcceptance,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> None:
+    """Accept the version now in force (asked again when it changes)."""
+    if privacy_notice.is_due(current_user):
+        privacy_notice.record(db, current_user, body.version, "signed_in")
+        db.commit()
 
 
 def _status(db: Session, user: User) -> DeletionStatus:

@@ -291,6 +291,75 @@ def test_cascades_run_as_the_owner_and_keep_the_audit_history(roles):
     assert consent == [(None, ids["cand"])]
 
 
+def test_a_complete_account_erasure_runs_as_the_application_role(roles, monkeypatch, erasure_ledger_of_its_own):
+    """The unattended purge (app/main.py) uses this role, never the owner."""
+    from datetime import datetime, timedelta, timezone
+
+    from app.models import AccountDeletionRequest, AuditEvent, Candidate, CVDocument, JobDescription, User, UserRole
+    from app.models.organization import Organization
+    from app.models.registration_invitation import RegistrationInvitation
+    from app.models.second_factor import SecondFactorRecoveryCode, UserSecondFactor
+    from app.services import account_deletion, audit
+
+    monkeypatch.setattr(settings, "ACCOUNT_PURGE_ENABLED", True)
+    factory = sessionmaker(bind=roles["app"])
+    now = datetime.now(timezone.utc)
+    with factory() as db:
+        user = User(email="erase.me@example.com", hashed_password="x", is_active=True, is_verified=True)
+        db.add(user)
+        db.flush()
+        candidate = Candidate(user_id=user.id, full_name="Erase Me", email=user.email)
+        db.add_all([candidate, UserRole(user_id=user.id, role="job_seeker")])
+        db.flush()
+        db.add_all(
+            [
+                CVDocument(
+                    candidate_id=candidate.id, original_filename="a.pdf", stored_filename="a.pdf",
+                    file_path="storage/cvs/none.pdf", file_type="pdf", file_size=1, processing_status="processed",
+                ),
+                UserSecondFactor(user_id=user.id, salt="s", created_at=now),
+                SecondFactorRecoveryCode(user_id=user.id, code_hash="h" * 64),
+                RegistrationInvitation(
+                    email=user.email, kind="candidate", token_hash="t" * 64, created_at=now, expires_at=now,
+                ),
+                AccountDeletionRequest(
+                    user_id=user.id, user_id_snapshot=user.id, status="scheduled",
+                    requested_at=now - timedelta(days=31), scheduled_for=now - timedelta(days=1),
+                ),
+            ]
+        )  # fmt: skip
+        audit.record(db, "user.privacy_notice_accepted", actor_user_id=user.id, subject_user_id=user.id)
+        db.commit()
+        user_id = user.id
+        # Other records past their period go in the same pass.
+        organization = Organization(name="Old Org", company_email="old@example.org", is_active=True, is_verified=True)
+        db.add(organization)
+        db.flush()
+        for title, archived in (("gone", now - timedelta(days=800)), ("kept", now)):
+            job = JobDescription(
+                organization_id=organization.id, job_title=title, original_description="x",
+                visibility_status="archived", processing_status="processed",
+            )  # fmt: skip
+            db.add(job)
+            db.flush()
+            audit.record(
+                db, "job.archived", organization_id=organization.id,
+                details={"job_description_id": job.id}, now=archived,
+            )  # fmt: skip
+        db.commit()
+
+    result = account_deletion.run_purge_pass(session_factory=factory)
+    assert (result.completed, result.errors) == (1, 0)
+    assert erasure_ledger_of_its_own.exists()
+    with factory() as db:
+        assert [job.job_title for job in db.query(JobDescription)] == ["kept"]
+        assert db.get(User, user_id).email.startswith("deleted-user-")
+        for model in (Candidate, CVDocument, UserSecondFactor, SecondFactorRecoveryCode):
+            assert db.query(model).count() == 0, model
+        actions = {e.action for e in db.query(AuditEvent).filter(AuditEvent.subject_user_id == user_id)}
+        assert actions >= {"user.privacy_notice_accepted", "user.deletion_completed"}
+
+
 def test_the_script_can_be_run_again(roles):
     script = ROLE_SCRIPT.read_text(encoding="utf-8").replace("careeros_app", APP)
     with roles["owner"].begin() as conn:

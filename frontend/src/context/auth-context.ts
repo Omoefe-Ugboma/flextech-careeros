@@ -10,6 +10,8 @@ export interface AuthContextType {
   notice: string | null;
   login: (credentials: UserLogin | DemoEntry) => Promise<void>;
   logout: () => Promise<void>;
+  // Loads the user again, e.g. after a code or a notice was accepted.
+  reloadUser: () => Promise<unknown>;
 }
 
 export const AuthContext = createContext<

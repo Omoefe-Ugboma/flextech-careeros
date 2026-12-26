@@ -10,7 +10,12 @@ reversible until the purge runs:
   restores sharing exactly as it was.
 - cancel: by the signed-in user during the grace period.
 - purge: erases due requests. Refused unless settings.ACCOUNT_PURGE_ENABLED,
-  which the configuration allows only when APP_ENV=test.
+  which the configuration allows outside APP_ENV=test only after the
+  retention policy is approved in code (core/release_controls.py). The
+  application then runs it by itself (run_purge_pass).
+- after the erasure is committed, the CV files are removed and the
+  account is noted in the erasure ledger. Whatever fails there is kept
+  in purge_summary["unfinished"] and tried again at every pass.
 
 Platform admins and the only active administrator of an active
 organisation cannot request deletion (they would leave the platform or
@@ -19,11 +24,12 @@ the organisation without administration).
 
 import logging
 import secrets
+import threading
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -35,6 +41,7 @@ from app.models import (
     EmailVerificationToken,
     Organization,
     OrganizationMembership,
+    OrganizationInvitation,
     PasswordResetToken,
     RefreshToken,
     RefreshTokenFamily,
@@ -42,8 +49,10 @@ from app.models import (
     UserRole,
 )
 from app.models.email_outbox import EmailOutbox
+from app.models.registration_invitation import RegistrationInvitation
+from app.models.second_factor import SecondFactorRecoveryCode, UserSecondFactor
 from app.models.user_preference import UserPreference
-from app.services import audit, legal_hold
+from app.services import audit, erasure_ledger, legal_hold, retention
 from app.services.auth.password import hash_password, verify_password
 from app.services.auth.refresh import revoke_user_sessions
 from app.services.cv.file_service import CV_STORAGE_DIR
@@ -253,6 +262,7 @@ def due_requests(db: Session, now: datetime | None = None) -> list[AccountDeleti
 
 
 def _remove_file(path_text: str) -> bool:
+    """Whether a file was removed. Raises OSError if it is still there."""
     storage = CV_STORAGE_DIR.resolve()
     path = Path(path_text).resolve()
     if storage not in path.parents:
@@ -268,6 +278,7 @@ def _remove_file(path_text: str) -> bool:
 
 def _purge_one(db: Session, request: AccountDeletionRequest, now: datetime) -> dict:
     user = db.get(User, request.user_id) if request.user_id else None
+    account = None
     summary = {"candidates": 0, "cv_documents": 0, "files_removed": 0}
     files: list[str] = []
     if user is not None:
@@ -287,18 +298,31 @@ def _purge_one(db: Session, request: AccountDeletionRequest, now: datetime) -> d
             PasswordResetToken,
             AIUsageEvent,
             EmailOutbox,
+            UserSecondFactor,
+            SecondFactorRecoveryCode,
         ):
             db.execute(delete(model).where(model.user_id == user.id))
         db.execute(delete(RefreshToken).where(RefreshToken.user_id == user.id))
         db.execute(delete(RefreshTokenFamily).where(RefreshTokenFamily.user_id == user.id))
-        user.email = f"deleted-user-{user.id}-{secrets.token_hex(6)}@example.com"
+        erased_address = f"deleted-user-{user.id}-{secrets.token_hex(6)}@example.com"
+        # Invitations sent to this address, kept as records without it.
+        for model in (OrganizationInvitation, RegistrationInvitation):
+            db.execute(
+                update(model)
+                .where(model.email == user.email)
+                .values(email=erased_address)
+                .execution_options(synchronize_session=False)
+            )
+        account = [user.id, _aware(user.created_at).isoformat()]
+        user.email = erased_address
         user.full_name = None
         user.hashed_password = hash_password(secrets.token_urlsafe(32))
         user.is_active = False
         user.is_verified = False
     request.status = "completed"
     request.completed_at = now
-    request.purge_summary = summary
+    # Still to do once this is committed (stored names are random).
+    request.purge_summary = {**summary, "unfinished": {"files": files, "account": account}}
     audit.record(
         db,
         "user.deletion_completed",
@@ -309,11 +333,50 @@ def _purge_one(db: Session, request: AccountDeletionRequest, now: datetime) -> d
     db.commit()
     # Files go only after the database change is committed: a failed
     # commit leaves the data and its files together.
-    removed = sum(1 for path in files if _remove_file(path))
-    if removed:
-        request.purge_summary = {**summary, "files_removed": removed}
-        db.commit()
+    _finish(db, request)
     return request.purge_summary
+
+
+def _finish(db: Session, request: AccountDeletionRequest) -> bool:
+    """Remove the erased account's files and note it in the ledger.
+    Repeatable. Commits. False if something is still left to do."""
+    summary = dict(request.purge_summary or {})
+    unfinished = summary.pop("unfinished", None)
+    if not unfinished:
+        return True
+    left = []
+    for path in unfinished.get("files") or []:
+        try:
+            summary["files_removed"] = summary.get("files_removed", 0) + int(_remove_file(path))
+        except OSError as exc:
+            logger.error("account purge: CV file not removed yet", extra={"error_type": type(exc).__name__})
+            left.append(path)
+    account = unfinished.get("account")
+    if account:
+        try:
+            erasure_ledger.add(account[0], datetime.fromisoformat(account[1]), _aware(request.completed_at))
+            account = None
+        except OSError as exc:
+            logger.error("account purge: ledger not written yet", extra={"error_type": type(exc).__name__})
+    if left or account:
+        summary["unfinished"] = {"files": left, "account": account}
+    request.purge_summary = summary
+    db.commit()
+    return "unfinished" not in summary
+
+
+def finish_earlier(db: Session) -> int:
+    """Complete what earlier purges could not. Returns how many remain."""
+    completed = db.scalars(
+        select(AccountDeletionRequest)
+        .where(AccountDeletionRequest.status == "completed")
+        .order_by(AccountDeletionRequest.id)
+        .with_for_update(skip_locked=True)
+    ).all()
+    pending = [request for request in completed if (request.purge_summary or {}).get("unfinished")]
+    if not pending:
+        db.rollback()
+    return sum(1 for request in pending if not _finish(db, request))
 
 
 def purge(db: Session, *, execute: bool, now: datetime | None = None) -> PurgeReport:
@@ -359,6 +422,71 @@ def purge(db: Session, *, execute: bool, now: datetime | None = None) -> PurgeRe
             report.skipped[locked.id] = reason
             db.rollback()
             continue
-        _purge_one(db, locked, now)
-        report.completed.append(locked.id)
+        request_id = locked.id
+        try:
+            _purge_one(db, locked, now)
+        except Exception as exc:  # noqa: BLE001 (one failure must not stop the others)
+            db.rollback()
+            logger.error(
+                "account purge: request failed", extra={"request_id": request_id, "error_type": type(exc).__name__}
+            )
+            report.skipped[request_id] = "error"
+            continue
+        report.completed.append(request_id)
     return report
+
+
+@dataclass
+class PurgePass:
+    completed: int = 0
+    errors: int = 0
+
+
+def run_purge_pass(*, stop_event: threading.Event | None = None, session_factory=None) -> PurgePass:
+    """One unattended run, for the background worker in app/main.py."""
+    if session_factory is None:
+        from app.core.database import SessionLocal
+
+        session_factory = SessionLocal
+    result = PurgePass()
+    if stop_event is not None and stop_event.is_set():
+        return result
+    with session_factory() as db:
+        result.errors = finish_earlier(db)
+        report = purge(db, execute=True)
+        result.completed = len(report.completed)
+        result.errors += sum(1 for reason in report.skipped.values() if reason == "error")
+        removed = retention.apply(db, execute=True)
+    if any(removed.values()):
+        logger.info("Retention pass", extra={"removed": removed})
+    if result.completed or result.errors:
+        logger.info("Account purge pass", extra={"completed": result.completed, "unfinished": result.errors})
+    return result
+
+
+def reapply(db: Session, *, execute: bool, now: datetime | None = None) -> PurgeReport:
+    """After an older database was restored: erase again the accounts in
+    the erasure ledger that the backup brought back. Dry run unless
+    ``execute``. The usual rules hold (legal holds, administrators)."""
+    if execute and not settings.ACCOUNT_PURGE_ENABLED:
+        raise PurgeLocked("The account purge is locked until the retention policy is approved.")
+    now = now or _now()
+    returned = []
+    for user_id, created_at in dict.fromkeys(erasure_ledger.entries()):
+        user = db.get(User, user_id)
+        if user is None or _aware(user.created_at) != created_at or user.email.startswith("deleted-user-"):
+            continue
+        returned.append(user_id)
+    if not execute:
+        db.rollback()
+        return PurgeReport(due=len(returned), held=sum(1 for user_id in returned if legal_hold.is_held(db, user_id)))
+    for user_id in returned:
+        request = scheduled_request(db, user_id)
+        if request is None:
+            request = AccountDeletionRequest(
+                user_id=user_id, user_id_snapshot=user_id, status="scheduled", requested_at=now, scheduled_for=now
+            )
+            db.add(request)
+        request.scheduled_for = now
+    db.commit()
+    return purge(db, execute=True, now=now)

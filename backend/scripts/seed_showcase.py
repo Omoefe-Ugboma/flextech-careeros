@@ -329,6 +329,41 @@ class Clock:
                     setattr(row, name, self.now)
 
 
+# --- The employer's side of an application ------------------------------------
+
+PIPELINE_NOTES = {
+    "reviewing": "Meets the main requirements. Reading the cover letter with the hiring manager.",
+    "interview": "Invited to interview.",
+    "offer": "The panel agreed to make an offer.",
+    "not_selected": "Another candidate was a closer fit. Worth contacting for later roles.",
+}
+
+
+def received_applications() -> list[dict]:
+    """Applications the candidate sent for a job that is still open."""
+    from app.core.config import settings
+
+    if not settings.EMPLOYER_APPLICATIONS_ENABLED:
+        return []
+    return [
+        item
+        for item in APPLICATIONS
+        if item["state"] == "approved"
+        and item["tracking"]
+        and JOBS[item["job"]].get("status", "published") == "published"
+    ]
+
+
+def pipeline_steps(item: dict) -> list[tuple[str, int, str]]:
+    """The employer's moves that agree with the candidate's own timeline."""
+    steps = []
+    for stage, day, _note, _follow_up in item["tracking"][1:]:
+        wanted = {"note": "reviewing", "rejected": "not_selected"}.get(stage, stage)
+        if not steps or wanted not in ("reviewing", steps[-1][0]):
+            steps.append((wanted, day, PIPELINE_NOTES[wanted]))
+    return steps
+
+
 # --- Seed ---------------------------------------------------------------------
 
 
@@ -359,6 +394,7 @@ class Seeder:
                     self.seed_application(item)
                 for item in sorted(INTERVIEWS, key=lambda i: -i["day"]):
                     self.seed_interview(item)
+                self.seed_received()
                 self.seed_sharing()
                 self.seed_invitations()
         finally:
@@ -742,6 +778,48 @@ class Seeder:
         self.created["applications"] += 1
         self.created["application progress entries"] += len(item["tracking"])
 
+    def seed_received(self) -> None:
+        """The same applications as the employer sees them, moved along by
+        the job's own recruiter. Only while that feature is switched on."""
+        from app.models import JobApplication, JobApplicationApproval
+        from app.services import employer_applications as pipeline
+
+        real_now, pipeline._now = pipeline._now, lambda: self.clock.now
+        try:
+            for item in sorted(received_applications(), key=lambda i: -i["tracking"][0][1]):
+                user, job = self.users[item["candidate"]], self.jobs[item["job"]]
+                application = self.db.scalar(
+                    select(JobApplication)
+                    .where(
+                        JobApplication.candidate_id == self.candidates[item["candidate"]].id,
+                        JobApplication.job_description_id == job.id,
+                        JobApplication.status == "approved",
+                    )
+                    .limit(1)
+                )
+                if application is None or pipeline.sent_record(self.db, application.id) is not None:
+                    continue
+                application_id = application.id
+                version = self.db.get(JobApplicationApproval, application.current_approval_id).content_version
+                self.clock.at(item["tracking"][0][1], hour=17)
+                pipeline.send(self.db, user=user, application_id=application_id, content_version=version)
+                record, stage = pipeline.sent_record(self.db, application_id), "received"
+                for wanted, day, note in pipeline_steps(item):
+                    self.clock.at(day, hour=16)
+                    pipeline.change_stage(
+                        self.db,
+                        job.organization_id,
+                        record.id,
+                        actor=self.users[JOBS[item["job"]]["by"]],
+                        expected=stage,
+                        stage=wanted,
+                        note=note,
+                    )
+                    stage = wanted
+                self.created["applications received by employers"] += 1
+        finally:
+            pipeline._now = real_now
+
     def seed_interview(self, item: dict) -> None:
         from app.models import InterviewPreparation
         from app.schemas.interview_preparation import InterviewPreparationUpdate
@@ -880,6 +958,7 @@ def expected_counts() -> dict[str, int]:
         "applications": len(APPLICATIONS),
         "approved applications": sum(a["state"] == "approved" for a in APPLICATIONS),
         "application progress entries": sum(len(a["tracking"]) for a in APPLICATIONS),
+        "applications received by employers": len(received_applications()),
         "interview preparations": len(INTERVIEWS),
         "interview preparations with notes": sum(bool(i["notes"]) for i in INTERVIEWS),
         "profile sharing requests": len(SHARING),
@@ -889,6 +968,8 @@ def expected_counts() -> dict[str, int]:
 
 def actual_counts(db) -> dict[str, int]:
     from app import models
+    from app.core.config import settings
+    from app.models.employer_application import EmployerApplication
     from app.models.organization_membership import OrganizationMembership
 
     users, candidates, organizations, jobs = showcase_ids(db)
@@ -928,6 +1009,11 @@ def actual_counts(db) -> dict[str, int]:
         "application progress entries": count(
             models.ApplicationTrackingEvent, models.ApplicationTrackingEvent.application_id.in_(applications)
         ),
+        "applications received by employers": count(
+            EmployerApplication, EmployerApplication.application_id.in_(applications)
+        )
+        if settings.EMPLOYER_APPLICATIONS_ENABLED
+        else 0,
         "interview preparations": owned(models.InterviewPreparation),
         "interview preparations with notes": count(
             models.InterviewPreparation,

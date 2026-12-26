@@ -15,6 +15,7 @@ Required environment (Playwright's config sets all of it):
     E2E_WORKDIR       scratch folder: uploaded CVs and the email sink
     E2E_PORT          port to serve on (default 8765)
     FRONTEND_DIST_DIR the built frontend (npm run build)
+    E2E_CONTROLS      "1": switch the real-user controls on (optional)
 
 It never reads backend/.env (CAREEROS_IGNORE_ENV_FILE=1), uses the
 deterministic fake AI provider and writes emails to files. It refuses
@@ -90,6 +91,7 @@ def main() -> None:
         "JWT_SECRET_KEY": os.environ.get("E2E_JWT_SECRET", "e2e-only-signing-key-0000000000000000000000000"),
         "AI_PROVIDER": "fake",
         "DEMO_LOGIN_ENABLED": "true",
+        "EMPLOYER_APPLICATIONS_ENABLED": "true",
         "OPENAI_API_KEY": "fake-ai-test-mode",
         # One provider retry per AI call: e2e failure markers ([[fail-ai:N]])
         # count on it (N = 2 fails one whole extraction).
@@ -126,6 +128,18 @@ def main() -> None:
         found = database_role.problems(connection)
     if found:
         fail("the application role is not restricted: " + "; ".join(found))
+    if os.environ.get("E2E_CONTROLS") == "1":
+        # The real-user controls, all on (frontend/e2e/controls). Still a
+        # demonstration: DATA_MODE stays "demo".
+        env |= {
+            "PRIVACY_NOTICE_URL": f"http://127.0.0.1:{port}/privacy-notice-test",
+            "PRIVACY_NOTICE_VERSION": "e2e-1",
+            "REGISTRATION_MODE": "invited",
+            "SECOND_FACTOR_KEY": "e2e-only-second-factor-key-000000000000000",
+            "ADMIN_SECOND_FACTOR_REQUIRED": "true",
+            "CV_QUEUE_ENABLED": "true",
+            "ACCOUNT_PURGE_ENABLED": "true",
+        }
     print(f"e2e_server: serving on http://127.0.0.1:{port}", flush=True)
     server = [python, "-m", "uvicorn", "app.serve:app", "--host", "127.0.0.1", "--port", port, "--log-level", "warning"]
     sys.exit(subprocess.call(server, cwd=workdir, env=env))

@@ -13,6 +13,7 @@ from app.models import (
     Organization,
     User,
 )
+from app.services import choice_ledger
 from app.services.auth import rate_limits
 
 logger = logging.getLogger(__name__)
@@ -292,11 +293,14 @@ def update_candidate_access_decision(
         db.commit()
         db.refresh(access_request)
 
-        return access_request
-
     except Exception:
         db.rollback()
         raise
+
+    if decision == "revoked":
+        # Repeated if an older database is ever restored.
+        choice_ledger.note("sharing_stopped", access_request.id, access_request.requested_at)
+    return access_request
 
 
 def get_candidate_for_organization(

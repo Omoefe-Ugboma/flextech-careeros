@@ -28,6 +28,7 @@ from app.models import (
     SavedJob,
     UserPreference,
 )
+from app.models.employer_application import EmployerApplication, EmployerApplicationEvent
 from app.models.user import User
 from app.schemas.career import (
     ActivityItem,
@@ -48,6 +49,7 @@ from app.schemas.career import (
     SkillGapJob,
     TopMatch,
 )
+from app.services.employer_applications import STAGE_LABELS
 from app.services.career.profile import (
     calculate_completeness,
     candidate_skills,
@@ -570,6 +572,27 @@ def build_notifications(
                 f"/applications/{event.application_id}",
                 event.occurred_at,
                 NOTIFY_EVENTS[event.event_type],
+            )
+
+    if applications and settings.application_updates:
+        for event, sent in db.execute(
+            select(EmployerApplicationEvent, EmployerApplication)
+            .join(EmployerApplication, EmployerApplication.id == EmployerApplicationEvent.employer_application_id)
+            .where(
+                EmployerApplication.application_id.in_(list(applications)),
+                EmployerApplicationEvent.kind == "stage_changed",
+            )
+            .order_by(EmployerApplicationEvent.occurred_at.desc())
+            .limit(30)
+        ):
+            add(
+                f"employer-event-{event.id}",
+                "application",
+                f"Employer update: {STAGE_LABELS.get(event.stage, event.stage)}",
+                titles.get(applications[sent.application_id].job_description_id),
+                f"/applications/{sent.application_id}",
+                event.occurred_at,
+                "success" if event.stage in ("interview", "offer", "hired") else "info",
             )
 
     if applications and settings.follow_up_reminders:

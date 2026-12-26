@@ -18,7 +18,7 @@ function openApp(path: string, user = SYNTHETIC_USER as AuthContextType["user"],
   });
   const auth: AuthContextType = {
     user, isAuthenticated: Boolean(user), isLoading: false, notice: null,
-    login: async () => undefined, logout: async () => undefined,
+    login: async () => undefined, logout: async () => undefined, reloadUser: async () => undefined,
   };
   return render(<AuthContext.Provider value={auth}><App /></AuthContext.Provider>);
 }
@@ -38,7 +38,7 @@ describe("protected routes", () => {
     window.history.pushState({}, "", "/dashboard");
     const auth: AuthContextType = {
       user: null, isAuthenticated: false, isLoading: true, notice: null,
-      login: async () => undefined, logout: async () => undefined,
+      login: async () => undefined, logout: async () => undefined, reloadUser: async () => undefined,
     };
     const { container } = render(<AuthContext.Provider value={auth}><App /></AuthContext.Provider>);
     expect(screen.queryByRole("heading", { name: "Sign in" })).not.toBeInTheDocument();

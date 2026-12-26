@@ -158,6 +158,7 @@ def test_script_json_line_reports_counts_only(monkeypatch, capsys):
         lambda db, execute: account_deletion.PurgeReport(due=3, held=1),
     )
     monkeypatch.setattr(purge_deleted_accounts, "SessionLocal", lambda: _NullSession())
+    monkeypatch.setattr(purge_deleted_accounts.retention, "apply", lambda db, execute: {})
     assert purge_deleted_accounts.main(["--json"]) == 0
     line = json.loads(capsys.readouterr().out.strip())
     assert {k: line[k] for k in ("event", "mode", "due", "held", "completed", "skipped")} == {

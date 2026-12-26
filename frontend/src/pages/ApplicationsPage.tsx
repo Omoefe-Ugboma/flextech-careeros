@@ -7,6 +7,7 @@ import { listApplications } from "../lib/applicationsApi";
 import { PROCESSING_LABELS, STATUS_LABELS, labelFor } from "../lib/applicationLabels";
 import { getTracking } from "../lib/careerApi";
 import { formatDate, type Tone } from "../lib/format";
+import { employerApplicationsOn, usePublicConfig } from "../lib/publicConfig";
 import { useAsync } from "../lib/useAsync";
 import type { ApplicationSummary } from "../types/application";
 import type { TrackingSummary } from "../types/career";
@@ -15,7 +16,7 @@ type Column = "draft" | "approved" | "submitted" | "interview" | "outcome" | "wi
 
 const COLUMNS: { key: Column; label: string; tone: Tone; help: string }[] = [
   { key: "draft", label: "Draft / in review", tone: "gray", help: "Being prepared or awaiting your approval" },
-  { key: "approved", label: "Approved", tone: "blue", help: "Ready for you to submit yourself" },
+  { key: "approved", label: "Approved", tone: "blue", help: "Ready for you to submit" },
   { key: "submitted", label: "Submitted", tone: "violet", help: "You recorded submitting it" },
   { key: "interview", label: "Interview", tone: "amber", help: "Interview recorded" },
   { key: "outcome", label: "Outcome", tone: "green", help: "Offer or rejection recorded" },
@@ -34,6 +35,7 @@ function columnFor(app: ApplicationSummary, stage: string | null): Column {
 }
 
 export default function ApplicationsPage() {
+  const sendingOn = employerApplicationsOn(usePublicConfig());
   const [view, setView] = useState<"board" | "list">("board");
   const state = useAsync(
     async (signal) => {
@@ -59,7 +61,9 @@ export default function ApplicationsPage() {
     <div>
       <PageHeader
         title="Applications"
-        description="Applications CareerOS prepared with you. Nothing is ever sent to an employer: you submit approved applications yourself and record the outcome here."
+        description={sendingOn
+          ? "Applications CareerOS prepared with you. Nothing reaches an employer until you approve it and choose to send it."
+          : "Applications CareerOS prepared with you. Nothing is ever sent to an employer: you submit approved applications yourself and record the outcome here."}
         actions={
           <>
             <div className="segmented" role="group" aria-label="View">

@@ -17,12 +17,14 @@ from sqlalchemy.orm import Session
 
 from app.api.dependencies.authorization import check_organization_access
 from app.api.dependencies.auth import get_current_user
+from app.core.config import settings
 from app.core.database import get_db
 from app.models import Candidate, CandidateAccessAuditEvent, CandidateOrganizationAccess, JobDescription, User
 from app.models.audit_event import AuditEvent
 from app.models.organization_invitation import OrganizationInvitation
 from app.models.organization_membership import OrganizationMembership
 from app.services.account_deletion import paused_candidate_ids
+from app.services.employer_applications import pipeline_counts
 from app.services.organizations.invitations import invitation_status
 
 router = APIRouter(prefix="/api/v1/organizations/{organization_id}", tags=["Organisation insights"])
@@ -40,6 +42,9 @@ AUDIT_LABELS = {
     "invitation.accepted": "Invitation accepted",
     "membership.activated": "Member joined",
     "membership.revoked": "Member removed",
+    "application.sent": "Application received",
+    "application.sent_withdrawn": "Application withdrawn by the candidate",
+    "application.stage_changed": "Application moved",
     "user.registered_by_invitation": "Account created from an invitation",
 }
 ACCESS_LABELS = {
@@ -88,6 +93,8 @@ class OrganizationInsights(BaseModel):
     jobs: Counts
     candidate_access: AccessCounts
     team: TeamCounts
+    # Received applications by stage; None while the feature is off.
+    applications: dict[str, int] | None = None
     activity: list[ActivityItem]
 
 
@@ -171,7 +178,8 @@ def organization_insights(
             ActivityItem(
                 kind="team",
                 label=AUDIT_LABELS[event.action],
-                actor=name_of(event.actor_user_id),
+                # A candidate is never named here: they may since have withdrawn.
+                actor=None if event.action.startswith("application.sent") else name_of(event.actor_user_id),
                 candidate_name=None,
                 occurred_at=event.created_at,
             )
@@ -204,6 +212,7 @@ def organization_insights(
 
     activity.sort(key=when, reverse=True)
     return OrganizationInsights(
+        applications=pipeline_counts(db, organization_id) if settings.EMPLOYER_APPLICATIONS_ENABLED else None,
         jobs=Counts(**{k: v for k, v in jobs.items() if k in Counts.model_fields}),
         candidate_access=AccessCounts(**{k: v for k, v in access.items() if k in AccessCounts.model_fields}),
         team=TeamCounts(

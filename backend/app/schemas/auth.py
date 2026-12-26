@@ -33,7 +33,16 @@ def _clean_phone(value: str) -> str:
 ContactPhone = Annotated[str, AfterValidator(_clean_phone), Field(min_length=6, max_length=40)]
 
 
-class UserRegister(BaseModel):
+class RegistrationConditions(BaseModel):
+    """What this deployment may ask of anyone registering."""
+
+    # The version of the privacy notice the person accepted.
+    privacy_notice_version: str | None = Field(default=None, max_length=40)
+    # From the emailed link, while registration is by invitation.
+    invitation_token: str | None = Field(default=None, max_length=256)
+
+
+class UserRegister(RegistrationConditions):
     """Public candidate (job seeker) registration. Unknown fields, such
     as a role, are refused: the role is always job_seeker."""
 
@@ -44,7 +53,7 @@ class UserRegister(BaseModel):
     password: str = Field(min_length=12, max_length=128)
 
 
-class CompanyRegister(BaseModel):
+class CompanyRegister(RegistrationConditions):
     """Public organisation registration: the organisation and its first
     administrator. Unknown fields are refused; the organisation starts
     unapproved and the administrator's membership pending."""
@@ -78,6 +87,13 @@ class UserResponse(BaseModel):
     updated_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class MyAccount(UserResponse):
+    """The signed-in user, and what they must do before going on."""
+
+    second_factor_due: bool = False
+    privacy_notice_due: bool = False
 
 
 class DemoEntry(BaseModel):

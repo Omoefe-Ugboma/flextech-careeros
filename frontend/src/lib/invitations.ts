@@ -32,8 +32,10 @@ export async function acceptInvitationWithNewAccount(
   token: string,
   fullName: string,
   password: string,
+  noticeVersion?: string,
 ): Promise<InvitationAccepted> {
-  const body = { token, full_name: fullName.split(/\s+/).filter(Boolean).join(" "), password };
+  const name = fullName.split(/\s+/).filter(Boolean).join(" ");
+  const body = { token, full_name: name, password, privacy_notice_version: noticeVersion };
   return (await api.post<InvitationAccepted>("/api/v1/invitations/accept-new", body)).data;
 }
 

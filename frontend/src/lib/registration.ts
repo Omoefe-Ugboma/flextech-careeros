@@ -10,13 +10,19 @@ export interface RegistrationAccepted {
   verification_email_sent: boolean;
 }
 
-export interface CandidateRegistration {
+/** What the deployment may ask of anyone registering (useRegistrationGate). */
+export interface RegistrationConditions {
+  privacy_notice_version?: string;
+  invitation_token?: string;
+}
+
+export interface CandidateRegistration extends RegistrationConditions {
   full_name: string;
   email: string;
   password: string;
 }
 
-export interface OrganisationRegistration {
+export interface OrganisationRegistration extends RegistrationConditions {
   company_name: string;
   company_email: string;
   contact_phone: string;
@@ -95,6 +101,8 @@ export async function registerCandidate(body: CandidateRegistration): Promise<Re
     full_name: cleanName(body.full_name),
     email: body.email.trim().toLowerCase(),
     password: body.password,
+    privacy_notice_version: body.privacy_notice_version,
+    invitation_token: body.invitation_token,
   });
   return response.data;
 }
@@ -110,6 +118,8 @@ export async function registerOrganisation(body: OrganisationRegistration): Prom
     admin_full_name: cleanName(body.admin_full_name),
     admin_email: body.admin_email.trim().toLowerCase(),
     password: body.password,
+    privacy_notice_version: body.privacy_notice_version,
+    invitation_token: body.invitation_token,
   });
   return response.data;
 }

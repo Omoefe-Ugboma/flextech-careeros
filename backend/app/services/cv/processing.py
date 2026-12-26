@@ -35,6 +35,7 @@ from sqlalchemy.orm import Session
 
 from app.core import alerts
 from app.core.cancellation import ProcessingCancelledError, check_cancelled
+from app.core.config import settings
 from app.integrations.openai_client import log_ai_failure
 from app.models.cv_document import CVDocument
 from app.services import ai_safety
@@ -53,6 +54,29 @@ from app.services.processing.claims import (
 logger = logging.getLogger(__name__)
 
 NO_READABLE_TEXT_MESSAGE = "No readable text was found in the CV."
+
+
+def _back_to_queue(db: Session, document_id: int, token: str, trigger: str) -> bool:
+    """Give the document up unfinished, for a queue worker to take again,
+    without counting this attempt: everything was busy, which is not the
+    document's fault. False when this deployment has no queue."""
+    if not settings.CV_QUEUE_ENABLED or trigger != "automatic":
+        return False
+    attempts = CVDocument.processing_attempts - 1
+    if not write_if_owner(db, CVDocument, document_id, token, release=True, processing_attempts=attempts):
+        log_stale_result("cv_processing", cv_document_id=document_id)
+    return True
+
+
+def continue_cv_extraction(db: Session, document_id: int) -> None:
+    """Claim a document whose text was read but that waits for the AI."""
+    columns = (CVDocument.extracted_text, CVDocument.candidate_id)
+    claimed = claim(db, CVDocument, document_id, expected_status="text_extracted", returning=columns)
+    if claimed is None:
+        log_already_claimed("cv_extraction", cv_document_id=document_id)
+        return
+    token, row = claimed
+    run_cv_ai_extraction(db, document_id, token, row.extracted_text or "", candidate_id=row.candidate_id)
 
 
 def process_cv_document(db: Session, document_id: int) -> None:
@@ -135,6 +159,10 @@ def run_cv_processing(
         )
 
         check_cancelled()
+
+        if reason == "parse_busy" and _back_to_queue(db, document_id, token, trigger):
+            return
+
         alerts.monitor.failed("server_busy" if reason == "parse_busy" else "cv_reading_failing", detail=reason)
 
         if not write_if_owner(
@@ -231,6 +259,12 @@ def run_cv_ai_extraction(
             cv_document_id=document_id,
             candidate_id=candidate_id,
         )
+
+        # Our own AI slots were all taken: not a failure of this document.
+        if reason == "ai_busy":
+            check_cancelled()
+            if _back_to_queue(db, document_id, token, trigger):
+                return
 
         # Never leave partial AI output on a failed document.
         result = {

@@ -17,6 +17,10 @@ export interface PublicConfig {
   data_mode: "demo" | "live";
   cv_upload_acknowledgement: string;
   privacy_notice: { url: string; version: string } | null;
+  // "invited": only an invited address can register. Missing: open.
+  registration?: "open" | "invited";
+  // Whether candidates can send applications to employers here. Missing: no.
+  employer_applications?: boolean;
   // Who a visitor can explore the demo as. Missing or empty: switched off.
   demo_personas?: DemoPersona[];
 }
@@ -69,6 +73,10 @@ export function usePublicConfig(): PublicConfigState {
     };
   }, []);
   return state;
+}
+
+export function employerApplicationsOn(state: PublicConfigState): boolean {
+  return state.status === "loaded" && state.config.employer_applications === true;
 }
 
 // True when real candidate data may be uploaded: only when the backend

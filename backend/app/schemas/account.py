@@ -10,6 +10,12 @@ class DeletionRequest(BaseModel):
     confirmation: str = Field(max_length=64)
 
 
+class NoticeAcceptance(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    version: str = Field(min_length=1, max_length=40)
+
+
 class DeletionStatus(BaseModel):
     status: str  # "none" | "scheduled"
     requested_at: datetime | None

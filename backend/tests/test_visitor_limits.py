@@ -174,6 +174,7 @@ LIMITED = {
     ("post", f"{AUTH}/verify-email"): {"token": "x" * 40},
     ("post", f"{AUTH}/reset-password"): {"token": "x" * 40, "new_password": PASSWORD},
     ("post", "/api/v1/invitations/lookup"): {"token": "x" * 40},
+    ("post", f"{AUTH}/registration-invitation/lookup"): {"token": "x" * 40},
     ("post", "/api/v1/invitations/accept-new"): {"token": "x" * 40, "full_name": "New Person", "password": PASSWORD},
 }
 EXEMPT = {

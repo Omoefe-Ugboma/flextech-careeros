@@ -53,6 +53,11 @@ class User(Base):
         nullable=False,
     )
 
+    # The privacy notice this person last accepted (services/auth/
+    # privacy_notice.py). NULL: none was in force when they registered.
+    privacy_notice_version: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    privacy_notice_accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),

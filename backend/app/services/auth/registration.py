@@ -9,6 +9,7 @@ from app.core.config import settings
 from app.models.user import User
 from app.models.user_role import UserRole
 from app.schemas.auth import UserRegister
+from app.services.auth import privacy_notice, registration_invitations
 from app.services.auth.password import hash_password
 from app.services.auth.email_verification import (
     create_verification_token,
@@ -120,6 +121,8 @@ def register_user(
         )
 
         db.add(role)
+        privacy_notice.record(db, user, user_data.privacy_notice_version, "registration")
+        registration_invitations.use(db, user_data.invitation_token, user, "candidate")
 
         verification_token = create_verification_token(
             db,

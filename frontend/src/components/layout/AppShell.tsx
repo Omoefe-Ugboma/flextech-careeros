@@ -7,6 +7,7 @@ import { getNotifications, markNotificationsRead } from "../../lib/careerApi";
 import { getWorkspace, type Workspace } from "../../lib/employerJobs";
 import { initials, notificationWhen } from "../../lib/format";
 import { navigationFor } from "../../lib/navigation";
+import { employerApplicationsOn, usePublicConfig } from "../../lib/publicConfig";
 import { roleLabels, summariseRoles } from "../../lib/roles";
 import type { NotificationList } from "../../types/career";
 import Icon, { type IconName } from "../ui/Icon";
@@ -25,6 +26,7 @@ const TITLES: [string, string][] = [
   ["/notifications", "Notifications"],
   ["/settings", "Settings"],
   ["/sharing", "Profile sharing"],
+  ["/employer/applications", "Received applications"],
   ["/employer/candidates", "Candidates"],
   ["/employer", "Employer"],
   ["/organisation/profile", "Organisation profile"],
@@ -160,6 +162,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   // The mobile navigation is open for the page it was opened on only, so
   // navigating closes it.
+  const applicationsOn = employerApplicationsOn(usePublicConfig());
   const [navOpenOn, setNavOpenOn] = useState<string | null>(null);
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [workspaceFailed, setWorkspaceFailed] = useState(false);
@@ -199,7 +202,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const navOpen = navOpenOn === location.pathname;
 
   const roles = useMemo(() => (workspace ? summariseRoles(workspace) : null), [workspace]);
-  const { sections, showSeeker, showEmployer } = useMemo(() => navigationFor(workspace, workspaceFailed), [workspace, workspaceFailed]);
+  const { sections, showSeeker, showEmployer } = useMemo(() => navigationFor(workspace, workspaceFailed, applicationsOn), [workspace, workspaceFailed, applicationsOn]);
 
   const title = TITLES.find(([prefix]) => location.pathname.startsWith(prefix))?.[1] ?? "CareerOS";
   const role = roles ? roleLabels(roles).join(" · ") || "Signed in" : workspaceFailed ? "Signed in" : "";

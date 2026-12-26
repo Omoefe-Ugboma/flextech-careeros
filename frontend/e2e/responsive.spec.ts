@@ -19,10 +19,10 @@ const JOURNEYS: { role: string; email: string; pages: string[]; navLink: string 
   {
     role: "company admin",
     email: ACCOUNTS.northwindAdmin,
-    pages: ["/dashboard", "/employer/jobs", "/employer/candidates", "/organisation/team", "/organisation/profile"],
+    pages: ["/dashboard", "/employer/jobs", "/employer/applications", "/employer/candidates", "/organisation/team", "/organisation/profile"],
     navLink: "Organisation profile",
   },
-  { role: "recruiter", email: ACCOUNTS.recruiter, pages: ["/employer/jobs", "/employer/candidates", "/organisation/profile"], navLink: "Organisation profile" },
+  { role: "recruiter", email: ACCOUNTS.recruiter, pages: ["/employer/jobs", "/employer/applications", "/employer/candidates", "/organisation/profile"], navLink: "Organisation profile" },
   { role: "platform admin", email: ACCOUNTS.platformAdmin, pages: ["/admin", "/admin/organisations", "/admin/users", "/admin/audit"], navLink: "Audit log" },
 ];
 

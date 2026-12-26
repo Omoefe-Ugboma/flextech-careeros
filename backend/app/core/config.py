@@ -202,9 +202,17 @@ class Settings(BaseSettings):
     # Account deletion (docs/privacy/retention-and-deletion-policy.md).
     # A request waits this many days before the purge may erase it. The
     # purge itself is locked: ACCOUNT_PURGE_ENABLED is refused unless
-    # APP_ENV=test, until the product owner approves the policy.
+    # APP_ENV=test, until the product owner approves the policy
+    # (release_controls.RETENTION_POLICY_APPROVED). When enabled, the
+    # application runs it by itself, at start and then this often.
+    ACCOUNT_PURGE_INTERVAL_SECONDS: float = Field(default=3600.0, ge=60, le=86400)
     ACCOUNT_DELETION_GRACE_DAYS: int = Field(default=30, ge=1, le=365)
     ACCOUNT_PURGE_ENABLED: bool = False
+    # Other retention periods, applied with the purge (services/retention.py).
+    # Proposals until the owner approves the policy.
+    FAILED_NOTICE_RETENTION_DAYS: int = Field(default=30, ge=1)
+    INVITATION_RETENTION_DAYS: int = Field(default=30, ge=1)
+    ARCHIVED_JOB_RETENTION_DAYS: int = Field(default=730, ge=30)
 
     # Data mode (app/core/release_controls.py). "demo" shows the
     # synthetic-data banner and requires a synthetic-data acknowledgement
@@ -217,7 +225,29 @@ class Settings(BaseSettings):
     # effect in "live" mode. The view-only rules apply either way.
     DEMO_LOGIN_ENABLED: bool = False
     PRIVACY_NOTICE_URL: str | None = None
+    # When both are set, everyone registering must accept this version, and
+    # existing users are asked again when it changes.
     PRIVACY_NOTICE_VERSION: str | None = Field(default=None, max_length=40)
+    # Who may create an account: "open" (anyone) or "invited" (only an
+    # address a platform administrator, or an organisation's administrator
+    # for its own team, has invited).
+    REGISTRATION_MODE: Literal["open", "invited"] = "open"
+    REGISTRATION_INVITATION_EXPIRE_HOURS: int = Field(default=168, ge=1, le=720)
+    REGISTRATION_INVITATIONS_PER_DAY: int = Field(default=20, ge=1, le=10000)
+    # Second factor for platform administrators (services/auth/
+    # second_factor.py). The key turns each stored salt into an
+    # authenticator secret: changing it invalidates every setup. An
+    # administrator who has set one up is always asked for it; "required"
+    # also refuses administration to those who have not.
+    SECOND_FACTOR_KEY: str | None = Field(default=None, repr=False)
+    ADMIN_SECOND_FACTOR_REQUIRED: bool = False
+    # Read uploaded CVs in the background, in order of arrival
+    # (services/processing/cv_queue.py), instead of inside the upload.
+    CV_QUEUE_ENABLED: bool = False
+    # Candidates can send an approved application to the employer, and
+    # organisations get a pipeline (services/employer_applications.py).
+    EMPLOYER_APPLICATIONS_ENABLED: bool = False
+    CV_QUEUE_WORKERS: int = Field(default=2, ge=1, le=4)
     PROCESSING_RECOVERY_SHUTDOWN_GRACE_SECONDS: float = Field(default=5.0, ge=0)
 
     # Authentication.
@@ -364,7 +394,7 @@ class Settings(BaseSettings):
                     return "postgresql+psycopg://" + value[len(prefix) :]
         return value
 
-    @field_validator("OPENAI_API_KEY", "RESEND_API_KEY", "ALERT_WEBHOOK_URL", mode="before")
+    @field_validator("OPENAI_API_KEY", "RESEND_API_KEY", "ALERT_WEBHOOK_URL", "SECOND_FACTOR_KEY", mode="before")
     @classmethod
     def blank_secret_means_unset(cls, value):
         """Treat ``KEY=`` (blank) the same as the key being absent."""
@@ -499,21 +529,36 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def check_data_mode(self):
-        from app.core.release_controls import live_mode_problem
+        from app.core.release_controls import live_mode_problem, live_safeguard_problem
 
         problem = live_mode_problem(
             data_mode=self.DATA_MODE,
             app_env=self.APP_ENV,
             notice_url=self.PRIVACY_NOTICE_URL,
             notice_version=self.PRIVACY_NOTICE_VERSION,
+        ) or live_safeguard_problem(
+            data_mode=self.DATA_MODE,
+            app_env=self.APP_ENV,
+            second_factor=self.ADMIN_SECOND_FACTOR_REQUIRED,
+            purge=self.ACCOUNT_PURGE_ENABLED,
         )
         if problem:
             raise ValueError(problem)
         return self
 
     @model_validator(mode="after")
+    def check_second_factor_key(self):
+        if self.SECOND_FACTOR_KEY is not None and len(self.SECOND_FACTOR_KEY) < JWT_SECRET_MIN_LENGTH:
+            raise ValueError(f"SECOND_FACTOR_KEY must be at least {JWT_SECRET_MIN_LENGTH} characters.")
+        if self.ADMIN_SECOND_FACTOR_REQUIRED and self.SECOND_FACTOR_KEY is None:
+            raise ValueError("ADMIN_SECOND_FACTOR_REQUIRED needs SECOND_FACTOR_KEY.")
+        return self
+
+    @model_validator(mode="after")
     def check_purge_locked(self):
-        if self.ACCOUNT_PURGE_ENABLED and self.APP_ENV != "test":
+        from app.core.release_controls import RETENTION_POLICY_APPROVED
+
+        if self.ACCOUNT_PURGE_ENABLED and self.APP_ENV != "test" and not RETENTION_POLICY_APPROVED:
             raise ValueError(
                 "ACCOUNT_PURGE_ENABLED is allowed only when APP_ENV=test until the retention policy is approved."
             )

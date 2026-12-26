@@ -6,6 +6,7 @@ import { useWorkspace } from "../context/workspace-context";
 import type { WorkspaceOrganization } from "../lib/employerJobs";
 import { inactiveReason } from "../lib/roles";
 import { organizationInsights } from "../lib/consentApi";
+import { STAGE_VIEW, STAGES } from "../lib/employerApplications";
 import { relativeTime } from "../lib/format";
 import { useAsync } from "../lib/useAsync";
 
@@ -36,6 +37,15 @@ function OrganisationOverview({ organization, isAdmin }: { organization: Workspa
           <StatCard label="Active recruiters" icon="shield" tone="violet" value={value(data?.team.recruiters)}
             meta={data ? `${data.team.pending_invitations} invitations waiting` : undefined} href={isAdmin ? "/organisation/team" : undefined} />
         </div>
+        {data?.applications && (
+          <div>
+            <div className="text-strong" style={{ marginBottom: 6 }}>Applications by stage</div>
+            <div className="row-wrap" style={{ gap: 8 }}>
+              {STAGES.map((s) => <Badge key={s} tone={STAGE_VIEW[s].tone}>{STAGE_VIEW[s].label}: {data.applications?.[s] ?? 0}</Badge>)}
+              <Link to="/employer/applications" className="text-sm">Open the pipeline</Link>
+            </div>
+          </div>
+        )}
         <div className="row" style={{ flexWrap: "wrap" }}>
           <Link to="/employer/jobs" className="btn">Manage job postings</Link>
           <Link to="/employer/candidates" className="btn btn-secondary">Candidates</Link>

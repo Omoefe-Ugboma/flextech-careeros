@@ -279,3 +279,43 @@ def organization_status_email_template(
     </body>
     </html>
     """
+
+
+def registration_invitation_email_template(kind: str, register_url: str, expires_text: str) -> str:
+    safe_url = escape(register_url, quote=True)
+    what = "register your organisation" if kind == "organisation" else "create a candidate account"
+
+    return f"""
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <meta charset="UTF-8">
+        <title>Your invitation to FlexTech CareerOS</title>
+    </head>
+    <body style="font-family: Arial, sans-serif; color: #333;">
+        <div style="max-width: 600px; margin: auto; padding: 30px;">
+            <h2>You are invited to FlexTech CareerOS</h2>
+            <p>You have been invited to {what}.</p>
+            <a
+                href="{safe_url}"
+                style="
+                    display: inline-block;
+                    padding: 12px 24px;
+                    background-color: #2563eb;
+                    color: white;
+                    text-decoration: none;
+                    border-radius: 6px;
+                "
+            >
+                Accept invitation
+            </a>
+            <p>
+                The link works once, only for this email address, and
+                expires on {escape(expires_text)}.
+            </p>
+            <p>If you did not expect this email, you can ignore it. No account has been created.</p>
+            <p>FlexTech CareerOS Team</p>
+        </div>
+    </body>
+    </html>
+    """

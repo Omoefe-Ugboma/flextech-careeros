@@ -6,11 +6,13 @@ from sqlalchemy.orm import Session
 
 from app.models.organization import Organization
 
-from app.api.dependencies.auth import get_current_user
+from app.api.dependencies.auth import AuthContext, get_auth_context, get_current_user
+from app.core.config import settings
 from app.core.database import get_db
 from app.models.organization_membership import OrganizationMembership
 from app.models.user import User
 from app.models.user_role import UserRole
+from app.services.auth.second_factor import SecondFactorSetupRequired
 
 
 def require_platform_role(
@@ -170,5 +172,17 @@ def require_verified_organization_role(
     return role_checker
 
 
-# Platform administration: the platform_admin role and a verified email.
-require_platform_admin = require_verified_platform_role(["platform_admin"])
+_verified_platform_admin = require_verified_platform_role(["platform_admin"])
+
+
+def require_platform_admin(
+    current_user: User = Depends(_verified_platform_admin),
+    context: AuthContext = Depends(get_auth_context),
+) -> User:
+    """Platform administration: the platform_admin role, a verified email
+    and, when ADMIN_SECOND_FACTOR_REQUIRED, a session that has passed a
+    second factor. (One that is set up but not entered in this session is
+    refused earlier, whatever the setting.)"""
+    if settings.ADMIN_SECOND_FACTOR_REQUIRED and not context.second_factor_passed:
+        raise SecondFactorSetupRequired()
+    return current_user

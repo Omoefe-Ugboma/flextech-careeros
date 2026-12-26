@@ -55,8 +55,49 @@ def test_approved_live_mode_needs_an_https_notice(monkeypatch, isolated_env):
         build(APP_ENV="production", JWT_SECRET_KEY=STRONG, COOKIE_SECURE=True, DATA_MODE="live",
               PRIVACY_NOTICE_URL="http://example.com/privacy", PRIVACY_NOTICE_VERSION="1")  # fmt: skip
     assert "https://" in str(caught.value)
-    approved = build(APP_ENV="production", JWT_SECRET_KEY=STRONG, COOKIE_SECURE=True, DATA_MODE="live", **NOTICE)
-    assert approved.DATA_MODE == "live"
+
+
+def test_approved_live_mode_needs_every_protection(monkeypatch, isolated_env):
+    monkeypatch.setattr(release_controls, "REAL_DATA_RELEASE_APPROVED", True)
+    monkeypatch.setattr(release_controls, "RETENTION_POLICY_APPROVED", True)
+    live = dict(APP_ENV="production", JWT_SECRET_KEY=STRONG, COOKIE_SECURE=True, DATA_MODE="live", **NOTICE)
+    factor = dict(ADMIN_SECOND_FACTOR_REQUIRED=True, SECOND_FACTOR_KEY="k" * JWT_SECRET_MIN_LENGTH)
+    with pytest.raises(ConfigurationError, match="ADMIN_SECOND_FACTOR_REQUIRED=true"):
+        build(**live, ACCOUNT_PURGE_ENABLED=True)
+    with pytest.raises(ConfigurationError, match="ACCOUNT_PURGE_ENABLED=true"):
+        build(**live, **factor)
+    assert build(**live, **factor, ACCOUNT_PURGE_ENABLED=True).DATA_MODE == "live"
+
+
+def test_the_retention_policy_is_not_approved():
+    """Changing this is a reviewed release decision, never a test fix."""
+    assert release_controls.RETENTION_POLICY_APPROVED is False
+
+
+@pytest.mark.parametrize("env", ["development", "production"])
+def test_the_purge_is_refused_outside_test_until_the_policy_is_approved(monkeypatch, isolated_env, env):
+    values = dict(APP_ENV=env, JWT_SECRET_KEY=STRONG, COOKIE_SECURE=True, ACCOUNT_PURGE_ENABLED=True)
+    with pytest.raises(ConfigurationError, match="until the retention policy is approved"):
+        build(**values)
+    monkeypatch.setattr(release_controls, "RETENTION_POLICY_APPROVED", True)
+    assert build(**values).ACCOUNT_PURGE_ENABLED is True
+
+
+def test_second_factor_settings_need_a_strong_key(isolated_env):
+    base = dict(APP_ENV="test", JWT_SECRET_KEY=STRONG)
+    with pytest.raises(ConfigurationError, match="needs SECOND_FACTOR_KEY"):
+        build(**base, ADMIN_SECOND_FACTOR_REQUIRED=True)
+    with pytest.raises(ConfigurationError) as caught:
+        build(**base, SECOND_FACTOR_KEY="short-key-value")
+    assert "SECOND_FACTOR_KEY must be at least" in str(caught.value)
+    assert "short-key-value" not in str(caught.value)
+    assert build(**base, SECOND_FACTOR_KEY="").SECOND_FACTOR_KEY is None
+
+
+def test_everything_new_is_off_by_default(isolated_env):
+    made = build(APP_ENV="production", JWT_SECRET_KEY=STRONG, COOKIE_SECURE=True)
+    assert (made.REGISTRATION_MODE, made.CV_QUEUE_ENABLED, made.ACCOUNT_PURGE_ENABLED) == ("open", False, False)
+    assert (made.ADMIN_SECOND_FACTOR_REQUIRED, made.SECOND_FACTOR_KEY) == (False, None)
 
 
 def test_unknown_mode_is_refused(isolated_env):
@@ -78,6 +119,8 @@ def test_public_config_in_demo_mode(client):
         "data_mode": "demo",
         "cv_upload_acknowledgement": "synthetic_data",
         "privacy_notice": None,
+        "registration": "open",
+        "employer_applications": False,
         "demo_personas": [],
     }
 
@@ -89,6 +132,8 @@ def test_public_config_in_live_mode(client, monkeypatch):
         "data_mode": "live",
         "cv_upload_acknowledgement": "privacy_notice:2027-01",
         "privacy_notice": {"url": "https://example.com/privacy", "version": "2027-01"},
+        "registration": "open",
+        "employer_applications": False,
         "demo_personas": [],
     }
 
@@ -132,7 +177,11 @@ def uploader(client, authenticated_client, monkeypatch, tmp_path):
             headers=headers,
         )
 
-    return SimpleNamespace(upload=upload, saved=saved)
+    def accept_notice():
+        body = {"version": NOTICE["PRIVACY_NOTICE_VERSION"]}
+        assert client.post("/api/v1/account/privacy-notice", json=body, headers=headers).status_code == 204
+
+    return SimpleNamespace(upload=upload, saved=saved, accept_notice=accept_notice)
 
 
 @pytest.mark.parametrize("value", [None, "", "yes", "privacy_notice:2027-01", "SYNTHETIC_DATA"])
@@ -158,6 +207,7 @@ def test_demo_mode_accepts_the_synthetic_acknowledgement_and_audits_it(uploader,
 @pytest.mark.parametrize("value", [None, "synthetic_data", "privacy_notice:2026-01", "privacy_notice:"])
 def test_live_mode_requires_the_current_privacy_notice_version(uploader, monkeypatch, test_db, value):
     live(monkeypatch)
+    uploader.accept_notice()
     response = uploader.upload(value)
     assert response.status_code == 422
     assert "privacy notice" in response.json()["detail"]
@@ -166,6 +216,8 @@ def test_live_mode_requires_the_current_privacy_notice_version(uploader, monkeyp
 
 def test_live_mode_accepts_the_current_notice_and_audits_the_version(uploader, monkeypatch, test_db):
     live(monkeypatch)
+    assert uploader.upload("privacy_notice:2027-01").json()["code"] == "privacy_notice_due"
+    uploader.accept_notice()
     response = uploader.upload("privacy_notice:2027-01")
     assert response.status_code == 201
     event = test_db.scalar(select(AuditEvent).where(AuditEvent.action == "cv.upload_acknowledged"))

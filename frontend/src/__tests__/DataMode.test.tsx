@@ -32,7 +32,7 @@ function openSignIn(config: unknown) {
   mockApi({ "GET /api/v1/config": config as never });
   const auth: AuthContextType = {
     user: null, isAuthenticated: false, isLoading: false, notice: null,
-    login: async () => undefined, logout: async () => undefined,
+    login: async () => undefined, logout: async () => undefined, reloadUser: async () => undefined,
   };
   return render(<AuthContext.Provider value={auth}><App /></AuthContext.Provider>);
 }

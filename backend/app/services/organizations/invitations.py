@@ -32,6 +32,7 @@ from app.models.organization_invitation import OrganizationInvitation
 from app.models.organization_membership import OrganizationMembership
 from app.models.user import User
 from app.services import audit
+from app.services.auth import privacy_notice
 from app.services.auth.password import hash_password
 
 ROLE = "recruiter"
@@ -447,6 +448,7 @@ def accept_as_new_user(
     full_name: str,
     password: str,
     now: datetime | None = None,
+    notice_version: str | None = None,
 ) -> tuple[User, OrganizationMembership]:
     """Create the invited person's account and membership. Holding the
     emailed token proves the address, so the account starts verified.
@@ -475,6 +477,7 @@ def accept_as_new_user(
             invitation_id=invitation.id,
             now=now,
         )
+        privacy_notice.record(db, user, notice_version, "team_invitation")
         membership = _activate(db, invitation, user, now)
         db.commit()
         db.refresh(user)
