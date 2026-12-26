@@ -27,7 +27,7 @@ export default function DemoNotice({ name, onLeave }: { name: string; onLeave: (
     <div className={`demo-notice${refused ? " refused" : ""}`} role="status">
       <span>
         {refused
-          ? "This demo account is view-only, so nothing was changed. Create your own account to try it."
+          ? "This demo is view-only, so nothing was changed."
           : `You are exploring the demo as ${name}, a fictional person. View-only.`}
       </span>
       <button type="button" className="btn btn-secondary btn-sm" onClick={onLeave}>

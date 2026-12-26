@@ -6,7 +6,7 @@ import Icon from "../ui/Icon";
 const POINTS = [
   { title: "CV intelligence", text: "AI extracts your experience and skills; you review and approve every field." },
   { title: "Explainable matching", text: "See which skills, experience and qualifications match a job, and which are missing." },
-  { title: "You stay in control", text: "Applications are prepared for your review. Nothing is ever sent to an employer for you." },
+  { title: "You stay in control", text: "Applications are prepared for your review. Nothing is sent to an employer unless you choose to send it." },
 ];
 
 export default function AuthLayout({ title, subtitle, children }: { title: string; subtitle?: ReactNode; children: ReactNode }) {

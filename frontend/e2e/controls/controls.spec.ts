@@ -21,7 +21,7 @@ async function acceptNotice(page: Page) {
 
 test("the demonstration warning is still shown", async ({ page }) => {
   await page.goto("/login");
-  await expect(page.getByText("Demo: synthetic data only. Do not upload a real CV or personal information.")).toBeVisible();
+  await expect(page.locator(".demo-banner")).toHaveText("Free to explore. CareerOS is a demonstration with fictional people, jobs and CVs. Please don't enter a real CV or personal details.");
 });
 
 test("an administrator accepts the notice, sets up two-step sign-in and invites a candidate", async ({ page }) => {

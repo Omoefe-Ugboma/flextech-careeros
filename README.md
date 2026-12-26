@@ -2,7 +2,7 @@
 
 A career platform. Candidates turn a CV into a reviewed profile, see explained matches with jobs, and prepare honest applications. Organisations post jobs and see candidates who consent. AI drafts; people approve.
 
-**Demonstration only: synthetic data. Do not upload a real CV or personal information.**
+**Free to explore, demonstration only: fictional people, jobs and CVs. Do not enter a real CV or personal details.**
 
 | | |
 |---|---|

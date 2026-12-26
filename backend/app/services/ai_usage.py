@@ -114,7 +114,7 @@ def reserve(db: Session, user_id: int, operation: str) -> None:
     # Some pages that only read, such as CV evidence, also use AI.
     if is_demo_address(db.scalar(select(User.email).where(User.id == user_id))):
         db.rollback()
-        raise DemoViewOnly("AI features are switched off for demo accounts. Create your own account to try them.")
+        raise DemoViewOnly("AI features are switched off in the demo.")
 
     try:
         ai_budget.ensure_available(db)

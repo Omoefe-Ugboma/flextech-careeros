@@ -8,7 +8,7 @@ const PEOPLE = [
   { title: "Recruiter", name: "Idris Fenmoor", pages: 7 },
   { title: "Company administrator", name: "Rosalind Tembrook", pages: 8 },
 ];
-const REFUSED = "This demo account is view-only, so nothing was changed.";
+const REFUSED = "This demo is view-only, so nothing was changed.";
 
 async function enter(page: Page, title: string) {
   await page.goto("/login");
@@ -42,7 +42,7 @@ for (const person of PEOPLE) {
     await enter(page, person.title);
     await expect(page.locator(".demo-notice")).toContainText(`exploring the demo as ${person.name}`);
     await expect(page.locator(".demo-banner")).toHaveText(
-      "Demo: synthetic data only. Do not upload a real CV or personal information.",
+      "Free to explore. CareerOS is a demonstration with fictional people, jobs and CVs. Please don't enter a real CV or personal details.",
     );
     const links = await menu(page, person.pages);
     expect(links.filter((link) => link.startsWith("/admin"))).toEqual([]);

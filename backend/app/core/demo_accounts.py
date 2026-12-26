@@ -43,7 +43,7 @@ def is_demo_address(email: str | None) -> bool:
 class DemoViewOnly(AppError):
     status_code = 403
     code = "demo_view_only"
-    message = "This demo account is view-only. Create your own account to try this."
+    message = "This demo is view-only, so nothing was changed."
 
 
 @dataclass(frozen=True)

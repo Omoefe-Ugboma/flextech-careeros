@@ -21,7 +21,7 @@ async function acceptNotice(page: Page) {
 test("the warning is replaced by the privacy notice, and nobody can enter as a demo person", async ({ page, request }) => {
   await page.goto("/login");
   await expect(page.getByText(/CareerOS processes the personal data you provide/)).toBeVisible();
-  await expect(page.getByText(/synthetic data only/)).toHaveCount(0);
+  await expect(page.locator(".demo-banner")).toHaveCount(0);
   await expect(page.getByText("Explore the demo")).toHaveCount(0);
   const entry = await request.post("/api/v1/auth/demo", { data: { persona: "candidate" }, headers: { Origin: new URL(page.url()).origin } });
   expect(entry.status()).toBeGreaterThanOrEqual(400);

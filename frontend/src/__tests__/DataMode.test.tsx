@@ -11,7 +11,9 @@ import { resetPublicConfigForTests, showDemoBanner } from "../lib/publicConfig";
 import CVPage from "../pages/CVPage";
 import { mockApi, renderPage } from "../test/render";
 
-const BANNER = "Demo: synthetic data only. Do not upload a real CV or personal information.";
+const BANNER = "Free to explore. CareerOS is a demonstration with fictional people, jobs and CVs. Please don't enter a real CV or personal details.";
+// The first words are in bold, so the text spans two elements.
+const isBanner = (_: string, element: Element | null) => element?.getAttribute("role") === "note" && element.textContent === BANNER;
 const DEMO = { status: 200, data: { data_mode: "demo", cv_upload_acknowledgement: "synthetic_data", privacy_notice: null } };
 const LIVE = {
   status: 200,
@@ -40,7 +42,7 @@ function openSignIn(config: unknown) {
 describe("demo banner", () => {
   it("is shown when the backend reports demo mode", async () => {
     openSignIn(DEMO);
-    expect(await screen.findByText(BANNER)).toBeInTheDocument();
+    expect(await screen.findByText(isBanner)).toBeInTheDocument();
   });
 
   it("is replaced by the privacy notice only when the backend reports live mode", async () => {
@@ -48,18 +50,18 @@ describe("demo banner", () => {
     openSignIn(LIVE);
     const link = await screen.findByRole("link", { name: "privacy notice" });
     expect(link).toHaveAttribute("href", "https://example.com/privacy");
-    expect(screen.queryByText(BANNER)).toBeNull();
+    expect(screen.queryByText(isBanner)).toBeNull();
   });
 
   it("stays when the configuration cannot be loaded (fails safe)", async () => {
     openSignIn({ status: 500 });
-    expect(await screen.findByText(BANNER)).toBeInTheDocument();
+    expect(await screen.findByText(isBanner)).toBeInTheDocument();
   });
 
   it("stays in live mode when the build asks for it: a build flag can add the banner, never remove it", async () => {
     vi.stubEnv("VITE_DEMO_MODE", "true");
     openSignIn(LIVE);
-    await waitFor(() => expect(screen.getByText(BANNER)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(isBanner)).toBeInTheDocument());
   });
 
   it("decision table", () => {

@@ -85,7 +85,8 @@ function DemoBanner() {
   if (showDemoBanner(config, import.meta.env.VITE_DEMO_MODE)) {
     return (
       <div className="demo-banner" role="note">
-        Demo: synthetic data only. Do not upload a real CV or personal information.
+        <strong>Free to explore.</strong> CareerOS is a demonstration with fictional people, jobs and CVs. Please don't
+        enter a real CV or personal details.
       </div>
     );
   }
