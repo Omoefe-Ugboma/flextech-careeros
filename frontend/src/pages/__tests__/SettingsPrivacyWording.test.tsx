@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { screen } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
+import { AI_PRIVACY_NOTE } from "../../lib/aiPrivacy";
+import AssistantPage from "../AssistantPage";
 import SettingsPage from "../SettingsPage";
 import { mockApi, renderPage } from "../../test/render";
 
@@ -18,5 +20,27 @@ it("says that reading a CV sends its contact details to the AI provider", async 
   });
   renderPage(<SettingsPage />);
   expect(await screen.findByText(/sends its full text, contact details included, to our AI provider/)).toBeInTheDocument();
-  expect(screen.queryByText(/AI requests exclude/)).not.toBeInTheDocument();
+  expect(screen.getByText(/names, locations and other identifying information may still be processed by OpenAI/)).toBeInTheDocument();
+});
+
+it("says on Ask my CV what is masked and what is not", async () => {
+  mockApi({});
+  renderPage(<AssistantPage />);
+  expect(await screen.findByText(AI_PRIVACY_NOTE)).toBeInTheDocument();
+});
+
+describe("every page", () => {
+  const sources = import.meta.glob("../../**/*.{ts,tsx}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+  const pages = Object.entries(sources).filter(([path]) => !/test/.test(path));
+
+  it("never promises that personal details are not sent, or anonymity", () => {
+    expect(pages.length).toBeGreaterThan(50);
+    const promise = /anonym|(name|email|phone|location|contact details|personal (data|information|details))[^.<>]*\b(is|are) (never|not) (sent|shared|processed)|AI requests exclude/i;
+    expect(pages.filter(([, text]) => promise.test(text)).map(([path]) => path)).toEqual([]);
+  });
+
+  it("uses the shared statement wherever a CV feature calls the AI", () => {
+    const using = pages.filter(([, text]) => text.includes("{AI_PRIVACY_NOTE}")).map(([path]) => path.split("/").pop());
+    expect(using.sort()).toEqual(["AssistantPage.tsx", "InterviewsPage.tsx", "JobDetailPage.tsx"]);
+  });
 });

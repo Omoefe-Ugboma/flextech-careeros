@@ -105,7 +105,7 @@ $s = Read-Host -AsSecureString "Demo password (12+ characters)"; $env:DEMO_PASSW
 ## 4. Safety properties kept
 
 - AI receives the CV and job as data, never as instructions.
-- Contact details are masked before any AI call.
+- Reading an uploaded CV sends its full text to the AI. Every later AI call masks email addresses and recognised phone numbers; names, places and other identifying text are not masked ([limits](rag/README.md#contact-details)).
 - Requests use `store=False` and the existing deadline, slot and failure-classification code. No new AI provider was added.
 - Every CV, application, tracking and interview endpoint is owner-scoped. Another user's records return 404 (covered by tests).
 - "Submitted" is only recorded by the user; CareerOS never sends anything to an employer.

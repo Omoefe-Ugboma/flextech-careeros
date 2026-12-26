@@ -4,6 +4,7 @@ import { Link, useNavigate } from "react-router-dom";
 import Icon from "../components/ui/Icon";
 import { Alert, Button, Card, EmptyState, Modal, PageHeader, PageSkeleton, ProgressBar } from "../components/ui/primitives";
 import { useToast } from "../components/ui/toast-context";
+import { AI_PRIVACY_NOTE } from "../lib/aiPrivacy";
 import { createInterview, errorMessage, listInterviews, searchJobs } from "../lib/careerApi";
 import { formatDate } from "../lib/format";
 import { useAsync } from "../lib/useAsync";
@@ -106,7 +107,7 @@ export default function InterviewsPage() {
             </div>
           )}
           {error && <div style={{ marginTop: 12 }}><Alert tone="error">{error}</Alert></div>}
-          <p className="text-xs text-muted" style={{ marginTop: 12 }}>Uses AI. Your email, phone and location are never sent.</p>
+          <p className="text-xs text-muted" style={{ marginTop: 12 }}>{AI_PRIVACY_NOTE}</p>
         </Modal>
       )}
     </div>

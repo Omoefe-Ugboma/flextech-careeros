@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
 import { Alert, Badge, Button, Card, PageHeader } from "../components/ui/primitives";
+import { AI_PRIVACY_NOTE } from "../lib/aiPrivacy";
 import { askDocuments, assistantErrorMessage, MAX_QUESTION_CHARS, questionProblem, type Answer } from "../lib/assistantApi";
 import { getJob } from "../lib/careerApi";
 import { useAsync } from "../lib/useAsync";
@@ -52,7 +53,7 @@ export default function AssistantPage() {
     <div className="stack-lg">
       <PageHeader
         title="Ask my CV"
-        description="Questions answered only from your approved CV, with the parts quoted. Your name and contact details are never sent."
+        description="Questions answered only from your approved CV, with the parts quoted."
       />
 
       <Card>
@@ -76,7 +77,8 @@ export default function AssistantPage() {
               aria-describedby="assistant-help"
               disabled={busy}
             />
-            <span id="assistant-help" className="field-hint">{question.trim().length}/{MAX_QUESTION_CHARS} characters. Uses AI and counts towards your daily limit.</span>
+            <span id="assistant-help" className="field-hint">{question.trim().length}/{MAX_QUESTION_CHARS} characters. Counts towards your daily limit.</span>
+            <span className="field-hint">{AI_PRIVACY_NOTE}</span>
           </div>
           {error && <Alert tone="error">{error}</Alert>}
           <div className="row-wrap" style={{ justifyContent: "space-between" }}>

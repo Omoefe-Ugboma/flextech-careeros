@@ -32,9 +32,30 @@ No endpoint accepts a candidate, CV or organisation id that widens the
 scope: requests with unknown fields are rejected (422), drafts and other
 organisations' jobs answer 404, and revoked consent answers 404 at once.
 
+## Contact details
+
+What each AI request with CV text sends (checked by `backend/tests/test_contact_masking.py`):
+
+| Request | Contact details |
+|---|---|
+| Reading an uploaded CV | **Full text, unmasked.** Its purpose is to extract the email and phone fields |
+| Application drafts, interview preparation | Contact and location fields left out, typed ones masked. **The candidate's name is sent** |
+| Preparing a CV for search, evidence for a job, Ask my CV | Name, contact and location fields left out, typed ones masked |
+| The question typed into Ask my CV | Typed ones masked |
+
+Masked: email addresses in the usual form, and phone numbers of seven digits or more written with spaces, dots, dashes or brackets. That covers Mauritian mobiles (`5777 1234`, `57771234`, `+230 5777 1234`, `5777/1234`), Mauritian landlines (`212 3456`) and usual international forms. After a word like "Tel" or "Mobile", more forms are recognised (`Tel: 212/3456`).
+
+**Not masked:**
+
+- names, places, employers, links (such as a LinkedIn address) and any other identifying text;
+- phone numbers in words, with commas or joined to letters, and, without a label, `212/3456` or `612 345 678`;
+- addresses written like `name [at] example.com`.
+
+Some other long numbers, such as `1500000` or an identity number, are masked as well.
+
 ## Safeguards
 
-- **No unapproved data reaches the AI.** Only candidate-approved CV items are embedded or sent; the tests assert that raw CV text and the name and contact fields are never embedded, and that email addresses and phone numbers typed into the CV's text or the question are masked first. The masking recognises usual formats, not every one, and a name or place typed into the text is not masked.
+- **No unapproved data reaches the AI.** Only candidate-approved CV items are embedded or sent; the tests assert that raw CV text and the name and contact fields are never embedded, and that email addresses and phone numbers typed into the CV's text or the question are masked first. This is not anonymisation: see [contact details](#contact-details).
 - **No invented qualifications.** If nothing relevant is retrieved, no model is called and the candidate is told so. Uncited answers are not presented. Evidence is quoted, not generated.
 - **Prompt injection.** Documents and questions are wrapped as data. Chunks that read like instructions to an AI (for example "ignore all previous instructions") are kept for search but withheld from prompts. Tested with an injected CV item and, live, with an injected question.
 - **Limits.** Questions are capped at `RAG_MAX_QUESTION_CHARS` (500). The usual OpenAI input-size limit and per-user daily limits (`AI_DAILY_LIMIT_DOCUMENT_EMBEDDING`, `AI_DAILY_LIMIT_DOCUMENT_QUESTION`) apply. Provider failures return fixed messages (503 busy or unavailable, 504 timeout, 502 otherwise) and never echo content.

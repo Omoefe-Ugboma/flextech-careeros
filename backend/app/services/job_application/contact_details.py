@@ -7,13 +7,27 @@ One set of rules, used twice:
 * rejecting generated content that contains contact details
   (app.services.job_application.evidence).
 
-Phone detection is a heuristic: a run of digits with optional +,
-spaces, dots, dashes and brackets, with at least MIN_PHONE_DIGITS
-digits, that is not a date or a date range, and not a quantity
-written with space-separated thousands ("1 000 000 users"). Unusual
-formats (for example 5777/1234), and a number written exactly like a
-quantity without a leading + or 0 (for example "612 345 678"), are
-not detected.
+Phone detection is a heuristic, not a guarantee. Three shapes count,
+each with at least MIN_PHONE_DIGITS digits and neither a date nor a date
+range:
+
+* a run of digits with optional +, spaces, dots, any dashes and brackets,
+  unless it is a quantity written with space-separated thousands
+  ("1 000 000 users");
+* a number with slashes, if it starts with + or an area code with 0
+  ("030/123456"), or is a Mauritian mobile number ("5777/1234");
+* any such run, slashes and underscores included, straight after a word
+  like "Tel", "Mobile" or "WhatsApp".
+
+Not detected (tests/test_contact_masking.py lists them): numbers in words
+or with commas, letters joined to the digits, short numbers, and, without
+a label, "612 345 678" (written like a quantity) or "212/3456" (written
+like a ratio). Masked although not a phone number: other long numbers,
+such as an identity number, "1500000", an IP address or "2019-01 - 2021-12".
+
+Email addresses need the usual form (name@domain.tld, accents allowed);
+"name [at] example.com" is not detected. Nothing here looks for names,
+places, links or other identifying text.
 
 Pure functions; nothing here logs.
 """
@@ -24,9 +38,21 @@ import re
 EMAIL_MASK = "[email removed]"
 PHONE_MASK = "[phone removed]"
 
-EMAIL_PATTERN = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+# Starting only at the start of a word keeps long text fast.
+EMAIL_PATTERN = re.compile(r"(?<![\w.%+'-])[\w.%+'-]+@[\w.-]+\.[^\W\d_]{2,}")
 
-PHONE_CANDIDATE = re.compile(r"(?<![\w@])\+?\(?\d[\d\s().\-–]{5,}\d(?!\w)")
+# Spaces, dots, brackets, every kind of dash, and invisible characters.
+_SEPARATORS = r"\s().\-\u2010-\u2015\u2212\u200b-\u200d\u2060\ufeff"
+
+PHONE_CANDIDATE = re.compile(rf"(?<![\w@])\+?\(?\d[\d{_SEPARATORS}]{{5,}}\d(?!\w)")
+SLASHED_PHONE = re.compile(
+    rf"(?<![\w@/])(?<!\d\s)(?:\+\d[\d{_SEPARATORS}/]{{5,}}\d|\(?0\d{{1,4}}\)?\s?/\s?\d[\d ]{{3,}}\d|5\d{{3}}\s?/\s?\d{{4}})(?![\w/])"
+)
+LABELLED_PHONE = re.compile(
+    r"(?<![^\W_])((?:telephone|tel|phone|mobile|mob|cell|gsm|whatsapp|fax)(?:\s?(?:number|no))?[^\w+(]{0,6})"
+    rf"(\+?\(?\d[\d{_SEPARATORS}/_]{{5,}}\d)(?!\d)",
+    re.IGNORECASE,
+)
 MIN_PHONE_DIGITS = 7
 
 # One date: 2021-03-15, 15.03.2021, 01.2019 or 2019 (also with / or -).
@@ -69,7 +95,7 @@ def _is_grouped_quantity(candidate: str, stripped: str) -> bool:
 
 
 def _is_phone(candidate: str) -> bool:
-    stripped = candidate.strip(" .-–()")
+    stripped = candidate.strip(" .-–()+")
     return (
         sum(character.isdigit() for character in candidate) >= MIN_PHONE_DIGITS
         and not _is_date_or_range(stripped)
@@ -80,11 +106,20 @@ def _is_phone(candidate: str) -> bool:
 def mask_contact_details(text: str) -> str:
     """Replace email addresses and phone numbers with fixed markers."""
 
-    text = EMAIL_PATTERN.sub(EMAIL_MASK, text)
-    return PHONE_CANDIDATE.sub(
-        lambda match: PHONE_MASK if _is_phone(match.group(0)) else match.group(0),
-        text,
-    )
+    return _mask_phones(EMAIL_PATTERN.sub(EMAIL_MASK, text))
+
+
+def _mask_phones(text: str) -> str:
+    def labelled(match: re.Match) -> str:
+        label, number = match.groups()
+        # "Tel: 612 345 678" is a number; "mobile 1 000 000 users" is not.
+        found = _is_phone("+" + number) if ":" in label else _is_phone(number)
+        return label + PHONE_MASK if found else match.group(0)
+
+    text = LABELLED_PHONE.sub(labelled, text)
+    for pattern in (SLASHED_PHONE, PHONE_CANDIDATE):
+        text = pattern.sub(lambda match: PHONE_MASK if _is_phone(match.group(0)) else match.group(0), text)
+    return text
 
 
 def contains_email(text: str) -> bool:
@@ -92,4 +127,4 @@ def contains_email(text: str) -> bool:
 
 
 def contains_phone(text: str) -> bool:
-    return any(_is_phone(match.group(0)) for match in PHONE_CANDIDATE.finditer(text))
+    return _mask_phones(text) != text

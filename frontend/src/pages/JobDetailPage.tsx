@@ -6,6 +6,7 @@ import EvidenceList from "../components/rag/EvidenceList";
 import Icon from "../components/ui/Icon";
 import { Alert, Badge, Button, Card, PageSkeleton, ScoreRing, SourceBadge } from "../components/ui/primitives";
 import { useToast } from "../components/ui/toast-context";
+import { AI_PRIVACY_NOTE } from "../lib/aiPrivacy";
 import { listApplications } from "../lib/applicationsApi";
 import { assistantErrorMessage, myJobEvidence, type JobEvidence } from "../lib/assistantApi";
 import { createInterview, errorMessage, getJob, listInterviews } from "../lib/careerApi";
@@ -219,7 +220,7 @@ export default function JobDetailPage() {
                 {evidence ? "Check again" : "Find evidence"}
               </Button>
               <Link to={`/assistant?job=${job.id}`} className="btn btn-ghost"><Icon name="chat" size={16} /> Ask about this job</Link>
-              <p className="text-xs text-muted">Uses AI to compare meaning. Your contact details are never sent.</p>
+              <p className="text-xs text-muted">{AI_PRIVACY_NOTE}</p>
             </div>
           </Card>
 
@@ -233,7 +234,7 @@ export default function JobDetailPage() {
                   {preparingInterview ? "Preparing questions…" : "Prepare for interview"}
                 </Button>
               )}
-              <p className="text-xs text-muted">Uses AI. Your contact details are never sent.</p>
+              <p className="text-xs text-muted">{AI_PRIVACY_NOTE}</p>
             </div>
           </Card>
         </div>

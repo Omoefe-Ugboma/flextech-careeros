@@ -7,7 +7,8 @@ What the AI receives is built here and nowhere else:
   (app.services.job_application.evidence.iter_cv_items). Any email,
   phone or location key is dropped at any depth (the snapshot already
   excludes them), and email addresses and phone numbers written inside
-  free text are masked. Masking applies to this AI copy only; the
+  free text are masked where recognised (contact_details.py lists the
+  limits; names and places in free text stay). Masking applies to this AI copy only; the
   stored snapshot is never changed.
 * From the job snapshot: title, company and the labelled extracted
   requirements. The job location and the original
