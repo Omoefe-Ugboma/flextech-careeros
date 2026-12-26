@@ -140,6 +140,10 @@ def main() -> None:
             "CV_QUEUE_ENABLED": "true",
             "ACCOUNT_PURGE_ENABLED": "true",
         }
+        if os.environ.get("E2E_LIVE") == "1":
+            # Real-user mode (frontend/e2e/live), allowed here only because
+            # APP_ENV is "test".
+            env["DATA_MODE"] = "live"
     print(f"e2e_server: serving on http://127.0.0.1:{port}", flush=True)
     server = [python, "-m", "uvicorn", "app.serve:app", "--host", "127.0.0.1", "--port", port, "--log-level", "warning"]
     sys.exit(subprocess.call(server, cwd=workdir, env=env))

@@ -2,29 +2,15 @@
 // two-step sign-in and invites a candidate, who accepts the privacy
 // notice, registers and uploads a CV that is read after the upload.
 // Synthetic people and files only.
-import { createHmac } from "node:crypto";
-
 import { expect, test, type Page } from "@playwright/test";
 
-import { ACCOUNTS, PASSWORD, latestEmail, linkFrom, signIn, signOut, syntheticPdf, uniqueEmail } from "../helpers";
+import { ACCOUNTS, PASSWORD, appCode, latestEmail, linkFrom, signIn, signOut, syntheticPdf, uniqueEmail } from "../helpers";
 
 test.describe.configure({ mode: "serial" });
 
 const NEW_PASSWORD = "Blue-kettle-orbit-71";
 const guest = uniqueEmail("invited.guest");
 let recoveryCodes: string[] = [];
-
-/** What an authenticator app would show now (RFC 6238). */
-function appCode(key: string): string {
-  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-  const bits = [...key.replace(/\s/g, "")].map((c) => alphabet.indexOf(c).toString(2).padStart(5, "0")).join("");
-  const secret = Buffer.from(bits.match(/.{8}/g)!.map((b) => parseInt(b, 2)));
-  const step = Buffer.alloc(8);
-  step.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
-  const digest = createHmac("sha1", secret).update(step).digest();
-  const offset = digest[19] & 15;
-  return String((digest.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, "0");
-}
 
 async function acceptNotice(page: Page) {
   await expect(page.getByRole("heading", { name: "Our privacy notice has changed" })).toBeVisible();

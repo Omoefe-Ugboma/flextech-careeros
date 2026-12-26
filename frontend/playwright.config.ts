@@ -36,10 +36,14 @@ export default defineConfig({
   },
   // E2E_CONTROLS=1 runs e2e/controls instead, against a server with the
   // real-user controls switched on (npm run e2e:controls).
-  projects: process.env.E2E_CONTROLS === "1" ? [
+  // E2E_LIVE=1 as well runs e2e/live, in real-user mode. Build it with
+  // VITE_DEMO_MODE=false, or the demonstration warning stays.
+  projects: process.env.E2E_CONTROLS === "1" && process.env.E2E_LIVE === "1" ? [
+    { name: "live", testDir: "./e2e/live", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } },
+  ] : process.env.E2E_CONTROLS === "1" ? [
     { name: "controls", testDir: "./e2e/controls", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } },
   ] : [
-    { name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } }, testIgnore: /responsive|controls/ },
+    { name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } }, testIgnore: /responsive|controls|live/ },
     { name: "responsive", use: { ...devices["Desktop Chrome"] }, testMatch: /responsive/ },
   ],
   webServer: {
@@ -52,10 +56,11 @@ export default defineConfig({
     env: {
       E2E_PORT: String(PORT),
       E2E_WORKDIR,
-      FRONTEND_DIST_DIR: path.resolve(import.meta.dirname, "dist"),
+      FRONTEND_DIST_DIR: path.resolve(import.meta.dirname, process.env.E2E_DIST ?? "dist"),
       E2E_PASSWORD: process.env.E2E_PASSWORD,
       E2E_DATABASE_URL: process.env.E2E_DATABASE_URL ?? "",
       E2E_CONTROLS: process.env.E2E_CONTROLS ?? "",
+      E2E_LIVE: process.env.E2E_LIVE ?? "",
     },
   },
 });
