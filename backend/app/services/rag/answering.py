@@ -30,6 +30,7 @@ from app.integrations.openai_client import (
 from app.models import Candidate, CVDocument, JobDescription
 from app.schemas.assistant import AskResponse, GroundedAnswerOutput, Source
 from app.services import ai_usage
+from app.services.job_application.contact_details import mask_contact_details
 from app.services.rag import embedder
 from app.services.rag.chunking import looks_like_instructions
 from app.services.rag.indexing import AI_FAILURES, ensure_cv_indexed, ensure_job_indexed
@@ -98,7 +99,8 @@ def _provider_error(exc: Exception, **context) -> AppError:
 def ask(
     db: Session, candidate: Candidate, cv: CVDocument, question: str, *, user_id: int, job: JobDescription | None = None
 ) -> AskResponse:
-    question = _clip(question, settings.RAG_MAX_QUESTION_CHARS)
+    # Masked before clipping, so a cut cannot leave half an address behind.
+    question = _clip(mask_contact_details(question), settings.RAG_MAX_QUESTION_CHARS)
     if len(question) < 3:
         raise HTTPException(status_code=422, detail="Ask a question of at least 3 characters.")
 

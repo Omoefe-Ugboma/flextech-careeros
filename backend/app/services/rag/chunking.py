@@ -2,8 +2,9 @@
 
 CV: one chunk per candidate-approved CV item, labelled exactly as the
 application and interview features label them (iter_cv_items), from the
-same masked snapshot those features send to the AI: no name, email,
-phone or previous-job locations. Unreviewed extraction output and the
+same function that prepares those features' AI input: the name, email,
+phone and location fields are left out, and email addresses and phone
+numbers written inside the text are masked. Unreviewed extraction output and the
 raw CV text are never indexed.
 
 Job: one chunk per extracted requirement and responsibility, plus the
@@ -16,7 +17,7 @@ import re
 from typing import Any
 
 from app.models import JobDescription
-from app.services.job_application.evidence import iter_cv_items
+from app.services.job_application.ai_generator import build_cv_input
 from app.services.job_application.snapshots import build_cv_snapshot
 
 WINDOW_CHARS = 900
@@ -33,10 +34,10 @@ def _clean(text: Any) -> str:
 
 def cv_chunks(approved_data: dict[str, Any]) -> list[Chunk]:
     chunks = []
-    for label, fields in iter_cv_items(build_cv_snapshot(approved_data or {})):
-        text = _clean(" · ".join(str(v) for v in fields.values() if v))
+    for item in build_cv_input(build_cv_snapshot(approved_data or {}))["cv_items"]:
+        text = _clean(" · ".join(str(v) for v in item["fields"].values() if v))
         if text:
-            chunks.append((label, text[:MAX_ITEM_CHARS]))
+            chunks.append((item["id"], text[:MAX_ITEM_CHARS]))
     return chunks
 
 

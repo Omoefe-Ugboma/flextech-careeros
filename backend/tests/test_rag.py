@@ -226,6 +226,24 @@ def test_cv_chunks_are_approved_items_without_personal_details():
         assert private not in text
 
 
+TYPED = {
+    **CAL_CV,
+    "professional_summary": "Builds reliable Python services. Reach me at typed@example.com or +230 5555 0100.",
+    "work_experience": [
+        {**CAL_CV["work_experience"][0], "responsibilities": ["Ran PostgreSQL migrations; call 020 7946 0958"]}
+    ],
+}
+
+
+def test_contact_details_typed_into_the_text_are_masked():
+    chunks = dict(chunking.cv_chunks(TYPED))
+    assert chunks["professional_summary"] == (
+        "Builds reliable Python services. Reach me at [email removed] or [phone removed]."
+    )
+    assert chunks["work_experience[0].responsibilities[0]"] == "Ran PostgreSQL migrations; call [phone removed]"
+    assert "2021" in chunks["work_experience[0]"] and "2024" in chunks["work_experience[0]"]  # dates stay
+
+
 def test_long_descriptions_are_split_with_overlap_at_word_boundaries():
     sentences = " ".join(f"Sentence number {i} describes the role in detail." for i in range(60))
     pieces = chunking.split_text(sentences)
@@ -285,6 +303,54 @@ def test_only_approved_cv_items_are_embedded_never_raw_text(client, world, fake_
     embedded = " ".join(fake_embedder.texts)
     assert "RAW TEXT" not in embedded and "cal@example.com" not in embedded and "Cal Candidate" not in embedded
     assert chunk_count(world["db"], cv_document_id=world["cal_cv"].id) == len(chunking.cv_chunks(CAL_CV))
+
+
+def test_no_typed_contact_detail_reaches_the_ai(client, world, fake_embedder, fake_answer):
+    """Neither the CV's nor the question's, in search or in the answer."""
+    db, cv = world["db"], world["cal_cv"]
+    cv.approved_data = TYPED
+    db.commit()
+    question = "Which Python services did I build? Write to asked@example.com or +230 5555 0199"
+    assert ask(client, world, question=question).status_code == 200
+    assert client.get(f"/api/v1/jobs/{world['job']}/evidence", headers=world["cal"]).status_code == 200
+    sent = " ".join([*fake_embedder.texts, fake_answer["question"], str(fake_answer["sources"])])
+    for private in ("typed@", "asked@", "5555", "7946"):
+        assert private not in sent
+    assert "[email removed]" in fake_answer["question"]
+
+
+def test_a_cut_question_never_keeps_half_an_address(client, world, fake_embedder, fake_answer):
+    from app.core.config import settings
+
+    question = "python " * 200
+    question = question[: settings.RAG_MAX_QUESTION_CHARS - 8] + " halfname@example.com"
+    assert ask(client, world, question=question).status_code == 200
+    assert "halfn" not in " ".join(fake_embedder.texts)
+
+
+def test_a_cv_indexed_before_masking_is_replaced_before_anything_is_sent(client, world, fake_embedder, fake_answer):
+    from app.core.config import settings
+
+    db, cv = world["db"], world["cal_cv"]
+    cv.approved_data = TYPED
+    old = [("professional_summary", TYPED["professional_summary"])]
+    db.add(
+        DocumentChunk(
+            source_type="cv",
+            cv_document_id=cv.id,
+            candidate_id=cv.candidate_id,
+            item_ref=old[0][0],
+            chunk_index=0,
+            content=old[0][1],
+            source_hash=chunking.source_hash(old, settings.OPENAI_EMBEDDING_MODEL),
+            embedding_model=settings.OPENAI_EMBEDDING_MODEL,
+            embedding=fake_embed_one(old[0][1]),
+        )
+    )
+    db.commit()
+    assert ask(client, world, question="Which Python services did I build?").status_code == 200
+    assert "typed@" not in str(fake_answer["sources"])
+    assert not any("typed@" in text for text in db.scalars(select(DocumentChunk.content)))
 
 
 def test_indexing_is_lazy_and_idempotent_and_follows_changes(client, world, fake_embedder, fake_answer):
