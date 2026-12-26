@@ -389,7 +389,7 @@ export default function SettingsPage() {
           <Card title="Privacy & safety">
             <ul className="stack-sm text-sm text-secondary" style={{ margin: 0, paddingLeft: 18 }}>
               <li>CareerOS never submits an application to an employer. You submit it yourself and record it.</li>
-              <li>AI requests exclude your email, phone and location, and are not stored by the provider for training.</li>
+              <li>Reading a CV sends its full text, contact details included, to our AI provider (OpenAI). Application drafts leave out your email and phone number.</li>
               <li>Only CV information you review and approve is used for matching and applications.</li>
             </ul>
           </Card>
