@@ -29,14 +29,23 @@ $bytes = New-Object byte[] 48
 $random = [System.Security.Cryptography.RandomNumberGenerator]::Create()
 $random.GetBytes($bytes); $random.Dispose()
 $value = [Convert]::ToBase64String($bytes).Replace('+', '-').Replace('/', '_')
-Set-Clipboard -Value $value
-Write-Host 'The new key is on your clipboard. Save it in your password manager as "CareerOS two-step sign-in key".'
-if ($Rehearse) { $typed = $value } else {
-    $secure = Read-Host -AsSecureString 'Now copy it FROM the password manager, paste it here (hidden) and press Enter'
-    $typed = (New-Object System.Management.Automation.PSCredential 'x', $secure).GetNetworkCredential().Password.Trim()
+Write-Host 'A new 64-character key was created. It is NOT one of your passwords, and you do not type it.'
+$saved = $false
+foreach ($attempt in 1..3) {
+    Set-Clipboard -Value $value
+    Write-Host ''
+    Write-Host '1. The key is on your clipboard now. In your password manager, add an entry'
+    Write-Host '   "CareerOS two-step sign-in key" and paste it as the password. Save it.'
+    Write-Host '2. Use the password manager''s Copy button on that entry.'
+    if ($Rehearse) { $typed = $value } else {
+        $secure = Read-Host -AsSecureString '3. Paste it here (hidden), then press Enter'
+        $typed = (New-Object System.Management.Automation.PSCredential 'x', $secure).GetNetworkCredential().Password.Trim()
+    }
+    if ($typed -ceq $value) { $saved = $true; break }
+    Write-Host "That was $($typed.Length) characters and is not the key ($($value.Length) characters). Same key again:"
 }
 Set-Clipboard -Value ' '
-if ($typed -cne $value) { Write-Host 'REFUSED: that is not the key that was created. Nothing was changed. Run this again.'; exit 1 }
+if (-not $saved) { Write-Host 'REFUSED after three tries. Nothing was changed.'; exit 1 }
 if ($Rehearse) { Write-Host "REHEARSED: a key of $($value.Length) characters. Nothing was changed."; exit 0 }
 Write-Host 'Saved copy confirmed. Storing it in Fly; the app restarts...'
 $output = "$Name=$value" | fly secrets import --app $App 2>&1 | Out-String
